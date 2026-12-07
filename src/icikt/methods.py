@@ -16,7 +16,7 @@ import typing as t
 import itertools as it
 import logging as log
 import os
-from scipy.stats import mstats_basic
+from scipy.stats import kendalltau
 from scipy.stats import distributions
 from icikt.utility import setupMissingMatrix
 
@@ -162,7 +162,7 @@ def icikt(x: np.ndarray, y: np.ndarray, perspective: str = 'global') -> tuple:
     # depends only on conMinusDis.
     if (xtie == 0 and ytie == 0) and (size <= 33 or min(dis, tot - dis) <= 1):
         # method = 'exact'
-        pvalue = mstats_basic._kendall_p_exact(size, tot - dis)
+        pvalue = kendalltau(x, y, method='exact').pvalue
     else:
         # method = 'asymptotic'
         # conMinusDis is approx normally distributed with this variance [3]_
