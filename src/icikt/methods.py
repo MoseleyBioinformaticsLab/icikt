@@ -113,17 +113,17 @@ def icikt(x: np.ndarray, y: np.ndarray, perspective: str = 'global') -> tuple:
         x = x[np.logical_not(matchNA)]
         y = y[np.logical_not(matchNA)]
 
-    naReplaceX = np.nanmin(x) - 0.1
-    naReplaceY = np.nanmin(y) - 0.1
-    np.nan_to_num(x, copy=False, nan=naReplaceX)
-    np.nan_to_num(y, copy=False, nan=naReplaceY)
-
     if x.size != y.size:
         raise ValueError("All inputs to `kendalltau` must be of the same "
                          f"size, found x-size {x.size} and y-size {y.size}")
     elif not x.size or not y.size:
         # Return NaN if arrays are empty
         return np.nan, np.nan, np.nan
+
+    naReplaceX = np.nanmin(x) - 0.1
+    naReplaceY = np.nanmin(y) - 0.1
+    np.nan_to_num(x, copy=False, nan=naReplaceX)
+    np.nan_to_num(y, copy=False, nan=naReplaceY)
 
     size = x.size
     perm = np.argsort(y)  # sort on y and convert y to dense ranks
@@ -206,9 +206,6 @@ def iciktArray(dataArray: np.ndarray,
 
     """
 
-    # Set the global variable globalData equal to the input dataArray
-    shm = initialize_global_data(dataArray)
-
     # check if we have an integer or string nProcess, and set the right number of things
     if isinstance(nProcess, str):
         if nProcess == "all":
@@ -221,8 +218,16 @@ def iciktArray(dataArray: np.ndarray,
                 nProcess = 1
 
 
-    # bool array where the nans are True
     excludeLoc = setupMissingMatrix(dataArray, globalNA)
+    if perspective == 'local' and excludeLoc.any():
+        if np.issubdtype(dataArray.dtype, np.inexact):
+            dataArray = dataArray.copy()
+        else:
+            observed = ~excludeLoc
+            _, ranks = np.unique(dataArray[observed], return_inverse=True)
+            dataArray = np.empty(dataArray.shape, dtype=float)
+            dataArray[observed] = ranks
+        dataArray[excludeLoc] = np.nan
 
     # creating empty output arrays of correct size
     size = dataArray.shape[1]
@@ -262,6 +267,7 @@ def iciktArray(dataArray: np.ndarray,
                 log.error("Only two lists should be given")
                 sys.exit(1)
 
+    shm = initialize_global_data(dataArray)
     try:
         wrapperWithSharedMemory = functools.partial(icikt_mp_wrapper,
                                                     perspective=perspective,

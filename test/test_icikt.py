@@ -43,6 +43,29 @@ def test_iciktArray():
         pt.fail("Error")
 
 
+@pt.mark.parametrize("dtype, offset", [(float, 0), (np.int64, 2 ** 60)])
+def test_iciktArray_local_globalNA(dtype, offset):
+    array = np.array([[0, 0], [offset + 1, 2], [offset + 1, 1], [offset + 2, 3]], dtype=dtype)
+    original = array.copy()
+
+    _, corr, _, _ = icikt.iciktArray(
+        array, globalNA=[0.0], perspective="local", scaleMax=False
+    )
+
+    assert corr[0, 1] == pt.approx(np.sqrt(2 / 3))
+    np.testing.assert_array_equal(array, original)
+
+
+def test_iciktArray_local_all_rows_jointly_missing():
+    array = np.array([[0, 0, 1], [0, 0, 2]], dtype=float)
+
+    _, corr, pVal, tMax = icikt.iciktArray(
+        array, globalNA=[0.0], perspective="local", scaleMax=False, includeOnly=([0], [1])
+    )
+
+    assert np.isnan([corr[0, 1], pVal[0, 1], tMax[0, 1]]).all()
+
+
 def test_error():
     array = np.genfromtxt('./test/small_sample.csv', delimiter=",")
 
