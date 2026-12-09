@@ -32,6 +32,13 @@ def test_icikt(persp):
         pt.fail("Error")
 
 
+def test_icikt_exact_pvalue():
+    x = np.array([1, 2, 3, 4, 5], dtype=float)
+    y = np.array([1, 3, 2, 5, 4], dtype=float)
+
+    assert icikt.icikt(x, y) == pt.approx((0.6, 7 / 30, 1.0))
+
+
 def test_iciktArray():
     # testing icikt submethod
     array = np.genfromtxt('./test/small_sample.csv', delimiter=",")
