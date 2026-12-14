@@ -10,10 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Align package metadata and dependency management with ``recount3`` using
-  setuptools, the ``src`` layout, and ``pyproject.toml``. Set tested Python
-  and dependency bounds, classifiers, maintainers, project links, and
-  license metadata that preserves icikt's additional citation clause.
 - Use one importable ``__version__`` for distribution metadata, the API,
   CLI, and Sphinx. Check it against the expected release version. Support
   builds and imports outside a Git checkout.

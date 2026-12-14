@@ -22,6 +22,20 @@ Added
 - Started ``CHANGELOG.rst`` with the 1.7.x release history and an
   ``Unreleased`` section for all completed work, including internal changes.
 
+Changed
+~~~~~~~
+
+- Moved dependency declarations from ``requirements.txt`` to ``pyproject.toml``.
+  Raised the minimum versions of NumPy to 2.0, SciPy to 1.13, and Cython
+  to 3.0.10. To install from a checkout, run ``python -m pip install .``
+  in place of ``pip install -r requirements.txt``.
+- Updated package metadata with authors, maintainer, project links, and
+  classifiers for CPython 3.10 through 3.15. Declared icikt's license as
+  ``LicenseRef-Modified-Clear-BSD`` and retained the full license text,
+  including the citation requirement.
+- Restricted package discovery to ``icikt`` under ``src`` and excluded the
+  generated C source and Git placeholder from wheels.
+
 1.7.1 (2026-12-09)
 ------------------
 

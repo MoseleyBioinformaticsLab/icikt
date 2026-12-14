@@ -1,5 +1,4 @@
 include README.rst LICENSE
-include requirements.txt
 include docs/Makefile
-recursive-include docs *.rst *.txt *.py *.png
+recursive-include docs *.rst *.py
 recursive-include src/icikt *.py *.pyx
