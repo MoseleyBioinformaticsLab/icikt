@@ -7,13 +7,6 @@ TODO
 1. Reference results and project conventions
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Add
-~~~
-
-- Start ``CHANGELOG.rst`` with an ``Unreleased`` section. Group changes by
-  Keep a Changelog category. Flag changes that affect existing analyses,
-  even when a call still works but its results change.
-
 Change
 ~~~~~~
 

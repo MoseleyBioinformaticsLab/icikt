@@ -1,0 +1,46 @@
+Changelog
+=========
+
+Unreleased
+----------
+
+Added
+~~~~~
+
+- Added the 2.0.0 roadmap to ``TODO.rst`` in development order.
+- Mapped all 16 exports and both example datasets in R's
+  ``ICIKendallTau`` 1.2.21 to Python use cases and acceptance checks.
+  Reproduced discrepancies in the R package and drafted issue reports.
+- Recorded how the 1.7.1 Python API and CLI handle inputs and report
+  results. Measured time and memory use from import through file output,
+  including ranking, pair counting, inference, and worker startup.
+  Identified incorrect results in global missing-value handling and
+  normalization for large inputs.
+- Added ``CONTRIBUTING.rst`` with instructions for editable installs,
+  extension rebuilds, coding and testing, issue reports, Conventional
+  Commits, pull requests, and releases.
+- Started ``CHANGELOG.rst`` with the 1.7.x release history and an
+  ``Unreleased`` section for all completed work, including internal changes.
+
+1.7.1 (2026-12-09)
+------------------
+
+No changes to package behavior since 1.7.0.
+
+1.7.0 (2026-12-09)
+------------------
+
+Fixed
+~~~~~
+
+- **Results may change.** With ``perspective="local"``, ``iciktArray()`` now
+  honors ``globalNA`` when comparing each pair of columns. It skips rows
+  where both values are missing. Zeros count as missing by default,
+  which can change correlations and p-values. If zeros are valid
+  observations, rerun the analysis with ``globalNA=[np.nan, np.inf]``
+  to keep them while still treating NaNs and infinities as missing.
+- When every row is missing in both columns, local comparisons now return
+  ``NaN`` for the correlation, p-value, and maximum tau instead of raising
+  an error.
+- ``icikt()`` now computes exact p-values on SciPy versions that lack the
+  private function used in earlier releases.

@@ -112,7 +112,7 @@ check the affected pages.
 
    python -m sphinx -b html docs docs/_build/html
 
-Describe user-visible changes under ``Unreleased`` in ``CHANGELOG.rst``.
+Describe all changes under ``Unreleased`` in ``CHANGELOG.rst``.
 Use the applicable Keep a Changelog categories and explain any effect on
 existing analyses. Include a migration example for breaking changes.
 Remove completed items from ``TODO.rst``. Start new items with an imperative
