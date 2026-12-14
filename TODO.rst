@@ -10,9 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Use one importable ``__version__`` for distribution metadata, the API,
-  CLI, and Sphinx. Check it against the expected release version. Support
-  builds and imports outside a Git checkout.
 - Separate isolated build requirements, runtime dependencies, and the
   ``dev`` and ``docs`` extras. Keep compilers, Cython, Sphinx, benchmark
   tools, and R out of wheel runtime requirements. Group optional features

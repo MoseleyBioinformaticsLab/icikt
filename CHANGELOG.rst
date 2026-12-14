@@ -35,6 +35,11 @@ Changed
   including the citation requirement.
 - Restricted package discovery to ``icikt`` under ``src`` and excluded the
   generated C source and Git placeholder from wheels.
+- Replaced Git-derived versions with ``icikt.version.__version__`` for
+  distribution metadata, the Python API, the CLI, and Sphinx. Builds and
+  imports now work without Git metadata or setuptools-scm. Added checks
+  for the expected version and explicitly included project documents,
+  tests, and fixtures in source distributions.
 
 1.7.1 (2026-12-09)
 ------------------
