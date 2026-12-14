@@ -10,10 +10,10 @@ TODO
 Change
 ~~~~~~
 
-- Separate isolated build requirements, runtime dependencies, and the
-  ``dev`` and ``docs`` extras. Keep compilers, Cython, Sphinx, benchmark
-  tools, and R out of wheel runtime requirements. Group optional features
-  under ``all`` and test installation hints when dependencies are absent.
+- Separate the ``dev`` and ``docs`` extras from runtime dependencies. Keep
+  Sphinx, benchmark tools, and R out of wheel runtime requirements. Group
+  optional features under ``all`` and test installation hints when
+  dependencies are absent.
 - Adopt Black at 80 columns, LF endings, and Ruff for linting and import
   sorting. Match ``recount3``'s stable ``ALL`` rules, pin the audited Ruff
   series, and document exceptions for package code, tests, and Sphinx.
@@ -157,13 +157,6 @@ Add
 - Add exhaustive small cases and seeded stress tests comparing native
   counts with the independent pair counter. Profile copies, allocations,
   and Python calls before moving more work into Cython.
-
-Remove
-~~~~~~
-
-- Remove import-time compilation and the empty fallback once the build
-  reliably produces the extension. Verify that a missing or incompatible
-  extension raises a useful error or invokes a tested fallback.
 
 5. R feature parity
 ^^^^^^^^^^^^^^^^^^^

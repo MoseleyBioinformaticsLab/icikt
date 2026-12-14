@@ -1,3 +1,4 @@
+import importlib
 import pytest as pt
 import os
 import icikt
@@ -8,6 +9,17 @@ test_data = [
     'global',
     'local'
 ]
+
+
+def test_missing_extension(monkeypatch: pt.MonkeyPatch) -> None:
+    """An unavailable extension should explain how to rebuild it."""
+    monkeypatch.delitem(sys.modules, "icikt.methods")
+    monkeypatch.setitem(sys.modules, "icikt.c_kendall_dis", None)
+
+    with pt.raises(ImportError, match="python -m pip install") as error:
+        importlib.import_module("icikt.methods")
+
+    assert isinstance(error.value.__cause__, ModuleNotFoundError)
 
 
 @pt.mark.parametrize('persp', test_data)

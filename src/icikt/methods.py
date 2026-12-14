@@ -10,7 +10,6 @@ import sys
 import multiprocessing
 from multiprocessing import shared_memory
 import functools
-import logging
 import numpy as np
 import typing as t
 import itertools as it
@@ -20,15 +19,14 @@ from scipy.stats import kendalltau
 from scipy.stats import distributions
 from icikt.utility import setupMissingMatrix
 
-import pyximport
-pyximport.install()
 try:
-    from icikt import c_kendall_dis
-except ImportError:
-    from icikt import kendall_dis as c_kendall_dis
-    logging.error("Cython package is not properly installed")
-
-
+    import icikt.c_kendall_dis as c_kendall_dis
+except ImportError as exc:
+    msg = (
+        "Could not load the icikt.c_kendall_dis extension. Reinstall icikt "
+        "or rebuild it from the project root with 'python -m pip install -e .'."
+    )
+    raise ImportError(msg) from exc
 
 
 def initialize_global_data(data):

@@ -21,6 +21,8 @@ Added
   Commits, pull requests, and releases.
 - Started ``CHANGELOG.rst`` with the 1.7.x release history and an
   ``Unreleased`` section for all completed work, including internal changes.
+- Added a regression test for the rebuild instructions shown when the
+  compiled extension is missing.
 
 Changed
 ~~~~~~~
@@ -40,6 +42,18 @@ Changed
   imports now work without Git metadata or setuptools-scm. Added checks
   for the expected version and explicitly included project documents,
   tests, and fixtures in source distributions.
+- Moved Cython to the isolated build environment and dropped SciPy from
+  the build requirements. Wheels run without Cython or a C compiler.
+  Updated the installation instructions and configured Sphinx to use
+  the installed package.
+
+Removed
+~~~~~~~
+
+- Removed import-time compilation and the empty ``icikt.kendall_dis``
+  fallback. If the compiled extension cannot load, icikt now raises an
+  ``ImportError`` with rebuild instructions. From a source checkout, run
+  ``python -m pip install -e .`` before importing icikt.
 
 1.7.1 (2026-12-09)
 ------------------

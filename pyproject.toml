@@ -3,7 +3,6 @@ requires = [
   "setuptools>=77.0.3",
   "Cython>=3.0.10,<4",
   "numpy>=2.0,<3.0",
-  "scipy>=1.13,<2.0",
 ]
 build-backend = "setuptools.build_meta"
 
@@ -12,7 +11,6 @@ name = "icikt"
 dynamic = ["version"]
 description = "Information-content-informed Kendall tau correlation for data with missing values."
 dependencies = [
-  "Cython>=3.0.10,<4",
   "docopt>=0.6.2,<0.7",
   "numpy>=2.0,<3.0",
   "scipy>=1.13,<2.0",
