@@ -272,8 +272,9 @@ Add
 Change
 ~~~~~~
 
-- Align the installed ``icikt`` command and ``python -m icikt`` behind one
-  entry point. Follow ``recount3``'s argparse conventions for subcommands,
+- Replace ``docopt`` with the standard library's ``argparse`` and drop the
+  ``docopt`` dependency. Share one entry point between ``icikt`` and
+  ``python -m icikt``. Follow ``recount3``'s conventions for subcommands,
   help, version reporting, and validation. Keep imports free of side effects.
 
 Fix
@@ -349,7 +350,7 @@ Change
 ~~~~~~
 
 - Update the README with the method's assumptions, installation options,
-  a dependency table, and runnable vector, matrix, and CLI examples.
+  and runnable vector, matrix, and CLI examples.
   Match the documented result fields to the actual returns.
 - Build the Sphinx tutorial, CLI reference, API reference, and license
   pages using ``recount3``'s theme, Napoleon, autodoc, and intersphinx.

@@ -60,17 +60,43 @@ To clone the repo, first make sure you have git_ installed:
    git clone https://github.com/MoseleyBioinformaticsLab/icikt.git
 
 
+.. _icikt-dependencies:
+
 Dependencies
 ~~~~~~~~~~~~
 
-pip_ installs NumPy_ and SciPy_ for numerical calculations and docopt_
-for the command line. If a compatible wheel is available, it includes
-the compiled extension.
+A ✓ marks a platform in the test matrix for Python 3.10, 3.12, and 3.14.
 
-Building from source requires a C compiler and the development headers
-for your Python installation. pip_ installs NumPy and Cython_ in an
-isolated build environment. If the compiler cannot find ``Python.h``,
-install the development headers for your Python version.
+.. list-table::
+   :header-rows: 1
+
+   * - Install target and feature
+     - Linux
+     - macOS
+     - Windows
+     - Direct dependencies
+   * - | ``icikt``
+       | Kendall tau correlations,
+       | left-censoring tests, and CLI
+     - ✓
+     - ✓
+     - ✓
+     - | ``docopt>=0.6.2,<0.7``
+       | ``numpy>=2.0,<3.0``
+       | ``scipy>=1.13,<2.0``
+       | ``sphinx-rtd-theme>=1.0``
+   * - | Source build
+       | Compiled extension
+     - ✓
+     - ✓
+     - ✓
+     - | ``setuptools>=77.0.3``
+       | ``Cython>=3.0.10,<4``
+       | ``numpy>=2.0,<3.0``
+
+Wheels include the compiled extension. When building from source, pip_
+installs the build dependencies in an isolated environment. You also need
+a C compiler and the development headers for your Python version.
 
 
 Basic usage
@@ -159,8 +185,4 @@ DAMAGE.
 .. _Github_Pages: https://moseleybioinformaticslab.github.io/icikt/
 .. _pip: https://pip.pypa.io/
 .. _git: https://git-scm.com/book/en/v2/Getting-Started-Installing-Git/
-.. _numpy: http://www.numpy.org/
-.. _scipy: https://scipy.org/scipylib/index.html
-.. _docopt: http://docopt.org/
-.. _Cython: https://cython.org/
 .. _10.3390/metabo16040245: https://doi.org/10.3390/metabo16040245

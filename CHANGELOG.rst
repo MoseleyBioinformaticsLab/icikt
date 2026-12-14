@@ -23,6 +23,8 @@ Added
   ``Unreleased`` section for all completed work, including internal changes.
 - Added a regression test for the rebuild instructions shown when the
   compiled extension is missing.
+- Added a README table showing platform coverage and the dependencies
+  for installation and source builds.
 
 Changed
 ~~~~~~~
