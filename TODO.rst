@@ -10,17 +10,6 @@ TODO
 Add
 ~~~
 
-- Map all 16 exports and both example datasets in R's ``ICIKendallTau``
-  1.2.21 to Python use cases and acceptance tests. Pin the reference
-  revision and reconcile differences between the implementation, tests,
-  and vignettes. Keep working notes and comparison tables local.
-- Capture the 1.7.1 timing and memory baseline before changing the
-  implementation. Separate import, input preparation, ranking, pair
-  counting, inference, worker startup, result assembly, and file I/O.
-  Flag cases where the baseline gives an incorrect answer.
-- Add ``CONTRIBUTING.rst`` following ``recount3``. Cover editable installs,
-  rebuilding the extension, local checks, coding and testing conventions,
-  issue reports, Conventional Commits, pull requests, and releases.
 - Start ``CHANGELOG.rst`` with an ``Unreleased`` section. Group changes by
   Keep a Changelog category. Flag changes that affect existing analyses,
   even when a call still works but its results change.
