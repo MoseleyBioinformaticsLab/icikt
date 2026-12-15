@@ -214,11 +214,10 @@ def icikt(
     np.nan_to_num(x, copy=False, nan=x_fill)
     np.nan_to_num(y, copy=False, nan=y_fill)
 
-    order = np.argsort(y)  # sort on y and convert y to dense ranks
+    order = np.argsort(y)
     x, y = x[order], y[order]
     y = np.r_[True, y[1:] != y[:-1]].cumsum(dtype=np.intp)
 
-    # stable sort on x and convert x to dense ranks
     order = np.argsort(x, kind="mergesort")
     x, y = x[order], y[order]
     x = np.r_[True, x[1:] != x[:-1]].cumsum(dtype=np.intp)
@@ -239,8 +238,6 @@ def icikt(
     if total_pairs in (x_ties, y_ties):
         return np.nan, np.nan, np.nan
 
-    # Add joint ties back once because both marginal counts include them.
-    # The score is the number of concordant pairs minus discordant pairs.
     score = total_pairs - x_ties - y_ties + joint_ties - 2 * discordant
     tau = score / np.sqrt((total_pairs - x_ties) * (total_pairs - y_ties))
     comparable_pairs = total_pairs - x_ties - y_ties + joint_ties
@@ -248,7 +245,6 @@ def icikt(
         (total_pairs - x_ties) * (total_pairs - y_ties)
     )
 
-    # Clamp roundoff at the bounds of tau-b.
     tau = min(1.0, max(-1.0, tau))
 
     if (x_ties == 0 and y_ties == 0) and (
@@ -256,7 +252,6 @@ def icikt(
     ):
         p_value = stats.kendalltau(x, y, method="exact").pvalue
     else:
-        # Adjust the score variance for ties in the normal approximation.
         m = size * (size - 1.0)
         variance = (
             (m * (2 * size + 5) - x_tie_term - y_tie_term) / 18

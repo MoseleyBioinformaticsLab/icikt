@@ -124,10 +124,8 @@ def test_icikt_exact_p_value() -> None:
 
 
 def test_icikt_array() -> None:
-    # testing icikt submethod
     array = np.genfromtxt("./test/small_sample.csv", delimiter=",")
 
-    # testing iciktArray
     try:
         output, correlations, p_values, tau_maxima = icikt.iciktArray(
             dataArray=array, globalNA=[0]

@@ -136,9 +136,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# The package root re-exports the public API.
 "src/icikt/__init__.py" = ["ICN003"]
-# Allow pytest fixtures, mocks, assertions, and test data literals.
 "test/**" = [
   "ANN001",   # missing-type-function-argument
   "ANN201",   # missing-return-type-public-function
@@ -198,7 +196,6 @@ ignore = [
   "UP031",    # printf-string-formatting
   "UP034",    # extraneous-parentheses
 ]
-# Sphinx follows its own conventions.
 "docs/**" = [
   "A001",     # builtin-variable-shadowing
   "CPY001",   # missing-copyright-notice
@@ -216,7 +213,6 @@ single-line-exclusions = ["typing", "typing_extensions", "collections.abc"]
 order-by-type = false
 
 [tool.ruff.lint.flake8-import-conventions]
-# Enforce module imports for these common sources of direct member imports.
 banned-from = [
   "dataclasses",
   "datetime",
