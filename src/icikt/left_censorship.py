@@ -80,4 +80,3 @@ def calcMatrixMedians(inMatrix: np.ndarray,
 #         outVal = outSD
 #
 #     return outVal
-

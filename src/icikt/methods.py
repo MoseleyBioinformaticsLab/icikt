@@ -209,7 +209,7 @@ def iciktArray(dataArray: np.ndarray,
         if nProcess == "all":
             nProcess = os.cpu_count()
         else:
-            try: 
+            try:
                 nProcess = int(nProcess)
             except ValueError:
                 log.warning("nProcess should have been an integer, or the string 'all', setting to 1 process.")

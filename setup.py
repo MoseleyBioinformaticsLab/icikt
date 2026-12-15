@@ -14,4 +14,3 @@ ext_modules = [
 setup(
       ext_modules = cythonize(ext_modules)
       )
-

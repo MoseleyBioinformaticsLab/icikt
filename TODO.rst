@@ -10,8 +10,8 @@ TODO
 Change
 ~~~~~~
 
-- Adopt Black at 80 columns, LF endings, and Ruff for linting and import
-  sorting. Match ``recount3``'s stable ``ALL`` rules, pin the audited Ruff
+- Adopt Black at 80 columns and Ruff for linting and import sorting.
+  Match ``recount3``'s stable ``ALL`` rules, pin the audited Ruff
   series, and document exceptions for package code, tests, and Sphinx.
   Establish equivalent checks for Cython code outside Ruff's scope.
 - Standardize module-qualified imports, aliases, private names, icikt

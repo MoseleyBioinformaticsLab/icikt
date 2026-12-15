@@ -132,4 +132,3 @@ def main():
                 print(out, corr, pVal, tMax, sep='\n\n')
         except Exception as e:
             print(e)
-

@@ -54,6 +54,8 @@ Changed
   the contributor instructions and CI workflows to use the new extras.
   Removed the deprecated theme lookup, an unused static directory
   setting, and a duplicate label in the rendered documentation.
+- Normalized tracked text files to LF with a final newline. Configured
+  Git to check out Windows batch files with CRLF.
 
 Removed
 ~~~~~~~
