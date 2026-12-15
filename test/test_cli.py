@@ -41,6 +41,7 @@ import subprocess
 import sys
 from unittest import mock
 
+import numpy as np
 import pytest
 
 import icikt
@@ -48,7 +49,6 @@ from icikt import __main__ as cli
 
 test_data = [
     "iciktArray ./test/small_sample.csv --data-format=csv",
-    "iciktArray ./test/small_sample.tsv --data-format=tsv --replace= --output=test",
     "iciktArray ./test/small_sample.csv --replace=0 --mode=local --scale=False --diag=False --chunk=5",
     "leftCensor ./test/small_sample.csv --data-format=csv",
     "leftCensor ./test/small_sample.csv --data-format=csv --replace=0,inf",
@@ -77,6 +77,34 @@ def _cli_error(*args: str) -> str:
 def test_cli(argv: str) -> None:
     result = _run_cli(*shlex.split(argv))
     assert result.returncode == 0, result.stderr
+
+
+def test_tsv_output(tmp_path: pathlib.Path) -> None:
+    """Read three samples from TSV and verify all four exported matrices."""
+    data = tmp_path / "samples.tsv"
+    data.write_text("0\t3\t1\n1\t2\t3\n2\t1\t2\n", encoding="utf-8")
+    prefix = tmp_path / "run-"
+    result = _run_cli(
+        "iciktArray",
+        str(data),
+        "--data-format=tsv",
+        "--replace=",
+        f"--output={prefix}",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert result.stderr == ""
+
+    raw = np.array([[0, -1, 1 / 3], [-1, 0, -1 / 3], [1 / 3, -1 / 3, 0]])
+    expected = {
+        "outArray.csv": raw + np.eye(3),
+        "corrArray.csv": raw,
+        "pValArray.csv": [[0, 1 / 3, 1], [1 / 3, 0, 1], [1, 1, 0]],
+        "tMaxArray.csv": np.ones((3, 3)) - np.eye(3),
+    }
+    for suffix, matrix in expected.items():
+        actual = np.loadtxt(f"{prefix}{suffix}", delimiter=",")
+        np.testing.assert_allclose(actual, matrix, err_msg=suffix)
 
 
 def test_left_censor_stdout(tmp_path: pathlib.Path) -> None:

@@ -111,10 +111,7 @@ with branch coverage before submitting code changes.
    python -m pytest test --cov=src/icikt --cov-branch --cov-report=term-missing
 
 Run pytest from the repository root with the environment active. The CLI
-tests invoke the installed ``icikt`` command. The large TSV case writes
-``testoutArray.csv``, ``testcorrArray.csv``, ``testpValArray.csv``, and
-``testtMaxArray.csv`` in the working directory. Move any existing files
-with those names before running it.
+tests invoke the installed ``icikt`` command and write to temporary directories.
 
 * Keep tests offline and use ``tmp_path`` for new file outputs. Parameterize
   related cases and give them readable IDs.
@@ -128,6 +125,15 @@ with those names before running it.
   Exercise global and local perspectives.
 * For CLI changes, check exit status, stdout, stderr, and saved values.
   Compare the output with the equivalent Python call.
+
+To benchmark all 1,124,250 pairs in the 1,500-column TSV, use a fresh
+directory for the four output files.
+
+.. code:: bash
+
+   mkdir benchmark-output
+   icikt iciktArray test/small_sample.tsv --data-format=tsv --replace= \
+       --output=benchmark-output/run-
 
 Documentation
 ~~~~~~~~~~~~~

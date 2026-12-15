@@ -25,9 +25,6 @@ Change
 - Replace smoke tests that only check for exceptions or exit status with
   assertions on values, labels, warnings, and failures. Exercise missing
   data through the public API before any manual replacement or ranking.
-- Use a small TSV for routine CLI tests. Keep the existing 1,500-column
-  example as a benchmark for 1,124,250 off-diagonal comparisons and the
-  cost of writing four dense matrices.
 
 2. Statistical tests and API design
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

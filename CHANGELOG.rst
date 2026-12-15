@@ -98,6 +98,10 @@ Changed
 - Built explicit sample pairs directly from ``includeOnly`` without first
   generating every column combination. Checked that each pair has one
   worker result and tested the contents of all four output matrices.
+- Replaced the routine 1,500-column TSV test with a three-sample case
+  that checks all four CSV matrices in a temporary directory. Kept the
+  1,124,250-pair workload as a manual benchmark and configured CI to
+  report the ten slowest test durations.
 
 Removed
 ~~~~~~~
