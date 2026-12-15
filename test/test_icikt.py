@@ -1,25 +1,26 @@
 import importlib
-import pytest as pt
-import os
-import icikt
-import numpy as np
 import sys
+
+import numpy as np
+import pytest
+
+import icikt
 
 test_data = ["global", "local"]
 
 
-def test_missing_extension(monkeypatch: pt.MonkeyPatch) -> None:
+def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
     """An unavailable extension should explain how to rebuild it."""
     monkeypatch.delitem(sys.modules, "icikt.methods")
     monkeypatch.setitem(sys.modules, "icikt.c_kendall_dis", None)
 
-    with pt.raises(ImportError, match="python -m pip install") as error:
+    with pytest.raises(ImportError, match="python -m pip install") as error:
         importlib.import_module("icikt.methods")
 
     assert isinstance(error.value.__cause__, ModuleNotFoundError)
 
 
-@pt.mark.parametrize("persp", test_data)
+@pytest.mark.parametrize("persp", test_data)
 def test_icikt(persp):
     # testing icikt submethod
     array = np.genfromtxt("./test/small_sample.csv", delimiter=",")
@@ -38,14 +39,14 @@ def test_icikt(persp):
     try:
         corr, pVal, tMax = icikt.icikt(x, y, perspective=persp)
     except Exception:
-        pt.fail("Error")
+        pytest.fail("Error")
 
 
 def test_icikt_exact_pvalue():
     x = np.array([1, 2, 3, 4, 5], dtype=float)
     y = np.array([1, 3, 2, 5, 4], dtype=float)
 
-    assert icikt.icikt(x, y) == pt.approx((0.6, 7 / 30, 1.0))
+    assert icikt.icikt(x, y) == pytest.approx((0.6, 7 / 30, 1.0))
 
 
 def test_iciktArray():
@@ -56,10 +57,10 @@ def test_iciktArray():
     try:
         out, corr, pVal, tMax = icikt.iciktArray(dataArray=array, globalNA=[0])
     except Exception:
-        pt.fail("Error")
+        pytest.fail("Error")
 
 
-@pt.mark.parametrize("dtype, offset", [(float, 0), (np.int64, 2**60)])
+@pytest.mark.parametrize("dtype, offset", [(float, 0), (np.int64, 2**60)])
 def test_iciktArray_local_globalNA(dtype, offset):
     array = np.array(
         [[0, 0], [offset + 1, 2], [offset + 1, 1], [offset + 2, 3]], dtype=dtype
@@ -70,7 +71,7 @@ def test_iciktArray_local_globalNA(dtype, offset):
         array, globalNA=[0.0], perspective="local", scaleMax=False
     )
 
-    assert corr[0, 1] == pt.approx(np.sqrt(2 / 3))
+    assert corr[0, 1] == pytest.approx(np.sqrt(2 / 3))
     np.testing.assert_array_equal(array, original)
 
 

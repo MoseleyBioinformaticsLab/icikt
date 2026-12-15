@@ -1,13 +1,13 @@
-from setuptools import Extension, setup
-import numpy
-from Cython.Build import cythonize
+import Cython.Build
+import numpy as np
+import setuptools
 
 ext_modules = [
-    Extension(
+    setuptools.Extension(
         "icikt.c_kendall_dis",
         sources=["src/icikt/c_kendall_dis.pyx"],
-        include_dirs=[numpy.get_include()],
+        include_dirs=[np.get_include()],
     )
 ]
 
-setup(ext_modules=cythonize(ext_modules))
+setuptools.setup(ext_modules=Cython.Build.cythonize(ext_modules))

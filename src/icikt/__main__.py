@@ -25,12 +25,13 @@ Options:
 
 """
 
-import icikt
-import multiprocessing
+import logging
+import sys
+
 import docopt
 import numpy as np
-import logging as log
-import sys
+
+import icikt
 
 
 def main():
@@ -50,7 +51,7 @@ def main():
                 args["<dataFilePath>"], delimiter=","
             )
         else:
-            log.error(
+            logging.error(
                 f'"{args["--data-format"]}" is not a valid format. Valid values are "csv" or "tsv".'
             )
             sys.exit(1)
@@ -62,7 +63,7 @@ def main():
                 args["--replace"] = args["--replace"].split(",")
                 args["--replace"] = [float(r) for r in args["--replace"]]
             except ValueError:
-                log.error(
+                logging.error(
                     f"Error. {args['--replace']} is not a valid input. Please give comma separated values that "
                     f"can be cast as float."
                 )
@@ -74,7 +75,7 @@ def main():
                     args["--samples"], delimiter=","
                 )
             except FileNotFoundError:
-                log.error(f'"{args["--sample"]}" is not a valid file path.')
+                logging.error(f'"{args["--sample"]}" is not a valid file path.')
                 sys.exit(1)
 
         try:
@@ -98,7 +99,7 @@ def main():
                 args["<dataFilePath>"], delimiter=","
             )
         else:
-            log.error(
+            logging.error(
                 f'"{args["--data-format"]}" is not a valid format. Valid values are "csv" or "tsv".'
             )
             sys.exit(1)
@@ -110,7 +111,7 @@ def main():
                 args["--replace"] = args["--replace"].split(",")
                 args["--replace"] = [float(r) for r in args["--replace"]]
             except ValueError:
-                log.error(
+                logging.error(
                     f"Error. {args['--replace']} is not a valid input. Please give comma separated values that "
                     f"can be cast as float."
                 )
@@ -121,7 +122,7 @@ def main():
         elif args["--scale"] == "True":
             args["--scale"] = True
         else:
-            log.error(
+            logging.error(
                 f'"{args["--scale"] = }" is not a valid boolean. Valid values are "True" or "False".'
             )
             sys.exit(1)
@@ -131,13 +132,13 @@ def main():
         elif args["--diag"] == "True":
             args["--diag"] = True
         else:
-            log.error(
+            logging.error(
                 f'"{args["--scale"] = }" is not a valid boolean. Valid values are "True" or "False".'
             )
             sys.exit(1)
 
         if args["--mode"] not in ("local", "global"):
-            log.error(
+            logging.error(
                 f'"{args["--mode"] = }" is not a valid perspective. Valid values are "local" or "global".'
             )
             sys.exit(1)
@@ -145,7 +146,9 @@ def main():
         try:
             int(args["--chunk"])
         except ValueError:
-            log.error(f"Error: '{args['--chunk'] = }' is not a valid integer.")
+            logging.error(
+                f"Error: '{args['--chunk'] = }' is not a valid integer."
+            )
             sys.exit(1)
 
         try:

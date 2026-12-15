@@ -64,6 +64,9 @@ Changed
   Git to check out Windows batch files with CRLF.
 - Configured Black for 80 columns and formatted the Python package,
   tests, build script, and Sphinx configuration.
+- Standardized imports and aliases across the package, build script,
+  and tests. Made public re-exports explicit and replaced ``typing.List``
+  with the built-in ``list`` in missing-value annotations.
 
 Removed
 ~~~~~~~

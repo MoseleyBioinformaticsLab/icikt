@@ -1,12 +1,12 @@
 import numpy as np
-from scipy.stats import binomtest
-import typing as t
-from icikt.utility import setupMissingMatrix
+from scipy import stats
+
+from icikt import utility
 
 
 def leftCensorTest(
     dataArray: np.ndarray,
-    globalNA: t.List[float] = [float("nan"), float("inf"), 0],
+    globalNA: list[float] = [float("nan"), float("inf"), 0],
     sampleClasses: np.ndarray = None,
 ) -> dict:
     """Does a binomial test to check if the most likely cause of missing values is due to values being below the limit
@@ -28,7 +28,7 @@ def leftCensorTest(
     }
 
     # Set up missingData matrix
-    missingLoc = setupMissingMatrix(dataArray, globalNA)
+    missingLoc = utility.setupMissingMatrix(dataArray, globalNA)
     missingData = dataArray
     missingData[missingLoc] = float("nan")
 
@@ -56,7 +56,7 @@ def leftCensorTest(
 
     totalTrials = int(sum(count[0] for count in splitCounts))
     totalSuccess = int(sum(count[1] for count in splitCounts))
-    binomRes = binomtest(
+    binomRes = stats.binomtest(
         totalSuccess, totalTrials, p=0.5, alternative="greater"
     )
 

@@ -6,21 +6,21 @@ information-content-informed Kendall Tau correlation coefficient between
 arrays, while also handling missing values or values which need to be removed.
 """
 
-import sys
+import functools
+import itertools
+import logging
 import multiprocessing
 from multiprocessing import shared_memory
-import functools
-import numpy as np
-import typing as t
-import itertools as it
-import logging as log
 import os
-from scipy.stats import kendalltau
-from scipy.stats import distributions
-from icikt.utility import setupMissingMatrix
+import sys
+
+import numpy as np
+from scipy import stats
+
+from icikt import utility
 
 try:
-    import icikt.c_kendall_dis as c_kendall_dis
+    import icikt.c_kendall_dis as _kendall
 except ImportError as exc:
     msg = (
         "Could not load the icikt.c_kendall_dis extension. Reinstall icikt "
@@ -111,7 +111,7 @@ def icikt(x: np.ndarray, y: np.ndarray, perspective: str = "global") -> tuple:
         :param z: z value
         :return: tuple of z(float) and prob(int or float or None)
         """
-        prob = 2 * distributions.norm.sf(np.abs(z))
+        prob = 2 * stats.norm.sf(np.abs(z))
 
         if z.ndim == 0:
             z = z[()]
@@ -147,7 +147,7 @@ def icikt(x: np.ndarray, y: np.ndarray, perspective: str = "global") -> tuple:
     x, y = x[perm], y[perm]
     x = np.r_[True, x[1:] != x[:-1]].cumsum(dtype=np.intp)
 
-    dis = c_kendall_dis.kendall_dis(x, y)  # discordant pairs
+    dis = _kendall.kendall_dis(x, y)  # discordant pairs
 
     obs = np.r_[True, (x[1:] != x[:-1]) | (y[1:] != y[:-1]), True]
     cnt = np.diff(np.nonzero(obs)[0]).astype("int64", copy=False)
@@ -174,7 +174,7 @@ def icikt(x: np.ndarray, y: np.ndarray, perspective: str = "global") -> tuple:
     # depends only on conMinusDis.
     if (xtie == 0 and ytie == 0) and (size <= 33 or min(dis, tot - dis) <= 1):
         # method = 'exact'
-        pvalue = kendalltau(x, y, method="exact").pvalue
+        pvalue = stats.kendalltau(x, y, method="exact").pvalue
     else:
         # method = 'asymptotic'
         # conMinusDis is approx normally distributed with this variance [3]_
@@ -196,7 +196,7 @@ globalShm = None
 
 def iciktArray(
     dataArray: np.ndarray,
-    globalNA: t.List[float] = [float("nan"), float("inf"), 0.0],
+    globalNA: list[float] = [float("nan"), float("inf"), 0.0],
     perspective: str = "global",
     scaleMax: bool = True,
     diagGood: bool = True,
@@ -231,12 +231,12 @@ def iciktArray(
             try:
                 nProcess = int(nProcess)
             except ValueError:
-                log.warning(
+                logging.warning(
                     "nProcess should have been an integer, or the string 'all', setting to 1 process."
                 )
                 nProcess = 1
 
-    excludeLoc = setupMissingMatrix(dataArray, globalNA)
+    excludeLoc = utility.setupMissingMatrix(dataArray, globalNA)
     if perspective == "local" and excludeLoc.any():
         if np.issubdtype(dataArray.dtype, np.inexact):
             dataArray = dataArray.copy()
@@ -256,7 +256,7 @@ def iciktArray(
     )
 
     # generating all pairwise comparison combinations
-    iPC = it.combinations(range(size), 2)
+    iPC = itertools.combinations(range(size), 2)
     pairwiseComparisons = np.ndarray(shape=(2, (size * (size - 1)) // 2))
     count = 0
     for i in iPC:
@@ -285,10 +285,10 @@ def iciktArray(
                 if len(includeOnly[0]) == len(includeOnly[1]):
                     pairwiseComparisons = np.asarray(includeOnly)
                 else:
-                    log.error("Comparison lists need to be the same size")
+                    logging.error("Comparison lists need to be the same size")
                     sys.exit(1)
             else:
-                log.error("Only two lists should be given")
+                logging.error("Only two lists should be given")
                 sys.exit(1)
 
     shm = initialize_global_data(dataArray)

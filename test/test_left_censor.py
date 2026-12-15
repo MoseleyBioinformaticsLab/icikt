@@ -1,6 +1,6 @@
-import pytest as pt
-import icikt
 import numpy as np
+
+import icikt
 
 
 def test_leftCensor():
