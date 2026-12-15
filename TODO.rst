@@ -10,10 +10,9 @@ TODO
 Change
 ~~~~~~
 
-- Add full type annotations and Google-style docstrings. Use the same
-  terms for features, samples, ranks, ties, and missing values as in the
-  code and tests. Resolve remaining Ruff findings before enabling the CI
-  check.
+- Write Google-style docstrings. Use the same terms for features, samples,
+  ranks, ties, and missing values as in the code and tests. Resolve
+  remaining Ruff findings before enabling the CI check.
 - Follow ``recount3``'s offline pytest conventions with tests grouped by
   module, local data, shared fixtures, readable parameter IDs, temporary
   output paths, and support for pytest-xdist. Treat deprecations raised

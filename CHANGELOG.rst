@@ -73,6 +73,12 @@ Changed
   memory, and results across the package, CLI, and tests. Renamed
   ``icikt.methods.globalShm`` to ``_shared_buffer``. Public function names,
   keyword arguments, and CLI output filenames are unchanged.
+- Completed Python function annotations across the package, CLI, and
+  tests. Specified NumPy input and result types, shared-memory worker
+  arguments, and the scalar and paired column selections accepted by
+  ``includeOnly``. Corrected the return type of ``leftCensorTest`` to a
+  binomial test result and per-class counts. Removed an unreachable
+  branch that would have dropped class labels.
 
 Removed
 ~~~~~~~

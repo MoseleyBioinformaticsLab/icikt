@@ -34,12 +34,19 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any
+
 import numpy as np
+from numpy.typing import NDArray
 
 
 def setupMissingMatrix(
-    dataArray: np.ndarray, globalNA: list = [float("nan"), float("inf"), 0]
-) -> np.ndarray:
+    dataArray: NDArray[np.integer[Any] | np.floating[Any]],
+    globalNA: Iterable[float] = [float("nan"), float("inf"), 0],
+) -> NDArray[np.bool_]:
     """Used by iciktArray and leftCensorTest to set up the matrix of values marking which should be excluded.
 
     :param dataArray: 2d array with columns of data to analyze

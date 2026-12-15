@@ -49,7 +49,7 @@ test_data = [
 
 
 @pytest.mark.parametrize("argv", test_data)
-def test_cli(argv: str):
+def test_cli(argv: str) -> None:
     argv = "icikt " + argv
     assert os.system(argv) == 0
 
@@ -68,6 +68,6 @@ error_data = [
 
 
 @pytest.mark.parametrize("argv", error_data)
-def test_cli_error(argv: str):
+def test_cli_error(argv: str) -> None:
     argv = "icikt " + argv
     assert os.system(argv) != 0

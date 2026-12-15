@@ -70,7 +70,7 @@ import numpy as np
 import icikt
 
 
-def main():
+def main() -> None:
     args = docopt.docopt(__doc__)
 
     if args["--version"]:

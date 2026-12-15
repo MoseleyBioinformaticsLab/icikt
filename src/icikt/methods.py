@@ -42,6 +42,9 @@ information-content-informed Kendall Tau correlation coefficient between
 arrays, while also handling missing values or values which need to be removed.
 """
 
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
 import functools
 import itertools
 import logging
@@ -49,8 +52,10 @@ import multiprocessing
 from multiprocessing import shared_memory
 import os
 import sys
+from typing import Any, Literal, TypeAlias
 
 import numpy as np
+from numpy.typing import NDArray
 from scipy import stats
 
 from icikt import utility
@@ -65,10 +70,16 @@ except ImportError as exc:
     raise ImportError(msg) from exc
 
 
-_shared_buffer = None
+_Real: TypeAlias = np.integer[Any] | np.floating[Any]
+_Perspective: TypeAlias = Literal["global", "local"]
+_Indices: TypeAlias = Sequence[int] | NDArray[np.integer[Any]]
+_ColumnSelection: TypeAlias = int | float | tuple[_Indices, _Indices]
+_PairResult: TypeAlias = tuple[float, float, float]
+
+_shared_buffer: shared_memory.SharedMemory | None = None
 
 
-def initialize_global_data(data):
+def initialize_global_data(data: NDArray[_Real]) -> shared_memory.SharedMemory:
     """Initialize the global data array using shared memory
 
     :param data: data input
@@ -83,7 +94,9 @@ def initialize_global_data(data):
     return _shared_buffer
 
 
-def get_global_data(shmName, shape, dtype):
+def get_global_data(
+    shmName: str, shape: tuple[int, ...], dtype: np.dtype[_Real]
+) -> NDArray[_Real]:
     """Retrieve global data from shared memory.
 
     :param shmName: Name of global data
@@ -98,12 +111,12 @@ def get_global_data(shmName, shape, dtype):
 
 
 def icikt_mp_wrapper(
-    pairwiseIndices: np.ndarray,
-    perspective: str,
+    pairwiseIndices: NDArray[np.integer[Any]],
+    perspective: _Perspective,
     shm: shared_memory.SharedMemory,
-    shape: tuple,
-    dtype: np.dtype,
-) -> tuple:
+    shape: tuple[int, ...],
+    dtype: np.dtype[_Real],
+) -> _PairResult:
     """Wrapper function which is given to multiprocessing. This then calls the icikt method using the indices of pairwise combinations and the perspective.
 
     :param pairwiseIndices: Indices of pairwise combination
@@ -122,7 +135,9 @@ def icikt_mp_wrapper(
     )
 
 
-def icikt(x: np.ndarray, y: np.ndarray, perspective: str = "global") -> tuple:
+def icikt(
+    x: NDArray[_Real], y: NDArray[_Real], perspective: _Perspective = "global"
+) -> _PairResult:
     """Finds missing values, and replaces them with a value slightly smaller than the minimum between both arrays.
 
     :param x: First array of data
@@ -131,11 +146,13 @@ def icikt(x: np.ndarray, y: np.ndarray, perspective: str = "global") -> tuple:
     :return: tuple with correlation, pvalue, and tauMax values
     """
 
-    def count_rank_ties(ranks: np.ndarray) -> tuple:
+    def count_rank_ties(
+        ranks: NDArray[np.intp],
+    ) -> tuple[np.int64, np.float64, np.float64]:
         """Counts rank ties.
 
         :param ranks: input array
-        :return: tuple of int sums
+        :return: Tied pair count and two floating-point variance terms.
         """
         count = np.bincount(ranks).astype("int64", copy=False)
         count = count[count > 1]
@@ -146,11 +163,11 @@ def icikt(x: np.ndarray, y: np.ndarray, perspective: str = "global") -> tuple:
             (count * (count - 1.0) * (2 * count + 5)).sum(),
         )
 
-    def normal_test_result(z: float) -> tuple:
+    def normal_test_result(z: np.float64) -> tuple[np.float64, float]:
         """Common code between all the normality-test functions.
 
         :param z: z value
-        :return: tuple of z(float) and prob(int or float or None)
+        :return: Z-score and two-sided probability.
         """
         prob = 2 * stats.norm.sf(np.abs(z))
 
@@ -237,15 +254,20 @@ def icikt(x: np.ndarray, y: np.ndarray, perspective: str = "global") -> tuple:
 
 
 def iciktArray(
-    dataArray: np.ndarray,
-    globalNA: list[float] = [float("nan"), float("inf"), 0.0],
-    perspective: str = "global",
+    dataArray: NDArray[_Real],
+    globalNA: Iterable[float] = [float("nan"), float("inf"), 0.0],
+    perspective: _Perspective = "global",
     scaleMax: bool = True,
     diagGood: bool = True,
     chunkSize: int = 1,
-    includeOnly: tuple or int or float or None = None,
+    includeOnly: _ColumnSelection | None = None,
     nProcess: int | str = 1,
-) -> tuple:
+) -> tuple[
+    NDArray[np.float64],
+    NDArray[np.float64],
+    NDArray[np.float64],
+    NDArray[np.float64],
+]:
     """Calls iciKT to calculate ICI-Kendall-Tau between every combination of
     columns in the input 2d array, dataArray. Also replaces any instance of the globalNA in the array with np.nan.
 

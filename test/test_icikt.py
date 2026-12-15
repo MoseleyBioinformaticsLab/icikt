@@ -36,6 +36,7 @@
 #
 import importlib
 import sys
+from typing import Literal
 
 import numpy as np
 import pytest
@@ -57,7 +58,7 @@ def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("perspective", test_data)
-def test_icikt(perspective):
+def test_icikt(perspective: Literal["global", "local"]) -> None:
     # testing icikt submethod
     array = np.genfromtxt("./test/small_sample.csv", delimiter=",")
 
@@ -78,14 +79,14 @@ def test_icikt(perspective):
         pytest.fail("Error")
 
 
-def test_icikt_exact_p_value():
+def test_icikt_exact_p_value() -> None:
     x = np.array([1, 2, 3, 4, 5], dtype=float)
     y = np.array([1, 3, 2, 5, 4], dtype=float)
 
     assert icikt.icikt(x, y) == pytest.approx((0.6, 7 / 30, 1.0))
 
 
-def test_icikt_array():
+def test_icikt_array() -> None:
     # testing icikt submethod
     array = np.genfromtxt("./test/small_sample.csv", delimiter=",")
 
@@ -99,7 +100,9 @@ def test_icikt_array():
 
 
 @pytest.mark.parametrize("dtype, offset", [(float, 0), (np.int64, 2**60)])
-def test_icikt_array_local_missing_markers(dtype, offset):
+def test_icikt_array_local_missing_markers(
+    dtype: type[float] | type[np.int64], offset: int
+) -> None:
     array = np.array(
         [[0, 0], [offset + 1, 2], [offset + 1, 1], [offset + 2, 3]], dtype=dtype
     )
@@ -113,7 +116,7 @@ def test_icikt_array_local_missing_markers(dtype, offset):
     np.testing.assert_array_equal(array, original)
 
 
-def test_icikt_array_local_all_rows_jointly_missing():
+def test_icikt_array_local_all_rows_jointly_missing() -> None:
     array = np.array([[0, 0, 1], [0, 0, 2]], dtype=float)
 
     _, correlations, p_values, tau_maxima = icikt.iciktArray(
@@ -129,7 +132,7 @@ def test_icikt_array_local_all_rows_jointly_missing():
     ).all()
 
 
-def test_error():
+def test_error() -> None:
     array = np.genfromtxt("./test/small_sample.csv", delimiter=",")
 
     x = array[:-1, 0]

@@ -34,24 +34,50 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
+from __future__ import annotations
+
+from collections.abc import Hashable, Iterable
+from typing import Any, Literal, Protocol, TypeAlias
+
 import numpy as np
+from numpy.typing import NDArray
 from scipy import stats
 
 from icikt import utility
 
 
+class _BinomialResult(Protocol):
+    """Public attributes of SciPy's binomial test result."""
+
+    k: int
+    n: int
+    alternative: str
+    statistic: float
+    pvalue: float
+
+    def proportion_ci(
+        self, confidence_level: float = 0.95, method: str = "exact"
+    ) -> tuple[float, float]:
+        """Return the confidence bounds for the proportion of successes."""
+        ...
+
+
+_Count: TypeAlias = int | np.intp
+_ClassCounts: TypeAlias = tuple[_Count, _Count, Hashable]
+
+
 def leftCensorTest(
-    dataArray: np.ndarray,
-    globalNA: list[float] = [float("nan"), float("inf"), 0],
-    sampleClasses: np.ndarray = None,
-) -> dict:
+    dataArray: NDArray[np.floating[Any]],
+    globalNA: Iterable[float] = [float("nan"), float("inf"), 0],
+    sampleClasses: NDArray[np.generic] | None = None,
+) -> tuple[_BinomialResult, list[_ClassCounts]]:
     """Does a binomial test to check if the most likely cause of missing values is due to values being below the limit
      of detection, or coming from a  left-censored distribution.
 
     :param dataArray: Numeric data to perform test on.
     :param globalNA: Optional list of values to be considered "missing". Default is NaN, Inf, and 0.
     :param sampleClasses: Which samples are in which class.
-    :return: dict with values and binomtest results
+    :return: Binomial result and a list of (trials, successes, class) tuples.
     """
     classes = sampleClasses
     if classes is None:
@@ -65,7 +91,7 @@ def leftCensorTest(
     data = dataArray
     data[missing_mask] = float("nan")
 
-    class_counts = []
+    class_counts: list[_ClassCounts] = []
     for class_label, sample_indices in class_indices.items():
         class_data = data[:, sample_indices - 1]
         missing_counts = np.sum(np.isnan(class_data), axis=1)
@@ -93,18 +119,13 @@ def leftCensorTest(
         total_successes, total_trials, p=0.5, alternative="greater"
     )
 
-    if classes is None:
-        class_counts = [
-            (trials, success) for trials, success, _ in class_counts
-        ]
-
     return binomial_result, class_counts
 
 
 def calcMatrixMedians(
-    inMatrix: np.ndarray,
-    use: str = "col",
-) -> np.ndarray:
+    inMatrix: NDArray[np.integer[Any] | np.floating[Any]],
+    use: Literal["row", "col"] = "col",
+) -> NDArray[np.floating[Any]]:
     """Calculate the median value of each row/col in inMatrix
 
     :param inMatrix: Input array of values.

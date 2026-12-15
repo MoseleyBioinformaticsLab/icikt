@@ -39,7 +39,7 @@ import numpy as np
 import icikt
 
 
-def test_left_censor():
+def test_left_censor() -> None:
     test_data = np.genfromtxt(
         "./test/example_left_missing.csv", delimiter=",", skip_header=1
     )
