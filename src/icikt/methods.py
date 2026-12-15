@@ -164,7 +164,8 @@ def icikt(
         with a variance adjusted for ties.
 
     Raises:
-        ValueError: If the vectors have different lengths.
+        ValueError: If either array is not one-dimensional or the vectors
+            have different lengths.
     """
 
     def count_rank_ties(
@@ -189,18 +190,23 @@ def icikt(
 
         return z, prob
 
+    if x.ndim != 1 or y.ndim != 1:
+        raise ValueError(
+            "x and y must be one-dimensional arrays, "
+            f"got shapes {x.shape} and {y.shape}"
+        )
+    if x.size != y.size:
+        raise ValueError(
+            f"x and y must have the same length, got {x.size} and {y.size}"
+        )
+
     if perspective == "local":
         jointly_missing = np.logical_and(np.isnan(x), np.isnan(y))
         x = x[np.logical_not(jointly_missing)]
         y = y[np.logical_not(jointly_missing)]
 
-    if x.size != y.size:
-        raise ValueError(
-            "All inputs to `kendalltau` must be of the same "
-            f"size, found x-size {x.size} and y-size {y.size}"
-        )
-    elif not x.size or not y.size:
-        # Return NaN if arrays are empty
+    size = x.size
+    if not size:
         return np.nan, np.nan, np.nan
 
     x_fill = np.nanmin(x) - 0.1
@@ -208,7 +214,6 @@ def icikt(
     np.nan_to_num(x, copy=False, nan=x_fill)
     np.nan_to_num(y, copy=False, nan=y_fill)
 
-    size = x.size
     order = np.argsort(y)  # sort on y and convert y to dense ranks
     x, y = x[order], y[order]
     y = np.r_[True, y[1:] != y[:-1]].cumsum(dtype=np.intp)
@@ -231,7 +236,7 @@ def icikt(
 
     total_pairs = (size * (size - 1)) // 2
 
-    if x_ties == total_pairs or y_ties == total_pairs:
+    if total_pairs in (x_ties, y_ties):
         return np.nan, np.nan, np.nan
 
     # Add joint ties back once because both marginal counts include them.

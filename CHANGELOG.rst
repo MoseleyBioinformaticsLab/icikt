@@ -92,6 +92,9 @@ Changed
   smoke tests to subprocesses without a shell. Tested successful output
   with missing markers disabled, failures in both analyses, and a failed
   CSV write.
+- Replaced vector smoke tests with checks for the effect of jointly
+  missing features on tau-b, the p-value, and maximum tau. Added tests
+  for invalid shapes, unequal lengths, empty vectors, and constant ranks.
 
 Removed
 ~~~~~~~
@@ -111,6 +114,10 @@ Fixed
 - Fixed CLI analysis and output errors that appeared on stdout with a
   successful exit status. Both commands now report these errors on stderr
   and exit with status 1.
+- ``icikt()`` now checks that both arrays are one-dimensional and equally
+  long before filtering missing features. Both perspectives raise
+  ``ValueError`` for invalid shapes or lengths. Previously, local filtering
+  could flatten matrices or raise a NumPy indexing error.
 
 1.7.1 (2026-12-09)
 ------------------

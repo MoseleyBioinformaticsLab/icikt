@@ -43,8 +43,6 @@ import pytest
 
 import icikt
 
-test_data = ["global", "local"]
-
 
 def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
     """An unavailable extension should explain how to rebuild it."""
@@ -57,26 +55,65 @@ def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
     assert isinstance(error.value.__cause__, ModuleNotFoundError)
 
 
-@pytest.mark.parametrize("perspective", test_data)
-def test_icikt(perspective: Literal["global", "local"]) -> None:
-    # testing icikt submethod
-    array = np.genfromtxt("./test/small_sample.csv", delimiter=",")
+@pytest.mark.parametrize(
+    "perspective, expected",
+    [("global", (0.0, 1.0, 1.0)), ("local", (-1.0, 1 / 3, 1.0))],
+    ids=["global", "local"],
+)
+def test_jointly_missing_feature(
+    perspective: Literal["global", "local"],
+    expected: tuple[float, float, float],
+) -> None:
+    """The jointly missing feature adds three concordant pairs globally."""
+    x = np.array([np.nan, 1, 2, 3])
+    y = np.array([np.nan, 3, 2, 1])
 
-    x = array[:, 0]
-    y = array[:, 1]
+    assert icikt.icikt(x, y, perspective=perspective) == pytest.approx(expected)
 
-    # preserving the nan replacement done in iciktArray
-    x[x == 0] = np.nan
-    y[y == 0] = np.nan
-    x_fill = np.nanmin(x) - 0.1
-    y_fill = np.nanmin(y) - 0.1
-    np.nan_to_num(x, copy=False, nan=x_fill)
-    np.nan_to_num(y, copy=False, nan=y_fill)
 
-    try:
-        tau, p_value, tau_max = icikt.icikt(x, y, perspective=perspective)
-    except Exception:
-        pytest.fail("Error")
+@pytest.mark.parametrize("perspective", ["global", "local"])
+@pytest.mark.parametrize("x_size, y_size", [(1, 2), (3, 2)])
+def test_unequal_vector_lengths(
+    perspective: Literal["global", "local"], x_size: int, y_size: int
+) -> None:
+    """Reject mismatches before NumPy can broadcast the missing-value mask."""
+    x = np.full(x_size, np.nan)
+    y = np.full(y_size, np.nan)
+
+    with pytest.raises(ValueError, match=f"same length.*{x_size} and {y_size}"):
+        icikt.icikt(x, y, perspective=perspective)
+
+
+@pytest.mark.parametrize("perspective", ["global", "local"])
+@pytest.mark.parametrize(
+    "x_shape, y_shape",
+    [((), (1,)), ((3,), (3, 1)), ((3, 1), (3, 1))],
+    ids=["scalar", "vector-and-column", "two-columns"],
+)
+def test_nonvector_inputs(
+    perspective: Literal["global", "local"],
+    x_shape: tuple[int, ...],
+    y_shape: tuple[int, ...],
+) -> None:
+    """Reject scalars and matrices even when the element counts match."""
+    with pytest.raises(ValueError, match="one-dimensional"):
+        icikt.icikt(np.ones(x_shape), np.ones(y_shape), perspective=perspective)
+
+
+@pytest.mark.parametrize("perspective", ["global", "local"])
+def test_empty_vectors(perspective: Literal["global", "local"]) -> None:
+    """Two empty vectors leave all three statistics undefined."""
+    result = icikt.icikt(np.array([]), np.array([]), perspective=perspective)
+    assert np.isnan(result).all()
+
+
+def test_constant_vector() -> None:
+    """A single rank in either sample leaves all statistics undefined."""
+    varying = np.arange(3)
+    constant = np.ones(3)
+
+    assert np.isnan(icikt.icikt(constant, varying)).all()
+    assert np.isnan(icikt.icikt(varying, constant)).all()
 
 
 def test_icikt_exact_p_value() -> None:
@@ -130,23 +167,3 @@ def test_icikt_array_local_all_rows_jointly_missing() -> None:
     assert np.isnan(
         [correlations[0, 1], p_values[0, 1], tau_maxima[0, 1]]
     ).all()
-
-
-def test_error() -> None:
-    array = np.genfromtxt("./test/small_sample.csv", delimiter=",")
-
-    x = array[:-1, 0]
-    y = array[:, 1]
-
-    # preserving the nan replacement done in iciktArray
-    x[x == 0] = np.nan
-    y[y == 0] = np.nan
-    x_fill = np.nanmin(x) - 0.1
-    y_fill = np.nanmin(y) - 0.1
-    np.nan_to_num(x, copy=False, nan=x_fill)
-    np.nan_to_num(y, copy=False, nan=y_fill)
-
-    try:
-        tau, p_value, tau_max = icikt.icikt(x, y)
-    except ValueError:
-        pass

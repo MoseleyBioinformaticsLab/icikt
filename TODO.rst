@@ -97,9 +97,9 @@ Add
 Fix
 ~~~
 
-- Validate vector lengths, numeric types, matrix shape, perspective, and
-  option combinations before filtering. Replace process exits in the
-  library with typed exceptions and preserve the original failure.
+- Validate numeric types, matrix shape, perspective, and option combinations
+  before filtering. Replace process exits in the library with typed
+  exceptions and preserve the original failure.
 - Apply the configured missing values in both matrix perspectives.
   Cover NaN, both signs of infinity, zero, custom sentinels, and disabled
   replacement. Check that ``[0, -2, 4, 6]`` against ``[1, 2, 3, 4]`` gives
