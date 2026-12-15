@@ -65,6 +65,9 @@ extension and check which binary a fresh interpreter loads.
 Edit the ``.pyx`` source directly. Leave generated C files and compiled
 extensions out of your changes.
 
+For new Python files in ``src/`` and ``test/``, copy the full license header
+from ``src/icikt/version.py``, including the citation clause.
+
 The ``dev`` extra includes Ruff and ``cython-lint``. Install Black separately
 with ``python -m pip install black``. From the repository root, sort imports,
 format Python files, and run both linters.

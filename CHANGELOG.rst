@@ -33,6 +33,8 @@ Added
 - Added ``cython-lint`` to the ``dev`` extra and configured it to check
   Cython sources for absolute imports and an 80-column line limit.
   Fixed spacing and wrapped a comment in the discordance counter.
+- Added the missing modified Clear BSD license headers to the Python
+  package, tests, and build script, including icikt's citation clause.
 
 Changed
 ~~~~~~~

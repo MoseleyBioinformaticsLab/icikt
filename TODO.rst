@@ -10,10 +10,10 @@ TODO
 Change
 ~~~~~~
 
-- Standardize private names, icikt license headers, full type annotations,
-  and Google-style docstrings. Use the same terms for features, samples,
-  ranks, ties, and missing values in code and tests. Resolve remaining
-  Ruff findings before enabling the CI check.
+- Standardize private names, full type annotations, and Google-style
+  docstrings. Use the same terms for features, samples, ranks, ties, and
+  missing values in code and tests. Resolve remaining Ruff findings before
+  enabling the CI check.
 - Follow ``recount3``'s offline pytest conventions with tests grouped by
   module, local data, shared fixtures, readable parameter IDs, temporary
   output paths, and support for pytest-xdist. Treat deprecations raised
