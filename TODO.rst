@@ -11,10 +11,6 @@ Change
 ~~~~~~
 
 - Resolve remaining Ruff findings before enabling the CI check.
-- Follow ``recount3``'s offline pytest conventions with tests grouped by
-  module, local data, shared fixtures, readable parameter IDs, temporary
-  output paths, and support for pytest-xdist. Treat deprecations raised
-  from package code as errors.
 - Run Ruff, ``cython-lint``, reusable test jobs, and coverage on pull
   requests, pushes to ``main``, and manual runs. Test each supported Python
   on Linux and the oldest and newest on macOS and Windows. Exercise minimum

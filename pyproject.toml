@@ -239,3 +239,12 @@ pandas = "pd"
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = "-ra"
+testpaths = ["test"]
+filterwarnings = [
+  'error::DeprecationWarning:icikt(\.|$)',
+  'error::PendingDeprecationWarning:icikt(\.|$)',
+]

@@ -35,6 +35,7 @@
 # POSSIBILITY OF SUCH DAMAGE.
 #
 import importlib
+import pathlib
 import sys
 from typing import Literal
 
@@ -123,8 +124,8 @@ def test_icikt_exact_p_value() -> None:
     assert icikt.icikt(x, y) == pytest.approx((0.6, 7 / 30, 1.0))
 
 
-def test_icikt_array() -> None:
-    array = np.genfromtxt("./test/small_sample.csv", delimiter=",")
+def test_icikt_array(sample_csv: pathlib.Path) -> None:
+    array = np.genfromtxt(sample_csv, delimiter=",")
 
     try:
         output, correlations, p_values, tau_maxima = icikt.iciktArray(

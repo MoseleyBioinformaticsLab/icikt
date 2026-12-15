@@ -34,12 +34,11 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Check version reporting across installed entry points."""
+"""Check the package version against installed distribution metadata."""
 
 from __future__ import annotations
 
 import importlib.metadata
-import subprocess
 
 import icikt
 from icikt import version
@@ -54,11 +53,3 @@ def test_installed_version() -> None:
     """The public API and installed metadata must agree with the source."""
     assert icikt.__version__ == version.__version__
     assert importlib.metadata.version("icikt") == version.__version__
-
-
-def test_cli_version() -> None:
-    """The installed command prints only the package version."""
-    result = subprocess.run(
-        ["icikt", "--version"], capture_output=True, check=True, text=True
-    )
-    assert result.stdout == f"{version.__version__}\n"

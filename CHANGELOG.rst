@@ -102,6 +102,12 @@ Changed
   that checks all four CSV matrices in a temporary directory. Kept the
   1,124,250-pair workload as a manual benchmark and configured CI to
   report the ten slowest test durations.
+- Configured pytest to discover tests under ``test``, summarize non-passing
+  results, and treat deprecation and pending deprecation warnings from
+  ``icikt`` as errors. Shared local CSV paths across API and CLI tests so
+  they work from any directory, including with pytest-xdist. Gave CLI
+  cases readable IDs, passed arguments separately, and moved the version
+  check alongside the other installed-command tests.
 
 Removed
 ~~~~~~~

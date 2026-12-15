@@ -35,7 +35,6 @@
 # POSSIBILITY OF SUCH DAMAGE.
 #
 import pathlib
-import shlex
 import shutil
 import subprocess
 import sys
@@ -46,13 +45,6 @@ import pytest
 
 import icikt
 from icikt import __main__ as cli
-
-test_data = [
-    "iciktArray ./test/small_sample.csv --data-format=csv",
-    "iciktArray ./test/small_sample.csv --replace=0 --mode=local --scale=False --diag=False --chunk=5",
-    "leftCensor ./test/small_sample.csv --data-format=csv",
-    "leftCensor ./test/small_sample.csv --data-format=csv --replace=0,inf",
-]
 
 
 def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
@@ -73,9 +65,43 @@ def _cli_error(*args: str) -> str:
     return result.stderr
 
 
-@pytest.mark.parametrize("argv", test_data)
-def test_cli(argv: str) -> None:
-    result = _run_cli(*shlex.split(argv))
+def test_cli_version() -> None:
+    """The installed command prints only the package version."""
+    result = _run_cli("--version")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == f"{icikt.__version__}\n"
+    assert result.stderr == ""
+
+
+@pytest.mark.parametrize(
+    "command, options",
+    [
+        pytest.param("iciktArray", ("--data-format=csv",), id="global"),
+        pytest.param(
+            "iciktArray",
+            (
+                "--replace=0",
+                "--mode=local",
+                "--scale=False",
+                "--diag=False",
+                "--chunk=5",
+            ),
+            id="local-unscaled",
+        ),
+        pytest.param(
+            "leftCensor", ("--data-format=csv",), id="censor-defaults"
+        ),
+        pytest.param(
+            "leftCensor",
+            ("--data-format=csv", "--replace=0,inf"),
+            id="censor-custom-markers",
+        ),
+    ],
+)
+def test_csv_input(
+    sample_csv: pathlib.Path, command: str, options: tuple[str, ...]
+) -> None:
+    result = _run_cli(command, str(sample_csv), *options)
     assert result.returncode == 0, result.stderr
 
 
@@ -131,19 +157,21 @@ def test_left_censor_stdout(tmp_path: pathlib.Path) -> None:
         ("leftCensor", "replace"),
     ],
 )
-def test_invalid_option(command: str, option: str) -> None:
+def test_invalid_option(
+    sample_csv: pathlib.Path, command: str, option: str
+) -> None:
     """Identify the option and the value that failed validation."""
-    data = pathlib.Path(__file__).with_name("small_sample.csv")
-    stderr = _cli_error(command, str(data), f"--{option}=bad-value")
+    stderr = _cli_error(command, str(sample_csv), f"--{option}=bad-value")
     assert f"--{option}" in stderr
     assert "bad-value" in stderr
 
 
-def test_missing_sample_file(tmp_path: pathlib.Path) -> None:
+def test_missing_sample_file(
+    sample_csv: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
     """Report the requested class file even when its path contains spaces."""
-    data = pathlib.Path(__file__).with_name("small_sample.csv")
     samples = tmp_path / "missing classes.csv"
-    stderr = _cli_error("leftCensor", str(data), f"--samples={samples}")
+    stderr = _cli_error("leftCensor", str(sample_csv), f"--samples={samples}")
     assert "--samples" in stderr
     assert str(samples) in stderr
 
@@ -161,6 +189,7 @@ def test_missing_data_file(command: str, tmp_path: pathlib.Path) -> None:
     [("iciktArray", "iciktArray"), ("leftCensor", "leftCensorTest")],
 )
 def test_analysis_failure(
+    sample_csv: pathlib.Path,
     command: str,
     function: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -168,8 +197,7 @@ def test_analysis_failure(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A failed analysis must not look like a successful result."""
-    data = pathlib.Path(__file__).with_name("small_sample.csv")
-    monkeypatch.setattr(sys, "argv", ["icikt", command, str(data)])
+    monkeypatch.setattr(sys, "argv", ["icikt", command, str(sample_csv)])
     with mock.patch.object(
         icikt, function, side_effect=RuntimeError("failed task")
     ):

@@ -34,14 +34,16 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
+import pathlib
+
 import numpy as np
 
 import icikt
 
 
-def test_left_censor() -> None:
+def test_left_censor(data_dir: pathlib.Path) -> None:
     test_data = np.genfromtxt(
-        "./test/example_left_missing.csv", delimiter=",", skip_header=1
+        data_dir / "example_left_missing.csv", delimiter=",", skip_header=1
     )
     binomial_result, class_counts = icikt.leftCensorTest(test_data)
     assert binomial_result.statistic == 0.8
