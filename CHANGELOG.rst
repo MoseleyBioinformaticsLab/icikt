@@ -88,6 +88,10 @@ Changed
 - Shared input format and missing-marker parsing between CLI commands.
   Switched option diagnostics to deferred logging and replaced shell-based
   error tests with assertions on stderr, stdout, and exit status.
+- Documented exit status in CLI help and switched the remaining CLI
+  smoke tests to subprocesses without a shell. Tested successful output
+  with missing markers disabled, failures in both analyses, and a failed
+  CSV write.
 
 Removed
 ~~~~~~~
@@ -104,6 +108,9 @@ Fixed
   with status 1. Fixed a ``KeyError`` when the ``--samples`` file was missing.
   Invalid option messages identify the option and rejected value, including
   ``--diag``, which previously reported the value of ``--scale``.
+- Fixed CLI analysis and output errors that appeared on stdout with a
+  successful exit status. Both commands now report these errors on stderr
+  and exit with status 1.
 
 1.7.1 (2026-12-09)
 ------------------

@@ -34,12 +34,17 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-import os
 import pathlib
+import shlex
 import shutil
 import subprocess
+import sys
+from unittest import mock
 
 import pytest
+
+import icikt
+from icikt import __main__ as cli
 
 test_data = [
     "iciktArray ./test/small_sample.csv --data-format=csv",
@@ -47,27 +52,42 @@ test_data = [
     "iciktArray ./test/small_sample.csv --replace=0 --mode=local --scale=False --diag=False --chunk=5",
     "leftCensor ./test/small_sample.csv --data-format=csv",
     "leftCensor ./test/small_sample.csv --data-format=csv --replace=0,inf",
-    "leftCensor ./test/small_sample.csv --data-format=csv --replace=None",
 ]
 
 
-@pytest.mark.parametrize("argv", test_data)
-def test_cli(argv: str) -> None:
-    argv = "icikt " + argv
-    assert os.system(argv) == 0
-
-
-def _input_error(*args: str) -> str:
-    """Run the installed command and return a clean input diagnostic."""
+def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
+    """Capture the exit status and both streams from the installed command."""
     executable = shutil.which("icikt")
     assert executable is not None
-    result = subprocess.run(
+    return subprocess.run(
         [executable, *args], capture_output=True, text=True, check=False
     )
+
+
+def _cli_error(*args: str) -> str:
+    """Run the installed command and return its error message."""
+    result = _run_cli(*args)
     assert result.returncode == 1
     assert result.stdout == ""
     assert "Traceback" not in result.stderr
     return result.stderr
+
+
+@pytest.mark.parametrize("argv", test_data)
+def test_cli(argv: str) -> None:
+    result = _run_cli(*shlex.split(argv))
+    assert result.returncode == 0, result.stderr
+
+
+def test_left_censor_stdout(tmp_path: pathlib.Path) -> None:
+    """With markers disabled, only the row containing NaN contributes."""
+    data = tmp_path / "data.csv"
+    data.write_text("nan,1\n0,2\n2,3\n3,4\n", encoding="utf-8")
+    result = _run_cli("leftCensor", str(data), "--replace=None")
+    assert result.returncode == 0
+    assert result.stderr == ""
+    assert "n=1," in result.stdout
+    assert "pvalue=0.5" in result.stdout
 
 
 @pytest.mark.parametrize(
@@ -86,7 +106,7 @@ def _input_error(*args: str) -> str:
 def test_invalid_option(command: str, option: str) -> None:
     """Identify the option and the value that failed validation."""
     data = pathlib.Path(__file__).with_name("small_sample.csv")
-    stderr = _input_error(command, str(data), f"--{option}=bad-value")
+    stderr = _cli_error(command, str(data), f"--{option}=bad-value")
     assert f"--{option}" in stderr
     assert "bad-value" in stderr
 
@@ -95,7 +115,7 @@ def test_missing_sample_file(tmp_path: pathlib.Path) -> None:
     """Report the requested class file even when its path contains spaces."""
     data = pathlib.Path(__file__).with_name("small_sample.csv")
     samples = tmp_path / "missing classes.csv"
-    stderr = _input_error("leftCensor", str(data), f"--samples={samples}")
+    stderr = _cli_error("leftCensor", str(data), f"--samples={samples}")
     assert "--samples" in stderr
     assert str(samples) in stderr
 
@@ -104,5 +124,40 @@ def test_missing_sample_file(tmp_path: pathlib.Path) -> None:
 def test_missing_data_file(command: str, tmp_path: pathlib.Path) -> None:
     """Report the missing input matrix for either command."""
     data = tmp_path / "missing data.csv"
-    stderr = _input_error(command, str(data))
+    stderr = _cli_error(command, str(data))
     assert str(data) in stderr
+
+
+@pytest.mark.parametrize(
+    "command, function",
+    [("iciktArray", "iciktArray"), ("leftCensor", "leftCensorTest")],
+)
+def test_analysis_failure(
+    command: str,
+    function: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A failed analysis must not look like a successful result."""
+    data = pathlib.Path(__file__).with_name("small_sample.csv")
+    monkeypatch.setattr(sys, "argv", ["icikt", command, str(data)])
+    with mock.patch.object(
+        icikt, function, side_effect=RuntimeError("failed task")
+    ):
+        with pytest.raises(SystemExit) as error:
+            cli.main()
+
+    assert error.value.code == 1
+    assert capsys.readouterr().out == ""
+    assert command in caplog.text
+    assert "failed task" in caplog.text
+
+
+def test_output_failure(tmp_path: pathlib.Path) -> None:
+    """Report the failed write when the output directory is missing."""
+    data = tmp_path / "data.csv"
+    data.write_text("1,2\n2,1\n3,3\n", encoding="utf-8")
+    prefix = tmp_path / "missing" / "run-"
+    stderr = _cli_error("iciktArray", str(data), f"--output={prefix}")
+    assert "run-outArray.csv" in stderr

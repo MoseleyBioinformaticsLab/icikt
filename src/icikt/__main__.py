@@ -62,6 +62,9 @@ Options:
     --include=<includeOnly>    Accepted but ignored. All pairs are computed.
     --nprocess=<nProcess>      Worker count or all for every CPU [default: 1].
     --samples=<sampleClasses>  CSV file of sample class labels.
+
+Exit status:
+    0 on success, 1 for usage, input, analysis, or output errors.
 """
 
 import logging
@@ -78,7 +81,7 @@ def main() -> None:
     args = docopt.docopt(__doc__)
 
     if args["--version"]:
-        print(icikt.__version__)
+        sys.stdout.write(f"{icikt.__version__}\n")
         return
 
     data_format = args["--data-format"]
@@ -122,9 +125,10 @@ def main() -> None:
                 globalNA=markers,
                 sampleClasses=samples,
             )
-            print(results)
-        except Exception as e:
-            print(e)
+            sys.stdout.write(f"{results}\n")
+        except Exception as exc:
+            logging.error("leftCensor failed for %s. %s", data_path, exc)
+            sys.exit(1)
 
     if args["iciktArray"]:
         for option in ("--scale", "--diag"):
@@ -179,6 +183,9 @@ def main() -> None:
                     delimiter=",",
                 )
             else:
-                print(output, correlations, p_values, tau_maxima, sep="\n\n")
-        except Exception as e:
-            print(e)
+                sys.stdout.write(
+                    f"{output}\n\n{correlations}\n\n{p_values}\n\n{tau_maxima}\n"
+                )
+        except Exception as exc:
+            logging.error("iciktArray failed for %s. %s", data_path, exc)
+            sys.exit(1)

@@ -274,9 +274,9 @@ Fix
 
 - Fix ``--include`` parsing so the CLI restricts comparisons as requested.
   Validate ``--samples`` against the input columns.
-- Return documented nonzero exit codes for usage, input, computation,
-  and output failures. Test stdout, stderr, exit codes, and saved results
-  for both entry points, including invalid class files and worker errors.
+- Keep exit codes documented when switching parsers. Verify stdout,
+  stderr, exit codes, and saved results for both entry points, including
+  usage errors, invalid class files, worker errors, and failed writes.
 
 Add
 ~~~
