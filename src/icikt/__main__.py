@@ -42,33 +42,47 @@ def main():
     if args["leftCensor"]:
 
         if args["--data-format"] == "tsv":
-            args["<dataFilePath>"] = np.genfromtxt(args["<dataFilePath>"], delimiter='\t')
+            args["<dataFilePath>"] = np.genfromtxt(
+                args["<dataFilePath>"], delimiter="\t"
+            )
         elif args["--data-format"] == "csv":
-            args["<dataFilePath>"] = np.genfromtxt(args["<dataFilePath>"], delimiter=',')
+            args["<dataFilePath>"] = np.genfromtxt(
+                args["<dataFilePath>"], delimiter=","
+            )
         else:
-            log.error(f'"{args["--data-format"]}" is not a valid format. Valid values are "csv" or "tsv".')
+            log.error(
+                f'"{args["--data-format"]}" is not a valid format. Valid values are "csv" or "tsv".'
+            )
             sys.exit(1)
 
-        if args['--replace'] in ('None', ''):
+        if args["--replace"] in ("None", ""):
             args["--replace"] = []
         else:
             try:
-                args["--replace"] = args["--replace"].split(',')
+                args["--replace"] = args["--replace"].split(",")
                 args["--replace"] = [float(r) for r in args["--replace"]]
             except ValueError:
-                log.error(f"Error. {args['--replace']} is not a valid input. Please give comma separated values that "
-                          f"can be cast as float.")
+                log.error(
+                    f"Error. {args['--replace']} is not a valid input. Please give comma separated values that "
+                    f"can be cast as float."
+                )
                 sys.exit(1)
 
-        if args['--samples'] is not None:
+        if args["--samples"] is not None:
             try:
-                args['--samples'] = np.genfromtxt(args['--samples'], delimiter=',')
+                args["--samples"] = np.genfromtxt(
+                    args["--samples"], delimiter=","
+                )
             except FileNotFoundError:
                 log.error(f'"{args["--sample"]}" is not a valid file path.')
                 sys.exit(1)
 
         try:
-            results = icikt.leftCensorTest(args["<dataFilePath>"], globalNA=args["--replace"], sampleClasses=args["--samples"])
+            results = icikt.leftCensorTest(
+                args["<dataFilePath>"],
+                globalNA=args["--replace"],
+                sampleClasses=args["--samples"],
+            )
             print(results)
         except Exception as e:
             print(e)
@@ -76,59 +90,90 @@ def main():
     if args["iciktArray"]:
 
         if args["--data-format"] == "tsv":
-            args["<dataFilePath>"] = np.genfromtxt(args["<dataFilePath>"], delimiter='\t')
+            args["<dataFilePath>"] = np.genfromtxt(
+                args["<dataFilePath>"], delimiter="\t"
+            )
         elif args["--data-format"] == "csv":
-            args["<dataFilePath>"] = np.genfromtxt(args["<dataFilePath>"], delimiter=',')
+            args["<dataFilePath>"] = np.genfromtxt(
+                args["<dataFilePath>"], delimiter=","
+            )
         else:
-            log.error(f'"{args["--data-format"]}" is not a valid format. Valid values are "csv" or "tsv".')
+            log.error(
+                f'"{args["--data-format"]}" is not a valid format. Valid values are "csv" or "tsv".'
+            )
             sys.exit(1)
 
-        if args['--replace'] in ('None', ''):
+        if args["--replace"] in ("None", ""):
             args["--replace"] = []
         else:
             try:
-                args["--replace"] = args["--replace"].split(',')
+                args["--replace"] = args["--replace"].split(",")
                 args["--replace"] = [float(r) for r in args["--replace"]]
             except ValueError:
-                log.error(f"Error. {args['--replace']} is not a valid input. Please give comma separated values that "
-                          f"can be cast as float.")
+                log.error(
+                    f"Error. {args['--replace']} is not a valid input. Please give comma separated values that "
+                    f"can be cast as float."
+                )
                 sys.exit(1)
 
         if args["--scale"] == "False":
             args["--scale"] = False
-        elif args["--scale"] == 'True':
+        elif args["--scale"] == "True":
             args["--scale"] = True
         else:
-            log.error(f'"{args["--scale"] = }" is not a valid boolean. Valid values are "True" or "False".')
+            log.error(
+                f'"{args["--scale"] = }" is not a valid boolean. Valid values are "True" or "False".'
+            )
             sys.exit(1)
 
         if args["--diag"] == "False":
             args["--diag"] = False
-        elif args["--diag"] == 'True':
+        elif args["--diag"] == "True":
             args["--diag"] = True
         else:
-            log.error(f'"{args["--scale"] = }" is not a valid boolean. Valid values are "True" or "False".')
+            log.error(
+                f'"{args["--scale"] = }" is not a valid boolean. Valid values are "True" or "False".'
+            )
             sys.exit(1)
 
-        if args["--mode"] not in ('local', 'global'):
-            log.error(f'"{args["--mode"] = }" is not a valid perspective. Valid values are "local" or "global".')
+        if args["--mode"] not in ("local", "global"):
+            log.error(
+                f'"{args["--mode"] = }" is not a valid perspective. Valid values are "local" or "global".'
+            )
             sys.exit(1)
 
         try:
-            int(args['--chunk'])
+            int(args["--chunk"])
         except ValueError:
             log.error(f"Error: '{args['--chunk'] = }' is not a valid integer.")
             sys.exit(1)
 
         try:
-            out, corr, pVal, tMax = icikt.iciktArray(dataArray=args["<dataFilePath>"], globalNA=args["--replace"], perspective=args["--mode"], scaleMax=args["--scale"], diagGood=args["--diag"], chunkSize=int(args["--chunk"]), includeOnly=args['--include'], nProcess=args['--nprocess'])
+            out, corr, pVal, tMax = icikt.iciktArray(
+                dataArray=args["<dataFilePath>"],
+                globalNA=args["--replace"],
+                perspective=args["--mode"],
+                scaleMax=args["--scale"],
+                diagGood=args["--diag"],
+                chunkSize=int(args["--chunk"]),
+                includeOnly=args["--include"],
+                nProcess=args["--nprocess"],
+            )
 
             if args["--output"] is not None:
-                np.savetxt(args["--output"]+'outArray.csv', out, delimiter=',')
-                np.savetxt(args["--output"]+'corrArray.csv', corr, delimiter=',')
-                np.savetxt(args["--output"]+'pValArray.csv', pVal, delimiter=',')
-                np.savetxt(args["--output"]+'tMaxArray.csv', tMax, delimiter=',')
+                np.savetxt(
+                    args["--output"] + "outArray.csv", out, delimiter=","
+                )
+                np.savetxt(
+                    args["--output"] + "corrArray.csv", corr, delimiter=","
+                )
+                np.savetxt(
+                    args["--output"] + "pValArray.csv", pVal, delimiter=","
+                )
+                np.savetxt(
+                    args["--output"] + "tMaxArray.csv", tMax, delimiter=","
+                )
             else:
-                print(out, corr, pVal, tMax, sep='\n\n')
+                print(out, corr, pVal, tMax, sep="\n\n")
         except Exception as e:
             print(e)

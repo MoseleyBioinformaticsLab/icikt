@@ -94,3 +94,6 @@ docs = [
   "sphinx>=7",
   "sphinx-rtd-theme>=2",
 ]
+
+[tool.black]
+line-length = 80

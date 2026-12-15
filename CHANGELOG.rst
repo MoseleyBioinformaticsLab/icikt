@@ -56,6 +56,8 @@ Changed
   setting, and a duplicate label in the rendered documentation.
 - Normalized tracked text files to LF with a final newline. Configured
   Git to check out Windows batch files with CRLF.
+- Configured Black for 80 columns and formatted the Python package,
+  tests, build script, and Sphinx configuration.
 
 Removed
 ~~~~~~~

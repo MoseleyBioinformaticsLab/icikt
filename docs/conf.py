@@ -6,12 +6,11 @@
 
 from icikt import __version__
 
-
 # -- Project information -----------------------------------------------------
 
-project = 'icikt'
-copyright = '2021, Praneeth S. Bhatt, Robert M. Flight, Hunter N.B. Moseley'
-author = 'Praneeth S. Bhatt, Robert M. Flight, Hunter N.B. Moseley'
+project = "icikt"
+copyright = "2021, Praneeth S. Bhatt, Robert M. Flight, Hunter N.B. Moseley"
+author = "Praneeth S. Bhatt, Robert M. Flight, Hunter N.B. Moseley"
 
 # The full version, including alpha/beta/rc tags
 release = __version__
@@ -23,24 +22,26 @@ version = __version__
 # Add any Sphinx extension module names here, as strings. They can be
 # extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
 # ones.
-extensions = ['sphinx_rtd_theme',
-    'sphinx.ext.autodoc',
-    'sphinx.ext.doctest',
-    'sphinx.ext.intersphinx',
-    'sphinx.ext.todo',
-    'sphinx.ext.coverage',
-    'sphinx.ext.viewcode',
-    'sphinx.ext.githubpages']
+extensions = [
+    "sphinx_rtd_theme",
+    "sphinx.ext.autodoc",
+    "sphinx.ext.doctest",
+    "sphinx.ext.intersphinx",
+    "sphinx.ext.todo",
+    "sphinx.ext.coverage",
+    "sphinx.ext.viewcode",
+    "sphinx.ext.githubpages",
+]
 
 # Add any paths that contain templates here, relative to this directory.
-templates_path = ['_templates']
+templates_path = ["_templates"]
 
 # List of patterns, relative to source directory, that match files and
 # directories to ignore when looking for source files.
 # This pattern also affects html_static_path and html_extra_path.
-exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
+exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 
 
 # -- Options for HTML output -------------------------------------------------
 
-html_theme = 'sphinx_rtd_theme'
+html_theme = "sphinx_rtd_theme"

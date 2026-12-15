@@ -1,9 +1,11 @@
 import numpy as np
 import typing as t
 
-def setupMissingMatrix(dataArray: np.ndarray,
-                       globalNA: t.List = [float("nan"), float("inf"), 0]) -> np.ndarray:
-    """ Used by iciktArray and leftCensorTest to set up the matrix of values marking which should be excluded.
+
+def setupMissingMatrix(
+    dataArray: np.ndarray, globalNA: t.List = [float("nan"), float("inf"), 0]
+) -> np.ndarray:
+    """Used by iciktArray and leftCensorTest to set up the matrix of values marking which should be excluded.
 
     :param dataArray: 2d array with columns of data to analyze
     :param globalNA: Optional list of values to be considered "missing". Default is NaN, Inf, and 0.

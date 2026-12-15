@@ -5,10 +5,7 @@ import icikt
 import numpy as np
 import sys
 
-test_data = [
-    'global',
-    'local'
-]
+test_data = ["global", "local"]
 
 
 def test_missing_extension(monkeypatch: pt.MonkeyPatch) -> None:
@@ -22,10 +19,10 @@ def test_missing_extension(monkeypatch: pt.MonkeyPatch) -> None:
     assert isinstance(error.value.__cause__, ModuleNotFoundError)
 
 
-@pt.mark.parametrize('persp', test_data)
+@pt.mark.parametrize("persp", test_data)
 def test_icikt(persp):
     # testing icikt submethod
-    array = np.genfromtxt('./test/small_sample.csv', delimiter=",")
+    array = np.genfromtxt("./test/small_sample.csv", delimiter=",")
 
     x = array[:, 0]
     y = array[:, 1]
@@ -53,7 +50,7 @@ def test_icikt_exact_pvalue():
 
 def test_iciktArray():
     # testing icikt submethod
-    array = np.genfromtxt('./test/small_sample.csv', delimiter=",")
+    array = np.genfromtxt("./test/small_sample.csv", delimiter=",")
 
     # testing iciktArray
     try:
@@ -62,9 +59,11 @@ def test_iciktArray():
         pt.fail("Error")
 
 
-@pt.mark.parametrize("dtype, offset", [(float, 0), (np.int64, 2 ** 60)])
+@pt.mark.parametrize("dtype, offset", [(float, 0), (np.int64, 2**60)])
 def test_iciktArray_local_globalNA(dtype, offset):
-    array = np.array([[0, 0], [offset + 1, 2], [offset + 1, 1], [offset + 2, 3]], dtype=dtype)
+    array = np.array(
+        [[0, 0], [offset + 1, 2], [offset + 1, 1], [offset + 2, 3]], dtype=dtype
+    )
     original = array.copy()
 
     _, corr, _, _ = icikt.iciktArray(
@@ -79,14 +78,18 @@ def test_iciktArray_local_all_rows_jointly_missing():
     array = np.array([[0, 0, 1], [0, 0, 2]], dtype=float)
 
     _, corr, pVal, tMax = icikt.iciktArray(
-        array, globalNA=[0.0], perspective="local", scaleMax=False, includeOnly=([0], [1])
+        array,
+        globalNA=[0.0],
+        perspective="local",
+        scaleMax=False,
+        includeOnly=([0], [1]),
     )
 
     assert np.isnan([corr[0, 1], pVal[0, 1], tMax[0, 1]]).all()
 
 
 def test_error():
-    array = np.genfromtxt('./test/small_sample.csv', delimiter=",")
+    array = np.genfromtxt("./test/small_sample.csv", delimiter=",")
 
     x = array[:-1, 0]
     y = array[:, 1]

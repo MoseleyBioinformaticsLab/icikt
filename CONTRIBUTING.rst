@@ -65,8 +65,12 @@ extension and check which binary a fresh interpreter loads.
 Edit the ``.pyx`` source directly. Leave generated C files and compiled
 extensions out of your changes.
 
-For new Python code, use Black formatting at 80 columns, LF line endings,
-module-qualified imports, type annotations, and Google-style docstrings.
+Install Black separately with ``python -m pip install black`` and run
+``python -m black src test docs/conf.py setup.py`` from the repository root.
+Black uses an 80-column line length. Wrap comments and docstrings by hand.
+
+Use LF line endings, module-qualified imports, type annotations, and
+Google-style docstrings.
 Use ``import numpy as np`` consistently. Keep public keyword names stable
 when renaming local variables. Describe array shapes, the meaning of each
 axis, missing-value handling, and return values in public docstrings.
