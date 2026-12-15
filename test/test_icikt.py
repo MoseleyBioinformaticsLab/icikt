@@ -56,8 +56,8 @@ def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
     assert isinstance(error.value.__cause__, ModuleNotFoundError)
 
 
-@pytest.mark.parametrize("persp", test_data)
-def test_icikt(persp):
+@pytest.mark.parametrize("perspective", test_data)
+def test_icikt(perspective):
     # testing icikt submethod
     array = np.genfromtxt("./test/small_sample.csv", delimiter=",")
 
@@ -67,54 +67,56 @@ def test_icikt(persp):
     # preserving the nan replacement done in iciktArray
     x[x == 0] = np.nan
     y[y == 0] = np.nan
-    naReplaceX = np.nanmin(x) - 0.1
-    naReplaceY = np.nanmin(y) - 0.1
-    np.nan_to_num(x, copy=False, nan=naReplaceX)
-    np.nan_to_num(y, copy=False, nan=naReplaceY)
+    x_fill = np.nanmin(x) - 0.1
+    y_fill = np.nanmin(y) - 0.1
+    np.nan_to_num(x, copy=False, nan=x_fill)
+    np.nan_to_num(y, copy=False, nan=y_fill)
 
     try:
-        corr, pVal, tMax = icikt.icikt(x, y, perspective=persp)
+        tau, p_value, tau_max = icikt.icikt(x, y, perspective=perspective)
     except Exception:
         pytest.fail("Error")
 
 
-def test_icikt_exact_pvalue():
+def test_icikt_exact_p_value():
     x = np.array([1, 2, 3, 4, 5], dtype=float)
     y = np.array([1, 3, 2, 5, 4], dtype=float)
 
     assert icikt.icikt(x, y) == pytest.approx((0.6, 7 / 30, 1.0))
 
 
-def test_iciktArray():
+def test_icikt_array():
     # testing icikt submethod
     array = np.genfromtxt("./test/small_sample.csv", delimiter=",")
 
     # testing iciktArray
     try:
-        out, corr, pVal, tMax = icikt.iciktArray(dataArray=array, globalNA=[0])
+        output, correlations, p_values, tau_maxima = icikt.iciktArray(
+            dataArray=array, globalNA=[0]
+        )
     except Exception:
         pytest.fail("Error")
 
 
 @pytest.mark.parametrize("dtype, offset", [(float, 0), (np.int64, 2**60)])
-def test_iciktArray_local_globalNA(dtype, offset):
+def test_icikt_array_local_missing_markers(dtype, offset):
     array = np.array(
         [[0, 0], [offset + 1, 2], [offset + 1, 1], [offset + 2, 3]], dtype=dtype
     )
     original = array.copy()
 
-    _, corr, _, _ = icikt.iciktArray(
+    _, correlations, _, _ = icikt.iciktArray(
         array, globalNA=[0.0], perspective="local", scaleMax=False
     )
 
-    assert corr[0, 1] == pytest.approx(np.sqrt(2 / 3))
+    assert correlations[0, 1] == pytest.approx(np.sqrt(2 / 3))
     np.testing.assert_array_equal(array, original)
 
 
-def test_iciktArray_local_all_rows_jointly_missing():
+def test_icikt_array_local_all_rows_jointly_missing():
     array = np.array([[0, 0, 1], [0, 0, 2]], dtype=float)
 
-    _, corr, pVal, tMax = icikt.iciktArray(
+    _, correlations, p_values, tau_maxima = icikt.iciktArray(
         array,
         globalNA=[0.0],
         perspective="local",
@@ -122,7 +124,9 @@ def test_iciktArray_local_all_rows_jointly_missing():
         includeOnly=([0], [1]),
     )
 
-    assert np.isnan([corr[0, 1], pVal[0, 1], tMax[0, 1]]).all()
+    assert np.isnan(
+        [correlations[0, 1], p_values[0, 1], tau_maxima[0, 1]]
+    ).all()
 
 
 def test_error():
@@ -134,12 +138,12 @@ def test_error():
     # preserving the nan replacement done in iciktArray
     x[x == 0] = np.nan
     y[y == 0] = np.nan
-    naReplaceX = np.nanmin(x) - 0.1
-    naReplaceY = np.nanmin(y) - 0.1
-    np.nan_to_num(x, copy=False, nan=naReplaceX)
-    np.nan_to_num(y, copy=False, nan=naReplaceY)
+    x_fill = np.nanmin(x) - 0.1
+    y_fill = np.nanmin(y) - 0.1
+    np.nan_to_num(x, copy=False, nan=x_fill)
+    np.nan_to_num(y, copy=False, nan=y_fill)
 
     try:
-        corr, pVal, tMax = icikt.icikt(x, y)
+        tau, p_value, tau_max = icikt.icikt(x, y)
     except ValueError:
         pass

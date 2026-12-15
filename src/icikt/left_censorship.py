@@ -53,53 +53,52 @@ def leftCensorTest(
     :param sampleClasses: Which samples are in which class.
     :return: dict with values and binomtest results
     """
-    # If sampleClasses not given, set everything to the same class 'A'
-    if sampleClasses is None:
-        sampleClasses = np.full(shape=dataArray.shape[1], fill_value="A")
+    classes = sampleClasses
+    if classes is None:
+        classes = np.full(shape=dataArray.shape[1], fill_value="A")
 
-    # Split based on sampleClasses
-    splitIndices = {
-        cls: np.where(sampleClasses == cls)[0]
-        for cls in set(sampleClasses.flat)
+    class_indices = {
+        cls: np.where(classes == cls)[0] for cls in set(classes.flat)
     }
 
-    # Set up missingData matrix
-    missingLoc = utility.setupMissingMatrix(dataArray, globalNA)
-    missingData = dataArray
-    missingData[missingLoc] = float("nan")
+    missing_mask = utility.setupMissingMatrix(dataArray, globalNA)
+    data = dataArray
+    data[missing_mask] = float("nan")
 
-    splitCounts = []
-    for splitID, inSplit in splitIndices.items():
-        splitMissing = missingData[:, inSplit - 1]
-        nMiss = np.sum(np.isnan(splitMissing), axis=1)
+    class_counts = []
+    for class_label, sample_indices in class_indices.items():
+        class_data = data[:, sample_indices - 1]
+        missing_counts = np.sum(np.isnan(class_data), axis=1)
 
-        if np.sum(nMiss) == 0:
-            splitCounts.append((0, 0, splitID))
+        if np.sum(missing_counts) == 0:
+            class_counts.append((0, 0, class_label))
             continue
 
-        keepMiss = splitMissing[nMiss > 0, :]
+        incomplete_rows = class_data[missing_counts > 0, :]
 
-        sampleMedians = calcMatrixMedians(splitMissing)
+        sample_medians = calcMatrixMedians(class_data)
 
-        medianMatrix = np.tile(sampleMedians, (keepMiss.shape[0], 1))
-        keepMissUpDown = keepMiss < medianMatrix
+        median_matrix = np.tile(sample_medians, (incomplete_rows.shape[0], 1))
+        below_median = incomplete_rows < median_matrix
 
-        allTrials = np.prod(np.shape(keepMissUpDown)) - np.sum(
-            np.isnan(keepMiss)
+        trials = np.prod(np.shape(below_median)) - np.sum(
+            np.isnan(incomplete_rows)
         )
-        allSuccess = np.nansum(keepMissUpDown)
-        splitCounts.append((allTrials, allSuccess, splitID))
+        successes = np.nansum(below_median)
+        class_counts.append((trials, successes, class_label))
 
-    totalTrials = int(sum(count[0] for count in splitCounts))
-    totalSuccess = int(sum(count[1] for count in splitCounts))
-    binomRes = stats.binomtest(
-        totalSuccess, totalTrials, p=0.5, alternative="greater"
+    total_trials = int(sum(count[0] for count in class_counts))
+    total_successes = int(sum(count[1] for count in class_counts))
+    binomial_result = stats.binomtest(
+        total_successes, total_trials, p=0.5, alternative="greater"
     )
 
-    if sampleClasses is None:
-        splitCounts = [(trials, success) for trials, success, _ in splitCounts]
+    if classes is None:
+        class_counts = [
+            (trials, success) for trials, success, _ in class_counts
+        ]
 
-    return binomRes, splitCounts
+    return binomial_result, class_counts
 
 
 def calcMatrixMedians(
@@ -112,9 +111,8 @@ def calcMatrixMedians(
     :param use: 'row' or 'col'. Default is 'col'.
     :return: Array of median values.
     """
-    if use == "row":
-        inMatrix = inMatrix.T
-    return np.nanmedian(inMatrix, axis=0)
+    matrix = inMatrix.T if use == "row" else inMatrix
+    return np.nanmedian(matrix, axis=0)
 
 
 # def addUniformNoise(val, nRep, sd, useZero=False):

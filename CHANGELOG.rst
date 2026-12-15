@@ -69,6 +69,10 @@ Changed
 - Standardized imports and aliases across the package, build script,
   and tests. Made public re-exports explicit and replaced ``typing.List``
   with the built-in ``list`` in missing-value annotations.
+- Standardized internal names for missing values, tie counts, shared
+  memory, and results across the package, CLI, and tests. Renamed
+  ``icikt.methods.globalShm`` to ``_shared_buffer``. Public function names,
+  keyword arguments, and CLI output filenames are unchanged.
 
 Removed
 ~~~~~~~

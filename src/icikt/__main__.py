@@ -188,7 +188,7 @@ def main():
             sys.exit(1)
 
         try:
-            out, corr, pVal, tMax = icikt.iciktArray(
+            output, correlations, p_values, tau_maxima = icikt.iciktArray(
                 dataArray=args["<dataFilePath>"],
                 globalNA=args["--replace"],
                 perspective=args["--mode"],
@@ -201,18 +201,22 @@ def main():
 
             if args["--output"] is not None:
                 np.savetxt(
-                    args["--output"] + "outArray.csv", out, delimiter=","
+                    args["--output"] + "outArray.csv", output, delimiter=","
                 )
                 np.savetxt(
-                    args["--output"] + "corrArray.csv", corr, delimiter=","
+                    args["--output"] + "corrArray.csv",
+                    correlations,
+                    delimiter=",",
                 )
                 np.savetxt(
-                    args["--output"] + "pValArray.csv", pVal, delimiter=","
+                    args["--output"] + "pValArray.csv", p_values, delimiter=","
                 )
                 np.savetxt(
-                    args["--output"] + "tMaxArray.csv", tMax, delimiter=","
+                    args["--output"] + "tMaxArray.csv",
+                    tau_maxima,
+                    delimiter=",",
                 )
             else:
-                print(out, corr, pVal, tMax, sep="\n\n")
+                print(output, correlations, p_values, tau_maxima, sep="\n\n")
         except Exception as e:
             print(e)

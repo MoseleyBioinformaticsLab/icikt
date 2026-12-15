@@ -65,17 +65,22 @@ except ImportError as exc:
     raise ImportError(msg) from exc
 
 
+_shared_buffer = None
+
+
 def initialize_global_data(data):
     """Initialize the global data array using shared memory
 
     :param data: data input
     :return: global variable data
     """
-    global globalShm
-    globalShm = shared_memory.SharedMemory(create=True, size=data.nbytes)
-    globalArray = np.ndarray(data.shape, dtype=data.dtype, buffer=globalShm.buf)
-    globalArray[:] = data[:]
-    return globalShm
+    global _shared_buffer
+    _shared_buffer = shared_memory.SharedMemory(create=True, size=data.nbytes)
+    shared_data = np.ndarray(
+        data.shape, dtype=data.dtype, buffer=_shared_buffer.buf
+    )
+    shared_data[:] = data[:]
+    return _shared_buffer
 
 
 def get_global_data(shmName, shape, dtype):
@@ -86,10 +91,10 @@ def get_global_data(shmName, shape, dtype):
     :param dtype: dtype of global data
     :return: data ndarray
     """
-    global globalShm
-    if globalShm is None:
-        globalShm = shared_memory.SharedMemory(name=shmName)
-    return np.ndarray(shape, dtype=dtype, buffer=globalShm.buf)
+    global _shared_buffer
+    if _shared_buffer is None:
+        _shared_buffer = shared_memory.SharedMemory(name=shmName)
+    return np.ndarray(shape, dtype=dtype, buffer=_shared_buffer.buf)
 
 
 def icikt_mp_wrapper(
@@ -103,16 +108,16 @@ def icikt_mp_wrapper(
 
     :param pairwiseIndices: Indices of pairwise combination
     :param perspective: perspective can be 'local' or 'global'. Default is 'global'.  Global includes (NA,NA) pairs in the calculation, while local does not.
-    :param dtype: dtype in globalShm array
+    :param dtype: dtype of the shared array
     :param shape: shape of global array
     :param shm: shared memory of global data
     :return: tuple result of the icikt method
     """
 
-    globalDataArray = get_global_data(shm.name, shape, dtype)
+    shared_data = get_global_data(shm.name, shape, dtype)
     return icikt(
-        globalDataArray[:, pairwiseIndices[0]],
-        globalDataArray[:, pairwiseIndices[1]],
+        shared_data[:, pairwiseIndices[0]],
+        shared_data[:, pairwiseIndices[1]],
         perspective,
     )
 
@@ -126,7 +131,7 @@ def icikt(x: np.ndarray, y: np.ndarray, perspective: str = "global") -> tuple:
     :return: tuple with correlation, pvalue, and tauMax values
     """
 
-    def countRankTie(ranks: np.ndarray) -> tuple:
+    def count_rank_ties(ranks: np.ndarray) -> tuple:
         """Counts rank ties.
 
         :param ranks: input array
@@ -141,7 +146,7 @@ def icikt(x: np.ndarray, y: np.ndarray, perspective: str = "global") -> tuple:
             (count * (count - 1.0) * (2 * count + 5)).sum(),
         )
 
-    def normtestFinish(z: float) -> tuple:
+    def normal_test_result(z: float) -> tuple:
         """Common code between all the normality-test functions.
 
         :param z: z value
@@ -155,9 +160,9 @@ def icikt(x: np.ndarray, y: np.ndarray, perspective: str = "global") -> tuple:
         return z, prob
 
     if perspective == "local":
-        matchNA = np.logical_and(np.isnan(x), np.isnan(y))
-        x = x[np.logical_not(matchNA)]
-        y = y[np.logical_not(matchNA)]
+        jointly_missing = np.logical_and(np.isnan(x), np.isnan(y))
+        x = x[np.logical_not(jointly_missing)]
+        y = y[np.logical_not(jointly_missing)]
 
     if x.size != y.size:
         raise ValueError(
@@ -168,66 +173,67 @@ def icikt(x: np.ndarray, y: np.ndarray, perspective: str = "global") -> tuple:
         # Return NaN if arrays are empty
         return np.nan, np.nan, np.nan
 
-    naReplaceX = np.nanmin(x) - 0.1
-    naReplaceY = np.nanmin(y) - 0.1
-    np.nan_to_num(x, copy=False, nan=naReplaceX)
-    np.nan_to_num(y, copy=False, nan=naReplaceY)
+    x_fill = np.nanmin(x) - 0.1
+    y_fill = np.nanmin(y) - 0.1
+    np.nan_to_num(x, copy=False, nan=x_fill)
+    np.nan_to_num(y, copy=False, nan=y_fill)
 
     size = x.size
-    perm = np.argsort(y)  # sort on y and convert y to dense ranks
-    x, y = x[perm], y[perm]
+    order = np.argsort(y)  # sort on y and convert y to dense ranks
+    x, y = x[order], y[order]
     y = np.r_[True, y[1:] != y[:-1]].cumsum(dtype=np.intp)
 
     # stable sort on x and convert x to dense ranks
-    perm = np.argsort(x, kind="mergesort")
-    x, y = x[perm], y[perm]
+    order = np.argsort(x, kind="mergesort")
+    x, y = x[order], y[order]
     x = np.r_[True, x[1:] != x[:-1]].cumsum(dtype=np.intp)
 
-    dis = _kendall.kendall_dis(x, y)  # discordant pairs
+    discordant = _kendall.kendall_dis(x, y)
 
-    obs = np.r_[True, (x[1:] != x[:-1]) | (y[1:] != y[:-1]), True]
-    cnt = np.diff(np.nonzero(obs)[0]).astype("int64", copy=False)
+    group_boundaries = np.r_[True, (x[1:] != x[:-1]) | (y[1:] != y[:-1]), True]
+    group_sizes = np.diff(np.nonzero(group_boundaries)[0]).astype(
+        "int64", copy=False
+    )
 
-    ntie = (cnt * (cnt - 1) // 2).sum()  # joint ties
-    xtie, x0, x1 = countRankTie(x)  # ties in x, stats
-    ytie, y0, y1 = countRankTie(y)  # ties in y, stats
+    joint_ties = (group_sizes * (group_sizes - 1) // 2).sum()
+    x_ties, x_tied_triples, x_tie_term = count_rank_ties(x)
+    y_ties, y_tied_triples, y_tie_term = count_rank_ties(y)
 
-    tot = (size * (size - 1)) // 2
+    total_pairs = (size * (size - 1)) // 2
 
-    if xtie == tot or ytie == tot:
+    if x_ties == total_pairs or y_ties == total_pairs:
         return np.nan, np.nan, np.nan
-    # Note that tot = con + dis + (xtie - ntie) + (ytie - ntie) + ntie
-    #               = con + dis + xtie + ytie - ntie
-    conMinusDis = tot - xtie - ytie + ntie - 2 * dis
-    tau = conMinusDis / np.sqrt((tot - xtie) * (tot - ytie))
-    conPlusDis = tot - xtie - ytie + ntie
-    tauMax = conPlusDis / np.sqrt((tot - xtie) * (tot - ytie))
+
+    # Add joint ties back once because both marginal counts include them.
+    # The score is the number of concordant pairs minus discordant pairs.
+    score = total_pairs - x_ties - y_ties + joint_ties - 2 * discordant
+    tau = score / np.sqrt((total_pairs - x_ties) * (total_pairs - y_ties))
+    comparable_pairs = total_pairs - x_ties - y_ties + joint_ties
+    tau_max = comparable_pairs / np.sqrt(
+        (total_pairs - x_ties) * (total_pairs - y_ties)
+    )
 
     # Limit range to fix computational errors
     tau = min(1.0, max(-1.0, tau))
 
-    # The p-value calculation is the same for all variants since the p-value
-    # depends only on conMinusDis.
-    if (xtie == 0 and ytie == 0) and (size <= 33 or min(dis, tot - dis) <= 1):
+    if (x_ties == 0 and y_ties == 0) and (
+        size <= 33 or min(discordant, total_pairs - discordant) <= 1
+    ):
         # method = 'exact'
-        pvalue = stats.kendalltau(x, y, method="exact").pvalue
+        p_value = stats.kendalltau(x, y, method="exact").pvalue
     else:
         # method = 'asymptotic'
-        # conMinusDis is approx normally distributed with this variance [3]_
+        # The score is approximately normal with this variance [3]_.
         m = size * (size - 1.0)
-        var = (
-            (m * (2 * size + 5) - x1 - y1) / 18
-            + (2 * xtie * ytie) / m
-            + x0 * y0 / (9 * m * (size - 2))
+        variance = (
+            (m * (2 * size + 5) - x_tie_term - y_tie_term) / 18
+            + (2 * x_ties * y_ties) / m
+            + x_tied_triples * y_tied_triples / (9 * m * (size - 2))
         )
-        zVal = conMinusDis / np.sqrt(var)
-        _, pvalue = normtestFinish(zVal)
+        z_score = score / np.sqrt(variance)
+        _, p_value = normal_test_result(z_score)
 
-    return tau, pvalue, tauMax
-
-
-# Initialize global data variable
-globalShm = None
+    return tau, p_value, tau_max
 
 
 def iciktArray(
@@ -259,67 +265,61 @@ def iciktArray(
 
     """
 
-    # check if we have an integer or string nProcess, and set the right number of things
-    if isinstance(nProcess, str):
-        if nProcess == "all":
-            nProcess = os.cpu_count()
+    workers = nProcess
+    if isinstance(workers, str):
+        if workers == "all":
+            workers = os.cpu_count()
         else:
             try:
-                nProcess = int(nProcess)
+                workers = int(workers)
             except ValueError:
                 logging.warning(
                     "nProcess should have been an integer, or the string 'all', setting to 1 process."
                 )
-                nProcess = 1
+                workers = 1
 
-    excludeLoc = utility.setupMissingMatrix(dataArray, globalNA)
-    if perspective == "local" and excludeLoc.any():
-        if np.issubdtype(dataArray.dtype, np.inexact):
-            dataArray = dataArray.copy()
+    data = dataArray
+    missing_mask = utility.setupMissingMatrix(data, globalNA)
+    if perspective == "local" and missing_mask.any():
+        if np.issubdtype(data.dtype, np.inexact):
+            data = data.copy()
         else:
-            observed = ~excludeLoc
-            _, ranks = np.unique(dataArray[observed], return_inverse=True)
-            dataArray = np.empty(dataArray.shape, dtype=float)
-            dataArray[observed] = ranks
-        dataArray[excludeLoc] = np.nan
+            observed = ~missing_mask
+            _, ranks = np.unique(data[observed], return_inverse=True)
+            data = np.empty(data.shape, dtype=float)
+            data[observed] = ranks
+        data[missing_mask] = np.nan
 
-    # creating empty output arrays of correct size
-    size = dataArray.shape[1]
-    corrArray, pvalArray, tauMaxArray = (
+    size = data.shape[1]
+    correlations, p_values, tau_maxima = (
         np.zeros([size, size]),
         np.zeros([size, size]),
         np.zeros([size, size]),
     )
 
-    # generating all pairwise comparison combinations
-    iPC = itertools.combinations(range(size), 2)
-    pairwiseComparisons = np.ndarray(shape=(2, (size * (size - 1)) // 2))
+    column_pairs = itertools.combinations(range(size), 2)
+    pair_indices = np.ndarray(shape=(2, (size * (size - 1)) // 2))
     count = 0
-    for i in iPC:
-        pairwiseComparisons[0, count] = i[0]
-        pairwiseComparisons[1, count] = i[1]
+    for pair in column_pairs:
+        pair_indices[0, count] = pair[0]
+        pair_indices[1, count] = pair[1]
         count = count + 1
 
     if not diagGood:
-        extraComparisons = np.tile(np.arange(size), 2).reshape(2, -1)
-        pairwiseComparisons = np.concatenate(
-            (pairwiseComparisons, extraComparisons), axis=1
-        )
+        diagonal_pairs = np.tile(np.arange(size), 2).reshape(2, -1)
+        pair_indices = np.concatenate((pair_indices, diagonal_pairs), axis=1)
 
-    pairwiseComparisons = pairwiseComparisons.astype(int)
+    pair_indices = pair_indices.astype(int)
 
-    # if includeOnly is used and only specific comparisons are wanted, subset pairwiseComparisons
     if includeOnly is not None:
-        # if one int/float is given, subset to all comparisons including this number
         if type(includeOnly) in (int, float):
-            include = [i == includeOnly for i in pairwiseComparisons]
+            include = [indices == includeOnly for indices in pair_indices]
             include = np.logical_or(include[0], include[1])
-            pairwiseComparisons = pairwiseComparisons[:, include]
+            pair_indices = pair_indices[:, include]
         elif type(includeOnly) == tuple:
-            # if two lists of equal length are given in a tuple, convert to ndarray and set this as the pairwiseComparisons
             if len(includeOnly) == 2:
                 if len(includeOnly[0]) == len(includeOnly[1]):
-                    pairwiseComparisons = np.asarray(includeOnly)
+                    pair_indices = np.asarray(includeOnly)
                 else:
                     logging.error("Comparison lists need to be the same size")
                     sys.exit(1)
@@ -327,42 +327,41 @@ def iciktArray(
                 logging.error("Only two lists should be given")
                 sys.exit(1)
 
-    shm = initialize_global_data(dataArray)
+    shm = initialize_global_data(data)
     try:
-        wrapperWithSharedMemory = functools.partial(
+        compute_pair = functools.partial(
             icikt_mp_wrapper,
             perspective=perspective,
             shm=shm,
-            shape=dataArray.shape,
-            dtype=dataArray.dtype,
+            shape=data.shape,
+            dtype=data.dtype,
         )
 
-        # calls iciKT to calculate ICIKendallTau for every combination in product and stores in a list]
-        with multiprocessing.get_context("spawn").Pool(nProcess) as pool:
-            tempList = pool.map(
-                wrapperWithSharedMemory,
-                pairwiseComparisons.T,
+        with multiprocessing.get_context("spawn").Pool(workers) as pool:
+            pair_results = pool.map(
+                compute_pair,
+                pair_indices.T,
                 chunksize=chunkSize,
             )
     finally:
         shm.close()
         shm.unlink()
 
-    # separates+stores the correlation, pvalue, and tauMax data from every combination at the correct
-    # location in the output arrays
-    for i, (corr, pval, taumax) in zip(pairwiseComparisons.T, tempList):
-        corrArray[i[0], i[1]] = corrArray[i[1], i[0]] = corr
-        pvalArray[i[0], i[1]] = pvalArray[i[1], i[0]] = pval
-        tauMaxArray[i[0], i[1]] = tauMaxArray[i[1], i[0]] = taumax
+    for (first, second), (tau, p_value, tau_max) in zip(
+        pair_indices.T, pair_results
+    ):
+        correlations[first, second] = correlations[second, first] = tau
+        p_values[first, second] = p_values[second, first] = p_value
+        tau_maxima[first, second] = tau_maxima[second, first] = tau_max
 
     if scaleMax:
-        maxCor = np.nanmax(tauMaxArray)
-        outArray = corrArray / maxCor
+        scale = np.nanmax(tau_maxima)
+        output = correlations / scale
     else:
-        outArray = corrArray
+        output = correlations
 
     if diagGood:
-        nGood = np.sum(~excludeLoc, axis=0)
-        np.fill_diagonal(outArray, nGood / max(nGood))
+        observed_counts = np.sum(~missing_mask, axis=0)
+        np.fill_diagonal(output, observed_counts / max(observed_counts))
 
-    return outArray, corrArray, pvalArray, tauMaxArray
+    return output, correlations, p_values, tau_maxima

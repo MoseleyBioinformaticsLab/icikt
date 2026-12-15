@@ -47,15 +47,13 @@ def setupMissingMatrix(
     :return: 2d array with locations of values to exclude
     """
 
-    # create an empty array to store exclude locations
-    excludeLoc = np.full(shape=dataArray.shape, fill_value=False, dtype=bool)
-    # For each value in globalNA, mark those values in excludeLoc as True
-    for val in globalNA:
-        if np.isnan(val):
-            excludeLoc[np.isnan(dataArray)] = True
-        elif np.isinf(val):
-            excludeLoc[np.isinf(dataArray)] = True
+    missing_mask = np.full(shape=dataArray.shape, fill_value=False, dtype=bool)
+    for marker in globalNA:
+        if np.isnan(marker):
+            missing_mask[np.isnan(dataArray)] = True
+        elif np.isinf(marker):
+            missing_mask[np.isinf(dataArray)] = True
         else:
-            excludeLoc[dataArray == val] = True
+            missing_mask[dataArray == marker] = True
 
-    return excludeLoc
+    return missing_mask
