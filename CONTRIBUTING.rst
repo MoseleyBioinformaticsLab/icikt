@@ -65,15 +65,32 @@ extension and check which binary a fresh interpreter loads.
 Edit the ``.pyx`` source directly. Leave generated C files and compiled
 extensions out of your changes.
 
-Install Black separately with ``python -m pip install black`` and run
-``python -m black src test docs/conf.py setup.py`` from the repository root.
-Black uses an 80-column line length. Wrap comments and docstrings by hand.
+The ``dev`` extra includes Ruff. Install Black separately with
+``python -m pip install black``. From the repository root, sort imports,
+format Python files, and check the result.
 
-Use LF line endings, module-qualified imports, type annotations, and
-Google-style docstrings.
-Use ``import numpy as np`` consistently. Keep public keyword names stable
-when renaming local variables. Describe array shapes, the meaning of each
-axis, missing-value handling, and return values in public docstrings.
+.. code:: bash
+
+   python -m ruff check --select I --fix .
+   python -m black src test docs/conf.py setup.py
+   python -m ruff check .
+
+Use LF line endings and wrap comments and docstrings at 80 columns.
+Import modules and qualify their members, for example ``import numpy as np``
+and ``from scipy import stats``. Use type annotations and Google-style
+docstrings. Keep public keyword names stable when renaming local variables.
+Describe array shapes, the meaning of each axis, missing-value handling,
+and return values in public docstrings.
+
+Ruff targets Python 3.10 and selects all stable rules compatible with
+Google-style docstrings. The exceptions in ``pyproject.toml`` let Black
+control trailing commas and preserve existing positional arguments.
+The package root can re-export individual names. Tests allow pytest
+assertions, fixture arguments, and long data literals. Sphinx configuration
+can use its standard setting names and omit a module docstring.
+
+When upgrading Ruff, review new rules and update the ``dev`` dependency
+and ``required-version`` together.
 
 Testing
 ~~~~~~~

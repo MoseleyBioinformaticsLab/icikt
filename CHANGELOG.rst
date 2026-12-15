@@ -27,6 +27,9 @@ Added
   for installation and source builds.
 - Added the ``dev`` extra for testing, linting, and packaging and the
   ``docs`` extra for building the documentation.
+- Configured Ruff to check all stable rules for Python 3.10, sort
+  imports, and enforce module aliases. Pinned the supported Ruff series
+  and documented exceptions for package code, tests, and Sphinx.
 
 Changed
 ~~~~~~~

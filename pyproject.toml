@@ -97,3 +97,144 @@ docs = [
 
 [tool.black]
 line-length = 80
+
+[tool.ruff]
+required-version = ">=0.17.5,<0.18"
+target-version = "py310"
+line-length = 80
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  "ANN401",   # any-type
+  "BLE001",   # blind-except
+  "C901",     # complex-structure
+  "COM812",   # missing-trailing-comma
+  "EM101",    # raw-string-in-exception
+  "EM102",    # f-string-in-exception
+  "FBT001",   # boolean-type-hint-positional-argument
+  "FBT002",   # boolean-default-value-positional-argument
+  "LOG015",   # root-logger-call
+  "PERF203",  # try-except-in-loop
+  "PLC0415",  # import-outside-top-level
+  "PLR0912",  # too-many-branches
+  "PLR0913",  # too-many-arguments
+  "PLR0915",  # too-many-statements
+  "PLR2004",  # magic-value-comparison
+  "SIM117",   # multiple-with-statements
+  "SLF001",   # private-member-access
+  "TC002",    # typing-only-third-party-import
+  "TC003",    # typing-only-standard-library-import
+  "TRY003",   # raise-vanilla-args
+  "TRY004",   # type-check-without-type-error
+  "TRY400",   # error-instead-of-exception
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The package root re-exports the public API.
+"src/icikt/__init__.py" = ["ICN003"]
+# Allow pytest fixtures, mocks, assertions, and test data literals.
+"test/**" = [
+  "ANN001",   # missing-type-function-argument
+  "ANN201",   # missing-return-type-public-function
+  "ANN202",   # missing-return-type-private-function
+  "ARG001",   # unused-function-argument
+  "ARG002",   # unused-method-argument
+  "ARG005",   # unused-lambda-argument
+  "B017",     # assert-raises-exception
+  "B905",     # zip-without-explicit-strict
+  "C408",     # unnecessary-collection-call
+  "C416",     # unnecessary-comprehension
+  "D100",     # undocumented-public-module
+  "D101",     # undocumented-public-class
+  "D102",     # undocumented-public-method
+  "D103",     # undocumented-public-function
+  "D403",     # first-word-uncapitalized
+  "E402",     # module-import-not-at-top-of-file
+  "E501",     # line-too-long
+  "E712",     # true-false-comparison
+  "E741",     # ambiguous-variable-name
+  "ERA001",   # commented-out-code
+  "F841",     # unused-variable
+  "FBT003",   # boolean-positional-value-in-call
+  "FURB171",  # single-item-membership-test
+  "INP001",   # implicit-namespace-package
+  "ISC001",   # single-line-implicit-string-concatenation
+  "ISC004",   # implicit-string-concatenation-in-collection-literal
+  "PD008",    # pandas-use-of-dot-at
+  "PD011",    # pandas-use-of-dot-values
+  "PD015",    # pandas-use-of-pd-merge
+  "PGH003",   # blanket-type-ignore
+  "PLR0402",  # manual-from-import
+  "PLR0917",  # too-many-positional-arguments
+  "PLW1510",  # subprocess-run-without-check
+  "PT001",    # pytest-fixture-incorrect-parentheses-style
+  "PT006",    # pytest-parametrize-names-wrong-type
+  "PT007",    # pytest-parametrize-values-wrong-type
+  "PT011",    # pytest-raises-too-broad
+  "PT017",    # pytest-assert-in-except
+  "PT018",    # pytest-composite-assertion
+  "PT019",    # pytest-fixture-param-without-value
+  "PTH111",   # os-path-expanduser
+  "PYI034",   # non-self-return-type
+  "RET504",   # unnecessary-assign
+  "RUF001",   # ambiguous-unicode-character-string
+  "RUF003",   # ambiguous-unicode-character-comment
+  "RUF012",   # mutable-class-default
+  "RUF015",   # unnecessary-iterable-allocation-for-first-element
+  "RUF043",   # pytest-raises-ambiguous-pattern
+  "RUF059",   # unused-unpacked-variable
+  "S101",     # assert
+  "S108",     # hardcoded-temp-file
+  "S324",     # hashlib-insecure-hash-function
+  "S603",     # subprocess-without-shell-equals-true
+  "SIM300",   # yoda-conditions
+  "SLOT000",  # no-slots-in-str-subclass
+  "UP031",    # printf-string-formatting
+  "UP034",    # extraneous-parentheses
+]
+# Sphinx follows its own conventions.
+"docs/**" = [
+  "A001",     # builtin-variable-shadowing
+  "CPY001",   # missing-copyright-notice
+  "D100",     # undocumented-public-module
+  "D103",     # undocumented-public-function
+  "INP001",   # implicit-namespace-package
+  "PTH100",   # os-path-abspath
+  "Q000",     # bad-quotes-inline-string
+]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+force-single-line = true
+single-line-exclusions = ["typing", "typing_extensions", "collections.abc"]
+order-by-type = false
+
+[tool.ruff.lint.flake8-import-conventions]
+# Enforce module imports for these common sources of direct member imports.
+banned-from = [
+  "dataclasses",
+  "datetime",
+  "icikt.c_kendall_dis",
+  "icikt.left_censorship",
+  "icikt.methods",
+  "icikt.utility",
+  "icikt.version",
+  "numpy",
+  "pandas",
+  "pathlib",
+  "scipy.sparse",
+  "scipy.stats",
+  "types",
+  "unittest.mock",
+]
+
+[tool.ruff.lint.flake8-import-conventions.aliases]
+numpy = "np"
+pandas = "pd"
+"scipy.sparse" = "sparse"
+"scipy.stats" = "stats"
+"unittest.mock" = "mock"
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"

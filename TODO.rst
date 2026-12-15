@@ -10,14 +10,13 @@ TODO
 Change
 ~~~~~~
 
-- Adopt Ruff for linting and import sorting. Match ``recount3``'s stable
-  ``ALL`` rules, pin the audited Ruff series, and document exceptions for
-  package code, tests, and Sphinx.
-  Establish equivalent checks for Cython code outside Ruff's scope.
+- Establish equivalent style and lint checks for Cython code outside
+  Ruff's scope.
 - Standardize module-qualified imports, aliases, private names, icikt
   license headers, full annotations, and Google-style docstrings. Use
   the same terms for features, samples, ranks, ties, and missing values
-  in code and tests.
+  in code and tests. Resolve remaining Ruff findings before enabling
+  the CI check.
 - Follow ``recount3``'s offline pytest conventions with tests grouped by
   module, local data, shared fixtures, readable parameter IDs, temporary
   output paths, and support for pytest-xdist. Treat deprecations raised
