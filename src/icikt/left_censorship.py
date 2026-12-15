@@ -159,15 +159,3 @@ def calcMatrixMedians(
     """
     matrix = inMatrix.T if use == "row" else inMatrix
     return np.nanmedian(matrix, axis=0)
-
-
-# def addUniformNoise(val, nRep, sd, useZero=False):
-#     nVal = len(val)
-#     outSD = np.random.normal(0, sd, size=(nRep, nVal))
-#     if not useZero:
-#         tempVal = np.tile(val, (nRep, 1)).T
-#         outVal = tempVal + outSD
-#     else:
-#         outVal = outSD
-#
-#     return outVal

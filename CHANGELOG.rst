@@ -103,6 +103,9 @@ Removed
   fallback. If the compiled extension cannot load, icikt now raises an
   ``ImportError`` with rebuild instructions. From a source checkout, run
   ``python -m pip install -e .`` before importing icikt.
+- Removed commented-out code from the p-value calculation and an unused
+  ``addUniformNoise`` draft. Clarified the comments on
+  rounding and ties and wrapped the worker-count warning.
 
 Fixed
 ~~~~~

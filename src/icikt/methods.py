@@ -248,17 +248,15 @@ def icikt(
         (total_pairs - x_ties) * (total_pairs - y_ties)
     )
 
-    # Limit range to fix computational errors
+    # Clamp roundoff at the bounds of tau-b.
     tau = min(1.0, max(-1.0, tau))
 
     if (x_ties == 0 and y_ties == 0) and (
         size <= 33 or min(discordant, total_pairs - discordant) <= 1
     ):
-        # method = 'exact'
         p_value = stats.kendalltau(x, y, method="exact").pvalue
     else:
-        # method = 'asymptotic'
-        # The score is approximately normal with this variance [3]_.
+        # Adjust the score variance for ties in the normal approximation.
         m = size * (size - 1.0)
         variance = (
             (m * (2 * size + 5) - x_tie_term - y_tie_term) / 18
@@ -333,7 +331,8 @@ def iciktArray(
                 workers = int(workers)
             except ValueError:
                 logging.warning(
-                    "nProcess should have been an integer, or the string 'all', setting to 1 process."
+                    "nProcess should have been an integer, or the string "
+                    "'all', setting to 1 process."
                 )
                 workers = 1
 
