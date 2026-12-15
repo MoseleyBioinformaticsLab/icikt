@@ -134,6 +134,50 @@ def test_icikt_array() -> None:
         pytest.fail("Error")
 
 
+@pytest.mark.parametrize(
+    "selection",
+    [
+        pytest.param(([0],), id="one-sequence"),
+        pytest.param(([0], [1], [2]), id="three-sequences"),
+        pytest.param(([0, 1], [2]), id="unequal-lengths"),
+        pytest.param((0, 1), id="scalars"),
+        pytest.param(([[0]], [[1]]), id="nested-sequences"),
+    ],
+)
+def test_invalid_pair_shape(selection: tuple[object, ...]) -> None:
+    """Malformed pair selections must raise a catchable validation error."""
+    with pytest.raises(ValueError, match="includeOnly"):
+        icikt.iciktArray(np.ones((3, 3)), includeOnly=selection)
+
+
+def test_noninteger_pair_indices() -> None:
+    with pytest.raises(TypeError, match="includeOnly"):
+        icikt.iciktArray(np.ones((3, 3)), includeOnly=([0], [1.5]))
+
+
+@pytest.mark.parametrize("index", [-4, 3])
+def test_pair_index_out_of_bounds(index: int) -> None:
+    with pytest.raises(IndexError, match="includeOnly.*3 columns"):
+        icikt.iciktArray(np.ones((3, 3)), includeOnly=([index], [1]))
+
+
+def test_explicit_sample_pairs() -> None:
+    """Match indices by position and leave unrequested pairs alone."""
+    data = np.array([[1, 3, 1], [2, 2, 3], [3, 1, 2]])
+    output, raw, p_values, maxima = icikt.iciktArray(
+        data,
+        includeOnly=([1, 0], np.array([0, 2], dtype=np.uint64)),
+        diagGood=False,
+    )
+    expected = np.array([[0, -1, 1 / 3], [-1, 0, 0], [1 / 3, 0, 0]])
+    np.testing.assert_allclose(raw, expected)
+    np.testing.assert_allclose(output, expected)
+    np.testing.assert_allclose(
+        p_values, [[0, 1 / 3, 1], [1 / 3, 0, 0], [1, 0, 0]]
+    )
+    np.testing.assert_array_equal(maxima, [[0, 1, 1], [1, 0, 0], [1, 0, 0]])
+
+
 @pytest.mark.parametrize("dtype, offset", [(float, 0), (np.int64, 2**60)])
 def test_icikt_array_local_missing_markers(
     dtype: type[float] | type[np.int64], offset: int

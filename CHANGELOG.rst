@@ -95,6 +95,9 @@ Changed
 - Replaced vector smoke tests with checks for the effect of jointly
   missing features on tau-b, the p-value, and maximum tau. Added tests
   for invalid shapes, unequal lengths, empty vectors, and constant ranks.
+- Built explicit sample pairs directly from ``includeOnly`` without first
+  generating every column combination. Checked that each pair has one
+  worker result and tested the contents of all four output matrices.
 
 Removed
 ~~~~~~~
@@ -121,6 +124,10 @@ Fixed
   long before filtering missing features. Both perspectives raise
   ``ValueError`` for invalid shapes or lengths. Previously, local filtering
   could flatten matrices or raise a NumPy indexing error.
+- Fixed ``iciktArray()`` terminating the calling process for malformed
+  ``includeOnly`` tuples. Before starting workers, it now raises
+  ``ValueError`` for invalid pair shapes, ``TypeError`` for noninteger
+  index sequences, and ``IndexError`` for out-of-bounds paired indices.
 
 1.7.1 (2026-12-09)
 ------------------

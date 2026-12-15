@@ -45,7 +45,6 @@ import logging
 import multiprocessing
 from multiprocessing import shared_memory
 import os
-import sys
 from typing import Any, Literal, TypeAlias
 
 import numpy as np
@@ -264,6 +263,43 @@ def icikt(
     return tau, p_value, tau_max
 
 
+def _column_pairs(
+    size: int, selection: _ColumnSelection | None, include_diagonal: bool
+) -> NDArray[np.integer[Any]]:
+    """Return two rows of sample indices with one comparison per column."""
+    if isinstance(selection, tuple):
+        message = (
+            "includeOnly must contain two one-dimensional index sequences "
+            "of equal length"
+        )
+        try:
+            first, second = map(np.asarray, selection)
+        except ValueError as exc:
+            raise ValueError(message) from exc
+        if first.ndim != 1 or first.shape != second.shape:
+            raise ValueError(message)
+        for indices in (first, second):
+            if indices.size and not np.issubdtype(indices.dtype, np.integer):
+                raise TypeError("includeOnly requires integer column indices")
+            if np.any(indices >= size) or np.any(indices < -size):
+                raise IndexError(
+                    f"includeOnly index out of bounds for {size} columns"
+                )
+        return np.array((first, second), dtype=np.intp)
+
+    pairs = np.empty((2, size * (size - 1) // 2), dtype=np.intp)
+    for index, pair in enumerate(itertools.combinations(range(size), 2)):
+        pairs[:, index] = pair
+
+    if include_diagonal:
+        diagonal = np.tile(np.arange(size), (2, 1))
+        pairs = np.concatenate((pairs, diagonal), axis=1)
+
+    if type(selection) in (int, float):
+        pairs = pairs[:, (pairs[0] == selection) | (pairs[1] == selection)]
+    return pairs
+
+
 def iciktArray(
     dataArray: NDArray[_Real],
     globalNA: Iterable[float] = [float("nan"), float("inf"), 0.0],
@@ -301,8 +337,9 @@ def iciktArray(
             self-comparisons in the default selection.
         chunkSize: Number of sample pairs per worker task.
         includeOnly: A zero-based column index selects pairs involving
-            that sample. A tuple of two index sequences selects pairs at
-            corresponding positions. By default compare all sample pairs.
+            that sample. A tuple of two equal-length sequences of integer
+            indices selects pairs at corresponding positions. By default
+            compare all sample pairs.
         nProcess: Worker count or ``"all"`` for all available CPUs.
 
     Returns:
@@ -314,9 +351,16 @@ def iciktArray(
         affect both.
 
     Raises:
-        SystemExit: If the selection tuple does not contain exactly two
-            index sequences of equal length.
+        ValueError: If the ``includeOnly`` tuple does not contain exactly two
+            one-dimensional sequences of equal length.
+        TypeError: If the sequences contain noninteger indices.
+        IndexError: If a paired index falls outside the input columns.
     """
+    size = dataArray.shape[1]
+    pair_indices = _column_pairs(
+        size, includeOnly, include_diagonal=not diagGood
+    )
+
     workers = nProcess
     if isinstance(workers, str):
         if workers == "all":
@@ -343,42 +387,11 @@ def iciktArray(
             data[observed] = ranks
         data[missing_mask] = np.nan
 
-    size = data.shape[1]
     correlations, p_values, tau_maxima = (
         np.zeros([size, size]),
         np.zeros([size, size]),
         np.zeros([size, size]),
     )
-
-    column_pairs = itertools.combinations(range(size), 2)
-    pair_indices = np.ndarray(shape=(2, (size * (size - 1)) // 2))
-    count = 0
-    for pair in column_pairs:
-        pair_indices[0, count] = pair[0]
-        pair_indices[1, count] = pair[1]
-        count = count + 1
-
-    if not diagGood:
-        diagonal_pairs = np.tile(np.arange(size), 2).reshape(2, -1)
-        pair_indices = np.concatenate((pair_indices, diagonal_pairs), axis=1)
-
-    pair_indices = pair_indices.astype(int)
-
-    if includeOnly is not None:
-        if type(includeOnly) in (int, float):
-            include = [indices == includeOnly for indices in pair_indices]
-            include = np.logical_or(include[0], include[1])
-            pair_indices = pair_indices[:, include]
-        elif type(includeOnly) == tuple:
-            if len(includeOnly) == 2:
-                if len(includeOnly[0]) == len(includeOnly[1]):
-                    pair_indices = np.asarray(includeOnly)
-                else:
-                    logging.error("Comparison lists need to be the same size")
-                    sys.exit(1)
-            else:
-                logging.error("Only two lists should be given")
-                sys.exit(1)
 
     shm = initialize_global_data(data)
     try:
@@ -401,7 +414,7 @@ def iciktArray(
         shm.unlink()
 
     for (first, second), (tau, p_value, tau_max) in zip(
-        pair_indices.T, pair_results
+        pair_indices.T, pair_results, strict=True
     ):
         correlations[first, second] = correlations[second, first] = tau
         p_values[first, second] = p_values[second, first] = p_value
