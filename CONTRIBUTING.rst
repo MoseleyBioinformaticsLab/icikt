@@ -40,9 +40,11 @@ Linux or macOS.
    python3 -m venv .venv
    . .venv/bin/activate
    python -m pip install --upgrade pip
-   python -m pip install -e .
-   python -m pip install pytest pytest-cov pytest-mock sphinx
+   python -m pip install -e ".[dev,docs]"
    icikt --version
+
+Use ``.[dev]`` for testing, linting, and packaging, or ``.[docs]`` for
+building the Sphinx documentation.
 
 On Windows, create the environment with ``py -m venv .venv`` and activate
 it in PowerShell with ``.\.venv\Scripts\Activate.ps1``. Run the same

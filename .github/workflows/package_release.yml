@@ -26,7 +26,7 @@ jobs:
     needs: [release-version, publish-test-pypi]
     uses: ./.github/workflows/tests.yml
     with:
-      install_command: "python3 -m pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple icikt==${{ needs.release-version.outputs.version }}"
+      install_command: 'python3 -m pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple "icikt[dev]==${{ needs.release-version.outputs.version }}"'
   publish-pypi:
     needs: test-test-pypi
     uses: ./.github/workflows/pypi.yml
@@ -38,7 +38,7 @@ jobs:
     needs: [release-version, publish-pypi]
     uses: ./.github/workflows/tests.yml
     with:
-      install_command: "python3 -m pip install icikt==${{ needs.release-version.outputs.version }}"
+      install_command: 'python3 -m pip install "icikt[dev]==${{ needs.release-version.outputs.version }}"'
   publish-documentation:
     needs: test-pypi
     uses: ./.github/workflows/documentation.yml

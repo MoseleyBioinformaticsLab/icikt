@@ -25,6 +25,8 @@ Added
   compiled extension is missing.
 - Added a README table showing platform coverage and the dependencies
   for installation and source builds.
+- Added the ``dev`` extra for testing, linting, and packaging and the
+  ``docs`` extra for building the documentation.
 
 Changed
 ~~~~~~~
@@ -48,6 +50,10 @@ Changed
   the build requirements. Wheels run without Cython or a C compiler.
   Updated the installation instructions and configured Sphinx to use
   the installed package.
+- Moved Sphinx and its theme out of the default installation. Updated
+  the contributor instructions and CI workflows to use the new extras.
+  Removed the deprecated theme lookup, an unused static directory
+  setting, and a duplicate label in the rendered documentation.
 
 Removed
 ~~~~~~~

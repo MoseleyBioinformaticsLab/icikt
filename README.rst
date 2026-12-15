@@ -60,8 +60,6 @@ To clone the repo, first make sure you have git_ installed:
    git clone https://github.com/MoseleyBioinformaticsLab/icikt.git
 
 
-.. _icikt-dependencies:
-
 Dependencies
 ~~~~~~~~~~~~
 
@@ -84,7 +82,6 @@ A ✓ marks a platform in the test matrix for Python 3.10, 3.12, and 3.14.
      - | ``docopt>=0.6.2,<0.7``
        | ``numpy>=2.0,<3.0``
        | ``scipy>=1.13,<2.0``
-       | ``sphinx-rtd-theme>=1.0``
    * - | Source build
        | Compiled extension
      - ✓
@@ -97,6 +94,8 @@ A ✓ marks a platform in the test matrix for Python 3.10, 3.12, and 3.14.
 Wheels include the compiled extension. When building from source, pip_
 installs the build dependencies in an isolated environment. You also need
 a C compiler and the development headers for your Python version.
+
+The `contributing guide`_ covers the ``dev`` and ``docs`` extras.
 
 
 Basic usage
@@ -183,6 +182,7 @@ DAMAGE.
 
 
 .. _Github_Pages: https://moseleybioinformaticslab.github.io/icikt/
+.. _contributing guide: https://github.com/MoseleyBioinformaticsLab/icikt/blob/main/CONTRIBUTING.rst
 .. _pip: https://pip.pypa.io/
 .. _git: https://git-scm.com/book/en/v2/Getting-Started-Installing-Git/
 .. _10.3390/metabo16040245: https://doi.org/10.3390/metabo16040245

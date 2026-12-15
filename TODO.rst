@@ -10,10 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Separate the ``dev`` and ``docs`` extras from runtime dependencies. Keep
-  Sphinx, benchmark tools, and R out of wheel runtime requirements. Group
-  optional features under ``all`` and test installation hints when
-  dependencies are absent.
 - Adopt Black at 80 columns, LF endings, and Ruff for linting and import
   sorting. Match ``recount3``'s stable ``ALL`` rules, pin the audited Ruff
   series, and document exceptions for package code, tests, and Sphinx.
@@ -98,6 +94,9 @@ Add
 - Support NumPy arrays and labeled data frames with features in rows and
   samples in columns. Preserve labels and order, define positional
   selection for unlabeled arrays, and handle ambiguous names explicitly.
+- Group optional runtime features under ``all`` as they are introduced.
+  Test that each feature names the extra to install when its dependencies
+  are missing and that unrelated features still work.
 - Evaluate feature- and sample-specific detection limits against real
   datasets. Distinguish these proposed extensions from R's existing
   ``global_na`` behavior and define precedence if they are needed.
@@ -317,7 +316,8 @@ Add
 - Benchmark the new kernel, vector API, matrix API, and CLI against
   1.7.1, R's ``ICIKendallTau``, and public SciPy routines where comparable.
   Use identical inputs, missingness rules, inference methods, and worker
-  counts. Check numerical agreement before comparing speed.
+  counts. Check numerical agreement before comparing speed. Keep R and
+  benchmark tools out of the wheel's runtime requirements.
 - Vary vector length geometrically, then vary column count and requested
   pair count independently. Include sorted, reversed, random, tie-heavy,
   sparse, and nearly empty inputs with shared and disjoint missingness.
