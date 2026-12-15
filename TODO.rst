@@ -100,9 +100,9 @@ Fix
   local mode. Rank remaining missing values together below observations
   without subtracting a fixed offset from the minimum. Preserve distinct
   large integers and closely spaced floating-point values.
-- Leave caller arrays, views, and shared worker inputs unchanged. Check
-  read-only and noncontiguous arrays, repeated calls, and comparisons
-  that reuse the same column in different orders.
+- Leave caller arrays and views unchanged. Check read-only and
+  noncontiguous arrays, repeated calls, and comparisons that reuse
+  the same column in different orders.
 - Specify consistent results and warnings for empty, singleton, constant,
   entirely missing, and entirely tied inputs. Test two observations,
   zero variance, and pairs with no rows left after filtering.
@@ -234,9 +234,9 @@ Change
   data transfer, memory per worker, and throughput before choosing the
   default. Preserve control over worker count and chunk size, including
   the option to use all available cores. Reject nonpositive values.
-- Scope worker resources to a single call. Check deterministic results
-  and ordering across platforms, chunk sizes, concurrent calls, and
-  worker counts. Exercise cleanup on exceptions and interruption.
+- Check deterministic results and ordering across platforms, chunk sizes,
+  concurrent calls, and worker counts. Verify cleanup after worker
+  failures and interruption on each supported platform.
 
 Add
 ~~~

@@ -34,15 +34,20 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
+from concurrent import futures
 import importlib
+import multiprocessing
+from multiprocessing import shared_memory
 import pathlib
 import sys
 from typing import Literal
+from unittest import mock
 
 import numpy as np
 import pytest
 
 import icikt
+from icikt import methods
 
 
 def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -133,6 +138,78 @@ def test_icikt_array(sample_csv: pathlib.Path) -> None:
         )
     except Exception:
         pytest.fail("Error")
+
+
+def test_concurrent_matrix_calls() -> None:
+    """Overlapping calls must compare columns from their own input."""
+    data = np.array([[1, 1, 3], [2, 2, 2], [3, 3, 1]])
+    other = data[:, ::-1]
+    with futures.ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(icikt.iciktArray, data)
+        second = executor.submit(
+            icikt.iciktArray, other, nProcess=2, chunkSize=2
+        )
+        first_raw = first.result()[1]
+        second_raw = second.result()[1]
+
+    np.testing.assert_array_equal(
+        first_raw, [[0, 1, -1], [1, 0, -1], [-1, -1, 0]]
+    )
+    np.testing.assert_array_equal(second_raw, first_raw[::-1, ::-1])
+
+
+def test_worker_preserves_shared_values() -> None:
+    """Missing-value replacement must not change another pair's input."""
+    data = np.array([[np.nan, 2, 1], [1, 3, 2], [2, 1, 3]])
+    original = data.copy()
+    with mock.patch.object(
+        methods, "_worker_segment", return_value=mock.Mock(buf=data)
+    ):
+        for other in (1, 2):
+            methods._compare_pair(
+                np.array([0, other]),
+                perspective="global",
+                name="test",
+                shape=data.shape,
+                dtype=data.dtype,
+            )
+    np.testing.assert_array_equal(data, original)
+
+
+def test_object_matrix_rejected_before_sharing() -> None:
+    with pytest.raises(TypeError, match="Python objects"):
+        icikt.iciktArray(np.ones((3, 2), dtype=object), globalNA=[])
+
+
+def test_shared_memory_cleanup_on_copy_failure() -> None:
+    """Release the segment even if the input cannot be copied into it."""
+    segment = mock.Mock()
+    type(segment).buf = mock.PropertyMock(
+        side_effect=BufferError("copy failed")
+    )
+    with mock.patch.object(shared_memory, "SharedMemory", return_value=segment):
+        with pytest.raises(BufferError, match="copy failed"):
+            icikt.iciktArray(np.ones((3, 2)))
+
+    segment.close.assert_called_once_with()
+    segment.unlink.assert_called_once_with()
+
+
+def test_shared_memory_cleanup_on_interrupt() -> None:
+    """An interrupted worker pool must leave no segment behind."""
+    data = np.ones((3, 2))
+    segment = mock.Mock(buf=bytearray(data.nbytes))
+    with (
+        mock.patch.object(shared_memory, "SharedMemory", return_value=segment),
+        mock.patch.object(multiprocessing, "get_context") as context,
+    ):
+        pool = context.return_value.Pool.return_value.__enter__.return_value
+        pool.map.side_effect = KeyboardInterrupt
+        with pytest.raises(KeyboardInterrupt):
+            icikt.iciktArray(data)
+
+    segment.close.assert_called_once_with()
+    segment.unlink.assert_called_once_with()
 
 
 @pytest.mark.parametrize(

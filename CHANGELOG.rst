@@ -108,6 +108,10 @@ Changed
   they work from any directory, including with pytest-xdist. Gave CLI
   cases readable IDs, passed arguments separately, and moved the version
   check alongside the other installed-command tests.
+- Scoped shared memory to each ``iciktArray()`` call. Workers attach once
+  and rank private copies of the selected columns. Added tests for
+  concurrent calls, shared input preservation, setup errors, and
+  interruption during computation.
 
 Removed
 ~~~~~~~
@@ -119,6 +123,9 @@ Removed
 - Removed commented-out code from the p-value calculation and an unused
   ``addUniformNoise`` draft. Clarified the comments on
   rounding and ties and wrapped the worker-count warning.
+- Removed the module-level ``_shared_buffer`` and the worker helpers
+  ``initialize_global_data()``, ``get_global_data()``, and ``icikt_mp_wrapper()``
+  from ``icikt.methods``.
 
 Fixed
 ~~~~~
@@ -138,6 +145,10 @@ Fixed
   ``includeOnly`` tuples. Before starting workers, it now raises
   ``ValueError`` for invalid pair shapes, ``TypeError`` for noninteger
   index sequences, and ``IndexError`` for out-of-bounds paired indices.
+- Fixed a race that could make overlapping ``iciktArray()`` calls use the
+  same matrix. The function now releases shared memory if copying the
+  input fails and raises ``TypeError`` before sharing arrays containing
+  Python object references.
 
 1.7.1 (2026-12-09)
 ------------------

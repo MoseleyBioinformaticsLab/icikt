@@ -39,6 +39,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+import contextlib
 import functools
 import itertools
 import logging
@@ -69,72 +70,26 @@ _Indices: TypeAlias = Sequence[int] | NDArray[np.integer[Any]]
 _ColumnSelection: TypeAlias = int | float | tuple[_Indices, _Indices]
 _PairResult: TypeAlias = tuple[float, float, float]
 
-_shared_buffer: shared_memory.SharedMemory | None = None
+
+@functools.lru_cache(maxsize=1)
+def _worker_segment(name: str) -> shared_memory.SharedMemory:
+    """Keep one attachment open for the lifetime of a spawned pool worker."""
+    return shared_memory.SharedMemory(name=name)
 
 
-def initialize_global_data(data: NDArray[_Real]) -> shared_memory.SharedMemory:
-    """Copy a feature-by-sample matrix into shared memory for workers.
-
-    Args:
-        data: Numeric matrix with features in rows and samples in columns.
-
-    Returns:
-        The shared memory handle. The caller closes and unlinks the
-        segment after all workers finish.
-    """
-    global _shared_buffer
-    _shared_buffer = shared_memory.SharedMemory(create=True, size=data.nbytes)
-    shared_data = np.ndarray(
-        data.shape, dtype=data.dtype, buffer=_shared_buffer.buf
-    )
-    shared_data[:] = data[:]
-    return _shared_buffer
-
-
-def get_global_data(
-    shmName: str, shape: tuple[int, ...], dtype: np.dtype[_Real]
-) -> NDArray[_Real]:
-    """View the shared sample matrix from a worker process.
-
-    Args:
-        shmName: Name of the segment to attach on the worker's first call.
-        shape: Feature and sample counts, in that order.
-        dtype: Data type used when copying the matrix into shared memory.
-
-    Returns:
-        A NumPy view backed by the worker's shared memory segment.
-    """
-    global _shared_buffer
-    if _shared_buffer is None:
-        _shared_buffer = shared_memory.SharedMemory(name=shmName)
-    return np.ndarray(shape, dtype=dtype, buffer=_shared_buffer.buf)
-
-
-def icikt_mp_wrapper(
-    pairwiseIndices: NDArray[np.integer[Any]],
+def _compare_pair(
+    indices: NDArray[np.integer[Any]],
+    *,
     perspective: _Perspective,
-    shm: shared_memory.SharedMemory,
+    name: str,
     shape: tuple[int, ...],
     dtype: np.dtype[_Real],
 ) -> _PairResult:
-    """Compare two columns of the shared matrix in a worker process.
-
-    Args:
-        pairwiseIndices: Two zero-based sample indices.
-        perspective: How to handle features missing from both samples.
-        shm: Shared memory handle for the matrix.
-        shape: Feature and sample counts, in that order.
-        dtype: Data type of the shared matrix.
-
-    Returns:
-        The tau-b, two-sided p-value, and maximum tau from ``icikt``.
-    """
-    shared_data = get_global_data(shm.name, shape, dtype)
-    return icikt(
-        shared_data[:, pairwiseIndices[0]],
-        shared_data[:, pairwiseIndices[1]],
-        perspective,
-    )
+    """Copy the selected columns so ranking cannot modify shared values."""
+    segment = _worker_segment(name)
+    data = np.ndarray(shape, dtype=dtype, buffer=segment.buf)
+    x, y = data[:, indices].T
+    return icikt(x, y, perspective)
 
 
 def icikt(
@@ -353,9 +308,12 @@ def iciktArray(
     Raises:
         ValueError: If the ``includeOnly`` tuple does not contain exactly two
             one-dimensional sequences of equal length.
-        TypeError: If the sequences contain noninteger indices.
+        TypeError: If the matrix contains Python object references or
+            the index sequences contain noninteger values.
         IndexError: If a paired index falls outside the input columns.
     """
+    if dataArray.dtype.hasobject:
+        raise TypeError("Cannot share a matrix containing Python objects")
     size = dataArray.shape[1]
     pair_indices = _column_pairs(
         size, includeOnly, include_diagonal=not diagGood
@@ -393,12 +351,18 @@ def iciktArray(
         np.zeros([size, size]),
     )
 
-    shm = initialize_global_data(data)
-    try:
+    with contextlib.ExitStack() as resources:
+        segment = shared_memory.SharedMemory(create=True, size=data.nbytes)
+        resources.callback(segment.unlink)
+        resources.callback(segment.close)
+        np.copyto(
+            np.ndarray(data.shape, dtype=data.dtype, buffer=segment.buf), data
+        )
+
         compute_pair = functools.partial(
-            icikt_mp_wrapper,
+            _compare_pair,
             perspective=perspective,
-            shm=shm,
+            name=segment.name,
             shape=data.shape,
             dtype=data.dtype,
         )
@@ -409,9 +373,6 @@ def iciktArray(
                 pair_indices.T,
                 chunksize=chunkSize,
             )
-    finally:
-        shm.close()
-        shm.unlink()
 
     for (first, second), (tau, p_value, tau_max) in zip(
         pair_indices.T, pair_results, strict=True
