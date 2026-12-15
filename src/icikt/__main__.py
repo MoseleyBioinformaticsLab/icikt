@@ -79,126 +79,84 @@ def main() -> None:
 
     if args["--version"]:
         print(icikt.__version__)
+        return
 
-    if args["leftCensor"]:
+    data_format = args["--data-format"]
+    if data_format not in ("csv", "tsv"):
+        logging.error("Invalid --data-format %r. Use csv or tsv.", data_format)
+        sys.exit(1)
 
-        if args["--data-format"] == "tsv":
-            args["<dataFilePath>"] = np.genfromtxt(
-                args["<dataFilePath>"], delimiter="\t"
-            )
-        elif args["--data-format"] == "csv":
-            args["<dataFilePath>"] = np.genfromtxt(
-                args["<dataFilePath>"], delimiter=","
-            )
-        else:
+    data_path = args["<dataFilePath>"]
+    try:
+        data = np.genfromtxt(
+            data_path, delimiter="\t" if data_format == "tsv" else ","
+        )
+    except FileNotFoundError:
+        logging.error("Could not find input file %s.", data_path)
+        sys.exit(1)
+
+    replace = args["--replace"]
+    markers = []
+    if replace not in ("None", ""):
+        try:
+            markers = [float(value) for value in replace.split(",")]
+        except ValueError:
             logging.error(
-                f'"{args["--data-format"]}" is not a valid format. Valid values are "csv" or "tsv".'
+                "Invalid --replace %r. Use comma-separated numbers.", replace
             )
             sys.exit(1)
 
-        if args["--replace"] in ("None", ""):
-            args["--replace"] = []
-        else:
+    if args["leftCensor"]:
+        sample_path = args["--samples"]
+        samples = None
+        if sample_path is not None:
             try:
-                args["--replace"] = args["--replace"].split(",")
-                args["--replace"] = [float(r) for r in args["--replace"]]
-            except ValueError:
-                logging.error(
-                    f"Error. {args['--replace']} is not a valid input. Please give comma separated values that "
-                    f"can be cast as float."
-                )
-                sys.exit(1)
-
-        if args["--samples"] is not None:
-            try:
-                args["--samples"] = np.genfromtxt(
-                    args["--samples"], delimiter=","
-                )
+                samples = np.genfromtxt(sample_path, delimiter=",")
             except FileNotFoundError:
-                logging.error(f'"{args["--sample"]}" is not a valid file path.')
+                logging.error("Could not find --samples file %s.", sample_path)
                 sys.exit(1)
 
         try:
             results = icikt.leftCensorTest(
-                args["<dataFilePath>"],
-                globalNA=args["--replace"],
-                sampleClasses=args["--samples"],
+                data,
+                globalNA=markers,
+                sampleClasses=samples,
             )
             print(results)
         except Exception as e:
             print(e)
 
     if args["iciktArray"]:
-
-        if args["--data-format"] == "tsv":
-            args["<dataFilePath>"] = np.genfromtxt(
-                args["<dataFilePath>"], delimiter="\t"
-            )
-        elif args["--data-format"] == "csv":
-            args["<dataFilePath>"] = np.genfromtxt(
-                args["<dataFilePath>"], delimiter=","
-            )
-        else:
-            logging.error(
-                f'"{args["--data-format"]}" is not a valid format. Valid values are "csv" or "tsv".'
-            )
-            sys.exit(1)
-
-        if args["--replace"] in ("None", ""):
-            args["--replace"] = []
-        else:
-            try:
-                args["--replace"] = args["--replace"].split(",")
-                args["--replace"] = [float(r) for r in args["--replace"]]
-            except ValueError:
+        for option in ("--scale", "--diag"):
+            if args[option] not in ("True", "False"):
                 logging.error(
-                    f"Error. {args['--replace']} is not a valid input. Please give comma separated values that "
-                    f"can be cast as float."
+                    "Invalid %s %r. Use True or False.", option, args[option]
                 )
                 sys.exit(1)
-
-        if args["--scale"] == "False":
-            args["--scale"] = False
-        elif args["--scale"] == "True":
-            args["--scale"] = True
-        else:
-            logging.error(
-                f'"{args["--scale"] = }" is not a valid boolean. Valid values are "True" or "False".'
-            )
-            sys.exit(1)
-
-        if args["--diag"] == "False":
-            args["--diag"] = False
-        elif args["--diag"] == "True":
-            args["--diag"] = True
-        else:
-            logging.error(
-                f'"{args["--scale"] = }" is not a valid boolean. Valid values are "True" or "False".'
-            )
-            sys.exit(1)
+            args[option] = args[option] == "True"
 
         if args["--mode"] not in ("local", "global"):
             logging.error(
-                f'"{args["--mode"] = }" is not a valid perspective. Valid values are "local" or "global".'
+                "Invalid --mode %r. Use local or global.", args["--mode"]
             )
             sys.exit(1)
 
         try:
-            int(args["--chunk"])
+            chunk_size = int(args["--chunk"])
         except ValueError:
             logging.error(
-                f"Error: '{args['--chunk'] = }' is not a valid integer."
+                "Invalid --chunk %r. Use an integer.", args["--chunk"]
             )
             sys.exit(1)
 
         try:
             output, correlations, p_values, tau_maxima = icikt.iciktArray(
-                dataArray=args["<dataFilePath>"],
-                globalNA=args["--replace"],
+                dataArray=data,
+                globalNA=markers,
                 perspective=args["--mode"],
                 scaleMax=args["--scale"],
                 diagGood=args["--diag"],
-                chunkSize=int(args["--chunk"]),
+                chunkSize=chunk_size,
                 includeOnly=args["--include"],
                 nProcess=args["--nprocess"],
             )

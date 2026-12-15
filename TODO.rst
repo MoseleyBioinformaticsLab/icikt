@@ -273,8 +273,7 @@ Fix
 ~~~
 
 - Fix ``--include`` parsing so the CLI restricts comparisons as requested.
-  Validate ``--samples`` against the input columns and report missing
-  class files with the correct path.
+  Validate ``--samples`` against the input columns.
 - Return documented nonzero exit codes for usage, input, computation,
   and output failures. Test stdout, stderr, exit codes, and saved results
   for both entry points, including invalid class files and worker errors.

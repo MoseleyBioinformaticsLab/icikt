@@ -85,6 +85,9 @@ Changed
   input mutation, matrix scaling, and the class-label shift in
   ``leftCensorTest``. Updated CLI help to show the installed ``icikt``
   command and clarify that ``--include`` currently has no effect.
+- Shared input format and missing-marker parsing between CLI commands.
+  Switched option diagnostics to deferred logging and replaced shell-based
+  error tests with assertions on stderr, stdout, and exit status.
 
 Removed
 ~~~~~~~
@@ -93,6 +96,14 @@ Removed
   fallback. If the compiled extension cannot load, icikt now raises an
   ``ImportError`` with rebuild instructions. From a source checkout, run
   ``python -m pip install -e .`` before importing icikt.
+
+Fixed
+~~~~~
+
+- Both CLI commands now report missing input files by path and exit
+  with status 1. Fixed a ``KeyError`` when the ``--samples`` file was missing.
+  Invalid option messages identify the option and rejected value, including
+  ``--diag``, which previously reported the value of ``--scale``.
 
 1.7.1 (2026-12-09)
 ------------------
