@@ -34,6 +34,8 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
+"""Compute information-content-informed Kendall correlations between samples."""
+
 from icikt.left_censorship import leftCensorTest as leftCensorTest
 from icikt.methods import icikt as icikt
 from icikt.methods import iciktArray as iciktArray

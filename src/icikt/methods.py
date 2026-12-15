@@ -34,13 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""
-Python Information-Content-Informed Kendall Tau Correlation (ICIKT)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-The icikt package provides a Python tool to calculate an
-information-content-informed Kendall Tau correlation coefficient between
-arrays, while also handling missing values or values which need to be removed.
-"""
+"""Compute Kendall's tau-b and its upper bound for pairs of samples."""
 
 from __future__ import annotations
 
@@ -80,10 +74,14 @@ _shared_buffer: shared_memory.SharedMemory | None = None
 
 
 def initialize_global_data(data: NDArray[_Real]) -> shared_memory.SharedMemory:
-    """Initialize the global data array using shared memory
+    """Copy a feature-by-sample matrix into shared memory for workers.
 
-    :param data: data input
-    :return: global variable data
+    Args:
+        data: Numeric matrix with features in rows and samples in columns.
+
+    Returns:
+        The shared memory handle. The caller closes and unlinks the
+        segment after all workers finish.
     """
     global _shared_buffer
     _shared_buffer = shared_memory.SharedMemory(create=True, size=data.nbytes)
@@ -97,12 +95,15 @@ def initialize_global_data(data: NDArray[_Real]) -> shared_memory.SharedMemory:
 def get_global_data(
     shmName: str, shape: tuple[int, ...], dtype: np.dtype[_Real]
 ) -> NDArray[_Real]:
-    """Retrieve global data from shared memory.
+    """View the shared sample matrix from a worker process.
 
-    :param shmName: Name of global data
-    :param shape: Shape of global data
-    :param dtype: dtype of global data
-    :return: data ndarray
+    Args:
+        shmName: Name of the segment to attach on the worker's first call.
+        shape: Feature and sample counts, in that order.
+        dtype: Data type used when copying the matrix into shared memory.
+
+    Returns:
+        A NumPy view backed by the worker's shared memory segment.
     """
     global _shared_buffer
     if _shared_buffer is None:
@@ -117,16 +118,18 @@ def icikt_mp_wrapper(
     shape: tuple[int, ...],
     dtype: np.dtype[_Real],
 ) -> _PairResult:
-    """Wrapper function which is given to multiprocessing. This then calls the icikt method using the indices of pairwise combinations and the perspective.
+    """Compare two columns of the shared matrix in a worker process.
 
-    :param pairwiseIndices: Indices of pairwise combination
-    :param perspective: perspective can be 'local' or 'global'. Default is 'global'.  Global includes (NA,NA) pairs in the calculation, while local does not.
-    :param dtype: dtype of the shared array
-    :param shape: shape of global array
-    :param shm: shared memory of global data
-    :return: tuple result of the icikt method
+    Args:
+        pairwiseIndices: Two zero-based sample indices.
+        perspective: How to handle features missing from both samples.
+        shm: Shared memory handle for the matrix.
+        shape: Feature and sample counts, in that order.
+        dtype: Data type of the shared matrix.
+
+    Returns:
+        The tau-b, two-sided p-value, and maximum tau from ``icikt``.
     """
-
     shared_data = get_global_data(shm.name, shape, dtype)
     return icikt(
         shared_data[:, pairwiseIndices[0]],
@@ -138,22 +141,36 @@ def icikt_mp_wrapper(
 def icikt(
     x: NDArray[_Real], y: NDArray[_Real], perspective: _Perspective = "global"
 ) -> _PairResult:
-    """Finds missing values, and replaces them with a value slightly smaller than the minimum between both arrays.
+    """Calculate Kendall's tau-b between two samples with aligned features.
 
-    :param x: First array of data
-    :param y: Second array of data
-    :param perspective: perspective can be 'local' or 'global'. Default is 'global'.  Global includes (NA,NA) pairs in the calculation, while local does not.
-    :return: tuple with correlation, pvalue, and tauMax values
+    Before ranking, each remaining NaN takes its sample's minimum minus
+    0.1. Zeros count as observed values. Equal values share a rank.
+
+    Args:
+        x: One-dimensional vector of feature values for the first sample.
+        y: Vector of the same length in the same feature order.
+        perspective: ``"global"`` keeps features missing from both samples
+            and can overwrite NaNs and infinities in the input vectors.
+            ``"local"`` drops jointly missing features and works on copies.
+
+    Returns:
+        A tuple of Kendall's tau-b, its two-sided p-value, and the upper
+        bound on tau-b given the ties. All three are NaN if no features
+        remain or either sample has only one rank.
+
+        For samples without ties, the test is exact when at most 33
+        features remain or there is at most one concordant or at most
+        one discordant pair. Otherwise it uses a normal approximation
+        with a variance adjusted for ties.
+
+    Raises:
+        ValueError: If the vectors have different lengths.
     """
 
     def count_rank_ties(
         ranks: NDArray[np.intp],
     ) -> tuple[np.int64, np.float64, np.float64]:
-        """Counts rank ties.
-
-        :param ranks: input array
-        :return: Tied pair count and two floating-point variance terms.
-        """
+        """Return the tied pair count and two variance terms for dense ranks."""
         count = np.bincount(ranks).astype("int64", copy=False)
         count = count[count > 1]
 
@@ -164,11 +181,7 @@ def icikt(
         )
 
     def normal_test_result(z: np.float64) -> tuple[np.float64, float]:
-        """Common code between all the normality-test functions.
-
-        :param z: z value
-        :return: Z-score and two-sided probability.
-        """
+        """Return the z-score and its two-sided normal p-value."""
         prob = 2 * stats.norm.sf(np.abs(z))
 
         if z.ndim == 0:
@@ -268,25 +281,44 @@ def iciktArray(
     NDArray[np.float64],
     NDArray[np.float64],
 ]:
-    """Calls iciKT to calculate ICI-Kendall-Tau between every combination of
-    columns in the input 2d array, dataArray. Also replaces any instance of the globalNA in the array with np.nan.
+    """Calculate pairwise correlations between columns of a sample matrix.
 
-    :param dataArray: 2d array with columns of data to analyze
-    :param globalNA: Optional list of values to be considered "missing". Default is NaN, Inf, and 0.
-    :param perspective: perspective can be 'local' or 'global'. Default is 'global'.  Global includes (NA,NA) pairs in the calculation, while local does not.
-    :param scaleMax: should everything be scaled compared to the maximum correlation?
-    :param diagGood: should the diagonal entries reflect how many entries in the sample were "good"?
-    :param chunkSize: What should the size of the chunks be for multiprocessing? Default is 1.
-    :param includeOnly: only run correlations of specified columns/combinations
-    :param nProcess: how many multithreaded processes to use. May speed up calculations. Default is 1. 'all' may be passed to use all available cores.
-    :return: tuple of the output correlations, raw correlations, pvalues, and max tau 2d arrays
+    In scripts, call this function under ``if __name__ == "__main__"``
+    because it starts a process pool even with one worker.
 
-    Future Parameters:
-    featureNA
-    sampleNA
+    Args:
+        dataArray: Numeric matrix of shape ``(n_features, n_samples)``.
+            Each column holds the values of one sample.
+        globalNA: Markers for missing values across all samples. Defaults
+            to NaN, both signs of infinity, and zero.
+        perspective: ``"global"`` uses the marker mask only for diagonal
+            counts and passes the original values to each comparison.
+            ``"local"`` converts marked values to NaN and drops features
+            missing from both samples in each pair.
+        scaleMax: Divide all correlations by the largest non-NaN maximum
+            tau across the selected pairs. Changing the selection can
+            change the scale.
+        diagGood: Set the output diagonal to each sample's unmarked count
+            divided by the largest such count. If false, include
+            self-comparisons in the default selection.
+        chunkSize: Number of sample pairs per worker task.
+        includeOnly: A zero-based column index selects pairs involving
+            that sample. A tuple of two index sequences selects pairs at
+            corresponding positions. By default compare all sample pairs.
+        nProcess: Worker count or ``"all"`` for all available CPUs.
 
+    Returns:
+        Four symmetric matrices of shape ``(n_samples, n_samples)`` in input
+        column order. The tuple contains the output correlations, raw
+        tau-b values, two-sided p-values, and maximum tau values.
+        Uncomputed entries start at zero. When scaling is disabled, the
+        output and raw matrices share the same array, so diagonal updates
+        affect both.
+
+    Raises:
+        SystemExit: If the selection tuple does not contain exactly two
+            index sequences of equal length.
     """
-
     workers = nProcess
     if isinstance(workers, str):
         if workers == "all":

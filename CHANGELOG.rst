@@ -79,6 +79,12 @@ Changed
   ``includeOnly``. Corrected the return type of ``leftCensorTest`` to a
   binomial test result and per-class counts. Removed an unreachable
   branch that would have dropped class labels.
+- Rewrote Python docstrings in Google style and enabled Napoleon in
+  Sphinx. The API reference now covers all three package-level functions
+  and omits multiprocessing helpers. Documented missing values, ties,
+  input mutation, matrix scaling, and the class-label shift in
+  ``leftCensorTest``. Updated CLI help to show the installed ``icikt``
+  command and clarify that ``--include`` currently has no effect.
 
 Removed
 ~~~~~~~

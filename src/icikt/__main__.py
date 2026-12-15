@@ -34,31 +34,34 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""
-Python Information-Content-Informed Kendall Tau Correlation (ICIKT)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
+"""Compute sample correlations or test for left censoring with icikt.
 
 Usage:
-    icikt.py iciktArray <dataFilePath> [--data-format=<format>] [--replace=<globalNA>] [--mode=<perspective>] [--scale=<scaleMax>] [--diag=<diagGood>] [--chunk=<chunkSize>] [--output=<outname>] [--include=<includeOnly>] [--nprocess=<nProcess>]
-    icikt.py leftCensor <dataFilePath> [--data-format=<format>] [--replace=<globalNA>] [--samples=<sampleClasses>]
-    icikt.py -h | --help
-    icikt.py --version
+    icikt iciktArray <dataFilePath> [--data-format=<format>]
+          [--replace=<globalNA>] [--mode=<perspective>] [--scale=<scaleMax>]
+          [--diag=<diagGood>] [--chunk=<chunkSize>] [--output=<outname>]
+          [--include=<includeOnly>] [--nprocess=<nProcess>]
+    icikt leftCensor <dataFilePath> [--data-format=<format>]
+          [--replace=<globalNA>] [--samples=<sampleClasses>]
+    icikt -h | --help
+    icikt --version
 
 Options:
-    -h, --help                  Shows this screen.
-    --version                   Display current version of icikt
-    --data-format=<format>      Input file format, available formats: csv, tsv [default: csv].
-    --replace=<globalNA>        Values to be replaced with nan, give as a comma separated string [default: nan,inf,0].
-    --mode=<perspective>        Options are global or local [default: global].
-    --scale=<scaleMax>          Should everything be scaled compared to the maximum correlation [default: True]?
-    --diag=<diagGood>           Should the diagonal entries reflect how many entries in the sample were "good" [default: True]?
-    --chunk=<chunkSize>         What should the size of the chunks be for multiprocessing [default: 1]?
-    --output=<outname>          If you want to save results as a csv, specify the path/to/save/fileID
-    --include=<includeOnly>     Only run correlations of specified columns/combinations
-    --nprocess=<nProcess>       How many multithreaded process to use. May speed up calculations. 'all' may be passed to use all available cores. [default: 1]
-    --samples=<sampleClasses>   Which samples are in which classes? Specify a path to a csv.
-
+    -h, --help                 Show this help message.
+    --version                  Print the installed version.
+    --data-format=<format>     Headerless csv or tsv input [default: csv].
+    --replace=<globalNA>       Comma-separated missing-value markers
+                               [default: nan,inf,0].
+    --mode=<perspective>       Keep jointly missing features (global) or
+                               drop them (local) [default: global].
+    --scale=<scaleMax>         Scale by the largest maximum tau [default: True].
+    --diag=<diagGood>          Show relative sample completeness on the
+                               diagonal [default: True].
+    --chunk=<chunkSize>        Sample pairs per worker task [default: 1].
+    --output=<outname>         Path prefix for the four output CSV files.
+    --include=<includeOnly>    Accepted but ignored. All pairs are computed.
+    --nprocess=<nProcess>      Worker count or all for every CPU [default: 1].
+    --samples=<sampleClasses>  CSV file of sample class labels.
 """
 
 import logging
@@ -71,6 +74,7 @@ import icikt
 
 
 def main() -> None:
+    """Read the input matrix and run the requested analysis."""
     args = docopt.docopt(__doc__)
 
     if args["--version"]:

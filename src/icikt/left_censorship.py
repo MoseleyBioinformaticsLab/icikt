@@ -34,6 +34,8 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
+"""Test for evidence of left censoring in incomplete features."""
+
 from __future__ import annotations
 
 from collections.abc import Hashable, Iterable
@@ -71,13 +73,31 @@ def leftCensorTest(
     globalNA: Iterable[float] = [float("nan"), float("inf"), 0],
     sampleClasses: NDArray[np.generic] | None = None,
 ) -> tuple[_BinomialResult, list[_ClassCounts]]:
-    """Does a binomial test to check if the most likely cause of missing values is due to values being below the limit
-     of detection, or coming from a  left-censored distribution.
+    """Test whether incomplete features tend to have low observed values.
 
-    :param dataArray: Numeric data to perform test on.
-    :param globalNA: Optional list of values to be considered "missing". Default is NaN, Inf, and 0.
-    :param sampleClasses: Which samples are in which class.
-    :return: Binomial result and a list of (trials, successes, class) tuples.
+    Within each class, select features with at least one missing value.
+    Each observed value in those features counts as a trial. A success is
+    a value strictly below its sample's median across all observed features.
+    The one-sided binomial test pools trials across classes and tests
+    whether the probability of success exceeds 0.5.
+
+    Args:
+        dataArray: Floating-point matrix with features in rows and samples
+            in columns. The function replaces missing markers with NaN
+            in place. Pass a copy to preserve the original values.
+        globalNA: Missing markers for all samples. Defaults to NaN, both
+            signs of infinity, and zero. Existing NaNs are always missing.
+        sampleClasses: One class label per sample. By default all samples
+            belong to class ``"A"``.
+
+    Returns:
+        The SciPy binomial test result and a list of
+        ``(trials, successes, class_label)`` tuples in unspecified order.
+
+    Warning:
+        When labels are supplied, the first label applies to the last
+        column and each subsequent label applies to the preceding column.
+        This shift can affect the counts and the pooled p-value.
     """
     classes = sampleClasses
     if classes is None:
@@ -126,11 +146,16 @@ def calcMatrixMedians(
     inMatrix: NDArray[np.integer[Any] | np.floating[Any]],
     use: Literal["row", "col"] = "col",
 ) -> NDArray[np.floating[Any]]:
-    """Calculate the median value of each row/col in inMatrix
+    """Calculate sample or feature medians, ignoring NaNs.
 
-    :param inMatrix: Input array of values.
-    :param use: 'row' or 'col'. Default is 'col'.
-    :return: Array of median values.
+    Args:
+        inMatrix: Matrix with features in rows and samples in columns.
+        use: Select ``"col"`` for sample medians or ``"row"`` for feature
+            medians.
+
+    Returns:
+        A vector with one median per selected column or row. An all-NaN
+        column or row has a NaN median.
     """
     matrix = inMatrix.T if use == "row" else inMatrix
     return np.nanmedian(matrix, axis=0)

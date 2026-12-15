@@ -34,6 +34,8 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
+"""Identify missing values in feature-by-sample matrices."""
+
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -47,13 +49,18 @@ def setupMissingMatrix(
     dataArray: NDArray[np.integer[Any] | np.floating[Any]],
     globalNA: Iterable[float] = [float("nan"), float("inf"), 0],
 ) -> NDArray[np.bool_]:
-    """Used by iciktArray and leftCensorTest to set up the matrix of values marking which should be excluded.
+    """Mark entries that match any missing-value marker.
 
-    :param dataArray: 2d array with columns of data to analyze
-    :param globalNA: Optional list of values to be considered "missing". Default is NaN, Inf, and 0.
-    :return: 2d array with locations of values to exclude
+    Args:
+        dataArray: Matrix with features in rows and samples in columns.
+        globalNA: Markers to match across all samples. NaN matches NaNs,
+            either infinity matches both signs, and finite values match
+            by equality.
+
+    Returns:
+        A boolean mask with the same shape as ``dataArray``. True marks
+        a missing value. The input matrix is unchanged.
     """
-
     missing_mask = np.full(shape=dataArray.shape, fill_value=False, dtype=bool)
     for marker in globalNA:
         if np.isnan(marker):

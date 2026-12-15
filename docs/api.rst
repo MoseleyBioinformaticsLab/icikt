@@ -1,5 +1,5 @@
 The icikt API Reference
 =======================
 
-.. automodule:: icikt.methods
-    :members:
+.. automodule:: icikt
+   :members: icikt, iciktArray, leftCensorTest
