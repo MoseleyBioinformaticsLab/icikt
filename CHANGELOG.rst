@@ -30,6 +30,9 @@ Added
 - Configured Ruff to check all stable rules for Python 3.10, sort
   imports, and enforce module aliases. Pinned the supported Ruff series
   and documented exceptions for package code, tests, and Sphinx.
+- Added ``cython-lint`` to the ``dev`` extra and configured it to check
+  Cython sources for absolute imports and an 80-column line limit.
+  Fixed spacing and wrapped a comment in the discordance counter.
 
 Changed
 ~~~~~~~

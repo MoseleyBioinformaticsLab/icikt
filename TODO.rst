@@ -10,8 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Establish equivalent style and lint checks for Cython code outside
-  Ruff's scope.
 - Standardize module-qualified imports, aliases, private names, icikt
   license headers, full annotations, and Google-style docstrings. Use
   the same terms for features, samples, ranks, ties, and missing values
@@ -21,10 +19,10 @@ Change
   module, local data, shared fixtures, readable parameter IDs, temporary
   output paths, and support for pytest-xdist. Treat deprecations raised
   from package code as errors.
-- Run Ruff, reusable test jobs, and coverage on pull requests, pushes to
-  ``main``, and manual runs. Test each supported Python on Linux and the
-  oldest and newest on macOS and Windows. Exercise minimum and current
-  NumPy and SciPy versions with the compiled extension.
+- Run Ruff, ``cython-lint``, reusable test jobs, and coverage on pull
+  requests, pushes to ``main``, and manual runs. Test each supported Python
+  on Linux and the oldest and newest on macOS and Windows. Exercise minimum
+  and current NumPy and SciPy versions with the compiled extension.
 - Collect branch and subprocess coverage, report missing lines, and
   publish results to Codecov. Track coverage of compiled code separately
   so an untested native path stays visible.

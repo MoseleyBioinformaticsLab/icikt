@@ -65,15 +65,19 @@ extension and check which binary a fresh interpreter loads.
 Edit the ``.pyx`` source directly. Leave generated C files and compiled
 extensions out of your changes.
 
-The ``dev`` extra includes Ruff. Install Black separately with
-``python -m pip install black``. From the repository root, sort imports,
-format Python files, and check the result.
+The ``dev`` extra includes Ruff and ``cython-lint``. Install Black separately
+with ``python -m pip install black``. From the repository root, sort imports,
+format Python files, and run both linters.
 
 .. code:: bash
 
    python -m ruff check --select I --fix .
    python -m black src test docs/conf.py setup.py
    python -m ruff check .
+   cython-lint src
+
+``cython-lint`` checks ``.pyx``, ``.pxd``, and ``.pxi`` files under ``src``.
+Use absolute imports and the same 80-column limit as for Python.
 
 Use LF line endings and wrap comments and docstrings at 80 columns.
 Import modules and qualify their members, for example ``import numpy as np``
