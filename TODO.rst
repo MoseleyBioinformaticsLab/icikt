@@ -10,10 +10,6 @@ TODO
 Add
 ~~~
 
-- Generate small, reproducible fixtures from the R package and its tests.
-  Compare counts and masks exactly, set tolerances for floating-point
-  results, and check undefined values explicitly. Keep fixture generation
-  separate from running the Python suite.
 - Write an independent, exhaustive pair counter for small inputs. Check
   concordances, discordances, marginal and joint ties, tau-b, maximum
   tau, and completeness under both perspectives. Include hand-worked

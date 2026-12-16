@@ -113,6 +113,10 @@ with branch coverage before submitting code changes.
 Run pytest from the repository root with the environment active. The CLI
 tests invoke the installed ``icikt`` command and write to temporary directories.
 
+The parity tests read checked-in results and run without R. To regenerate
+them, install ``ICIKendallTau`` 1.2.21 and ``jsonlite`` in R, then run
+``Rscript --vanilla test/fixtures/generate.R`` from the repository root.
+
 To measure Cython line coverage locally, rebuild with tracing enabled.
 Restore the normal build before benchmarking.
 

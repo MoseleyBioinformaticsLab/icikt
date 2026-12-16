@@ -1,0 +1,98 @@
+{
+  "version": "1.2.21",
+  "vectors": {
+    "x": [1, null, 3, 4, 5, 6, 7, null, 9, 10],
+    "y": [10, null, 8, 6, 6, 5, 4, 3, 2, 1],
+    "global": {
+      "tau": -0.340909090909091,
+      "pvalue": 0.176253051538149,
+      "tau_max": 0.977272727272727
+    },
+    "local": {
+      "tau": -0.647951595291863,
+      "pvalue": 0.0159064441017034,
+      "tau_max": 0.986013297183269
+    }
+  },
+  "matrices": {
+    "data": [
+      [null, null, null],
+      [null, 3, null],
+      [1, 1, null],
+      [1, 1, null],
+      [2, 2, null],
+      [4, 4, null]
+    ],
+    "global": {
+      "cor": [
+        [1, 0.518874521662771, null],
+        [0.518874521662771, 1, null],
+        [null, null, null]
+      ],
+      "raw": [
+        [1, 0.518874521662771, null],
+        [0.518874521662771, 1, null],
+        [null, null, null]
+      ],
+      "pvalue": [
+        [0.00876586393771293, 0.165407166237908, null],
+        [0.165407166237908, 0.00643509123155912, null],
+        [null, null, null]
+      ],
+      "taumax": [
+        [1, 0.963624111659432, null],
+        [0.963624111659432, 1, null],
+        [null, null, null]
+      ],
+      "keep": [
+        [false, false, true, true, true, true],
+        [false, true, true, true, true, true],
+        [false, false, false, false, false, false]
+      ]
+    },
+    "local": {
+      "cor": [
+        [1, 0.333333333333333, null],
+        [0.333333333333333, 1, null],
+        [null, null, null]
+      ],
+      "raw": [
+        [1, 0.333333333333333, null],
+        [0.333333333333333, 1, null],
+        [null, null, null]
+      ],
+      "pvalue": [
+        [0.0557826087068441, 0.43498336033833, null],
+        [0.43498336033833, 0.0191767291415491, null],
+        [null, null, null]
+      ],
+      "taumax": [
+        [1, 1, null],
+        [1, 1, null],
+        [null, null, null]
+      ],
+      "keep": [
+        [false, false, true, true, true, true],
+        [false, true, true, true, true, true],
+        [false, false, false, false, false, false]
+      ]
+    }
+  },
+  "censoring": {
+    "data": [
+      [null, 1, 4],
+      [2, 0, 5],
+      [3, 3, 3],
+      [4, 4, 1],
+      [5, 5, null]
+    ],
+    "counts": [
+      {
+        "trials": 6,
+        "success": 2,
+        "class": "A"
+      }
+    ],
+    "pvalue": 0.890625
+  }
+}

@@ -3,3 +3,4 @@ include docs/Makefile docs/make.bat
 recursive-include docs *.rst *.py
 recursive-include src/icikt *.py *.pyx
 recursive-include test *.py *.csv *.tsv
+include test/fixtures/generate.R test/fixtures/icikendalltau.json

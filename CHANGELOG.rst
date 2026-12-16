@@ -42,6 +42,11 @@ Added
   GIL. Declared coverage.py and Cython as direct dependencies of the
   ``dev`` extra, documented how to rebuild for coverage, and excluded
   local coverage data and XML reports from Git.
+- Added offline comparisons with ``ICIKendallTau`` 1.2.21 for global and
+  local correlations on vectors and matrices, and for left censoring.
+  The tests check counts, observation masks, and NaN positions exactly
+  and use explicit tolerances for floating-point results. Included the
+  fixtures and their standalone R generator in the source distribution.
 
 Changed
 ~~~~~~~
