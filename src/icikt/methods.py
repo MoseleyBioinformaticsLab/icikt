@@ -41,7 +41,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 import functools
 import itertools
-from typing import Any, Literal, TypeAlias
+from typing import Any, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -49,6 +49,7 @@ from scipy import stats
 
 from icikt import _defaults
 from icikt import _execution
+from icikt import _validation
 from icikt import utility
 
 try:
@@ -62,7 +63,6 @@ except ImportError as exc:
 
 
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
-_Perspective: TypeAlias = Literal["global", "local"]
 _Indices: TypeAlias = Sequence[int] | NDArray[np.integer[Any]]
 _ColumnSelection: TypeAlias = int | float | tuple[_Indices, _Indices]
 _PairResult: TypeAlias = tuple[float, float, float]
@@ -89,7 +89,7 @@ def _sorted_ranks(
 def icikt(
     x: NDArray[_Real],
     y: NDArray[_Real],
-    perspective: _Perspective = _defaults.PERSPECTIVE,
+    perspective: _validation.Perspective = _defaults.PERSPECTIVE,
 ) -> _PairResult:
     """Calculate Kendall's tau-b between two samples with aligned features.
 
@@ -113,9 +113,20 @@ def icikt(
         with a variance adjusted for ties.
 
     Raises:
-        ValueError: If either array is not one-dimensional or the vectors
-            have different lengths.
+        ValueError: If the perspective is invalid, either array is not
+            one-dimensional, or the vectors have different lengths.
     """
+    _validation.validate_perspective(perspective)
+    return _compare_vectors(x, y, perspective=perspective)
+
+
+def _compare_vectors(
+    x: NDArray[_Real],
+    y: NDArray[_Real],
+    *,
+    perspective: _validation.Perspective,
+) -> _PairResult:
+    """Compare two samples using the perspective checked by the caller."""
 
     def count_rank_ties(
         ranks: NDArray[np.intp],
@@ -245,7 +256,7 @@ def _column_pairs(
 def iciktArray(  # noqa: N802, PLR0917
     dataArray: NDArray[_Real],  # noqa: N803
     globalNA: Iterable[float] = _defaults.MISSING_MARKERS,  # noqa: N803
-    perspective: _Perspective = _defaults.PERSPECTIVE,
+    perspective: _validation.Perspective = _defaults.PERSPECTIVE,
     scaleMax: bool = _defaults.SCALE_MAX,  # noqa: N803
     diagGood: bool = _defaults.RELATIVE_DIAGONAL,  # noqa: N803
     chunkSize: int = _defaults.CHUNK_SIZE,  # noqa: N803
@@ -293,12 +304,14 @@ def iciktArray(  # noqa: N802, PLR0917
         affect both.
 
     Raises:
-        ValueError: If the ``includeOnly`` tuple does not contain exactly two
-            one-dimensional sequences of equal length.
+        ValueError: If the perspective is invalid or the ``includeOnly``
+            tuple does not contain exactly two one-dimensional sequences
+            of equal length.
         TypeError: If the matrix contains Python object references or
             the index sequences contain noninteger values.
         IndexError: If a paired index falls outside the input columns.
     """
+    _validation.validate_perspective(perspective)
     if dataArray.dtype.hasobject:
         raise TypeError("Cannot share a matrix containing Python objects")
     size = dataArray.shape[1]
@@ -329,7 +342,7 @@ def iciktArray(  # noqa: N802, PLR0917
     pair_results = _execution.map_pairs(
         data,
         pair_indices.T,
-        compare=functools.partial(icikt, perspective=perspective),
+        compare=functools.partial(_compare_vectors, perspective=perspective),
         workers=workers,
         chunk_size=chunkSize,
     )

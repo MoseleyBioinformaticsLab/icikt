@@ -49,7 +49,7 @@ Add
 Fix
 ~~~
 
-- Validate numeric types, matrix shape, perspective, and option combinations
+- Validate numeric types, matrix shape, and option combinations
   before filtering. Preserve the original cause when wrapping exceptions.
 - Apply the configured missing values in both matrix perspectives.
   Cover NaN, both signs of infinity, zero, custom sentinels, and disabled

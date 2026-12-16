@@ -220,6 +220,7 @@ banned-from = [
   "datetime",
   "icikt._defaults",
   "icikt._execution",
+  "icikt._validation",
   "icikt.c_kendall_dis",
   "icikt.left_censorship",
   "icikt.methods",

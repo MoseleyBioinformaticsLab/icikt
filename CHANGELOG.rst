@@ -220,6 +220,12 @@ Fixed
   Ranking preserves distinct large integers, adjacent floats, and
   infinities. It leaves input vectors unchanged and accepts read-only
   and strided views.
+- Fixed ``icikt()`` and ``iciktArray()`` silently treating misspelled
+  perspectives as global. Both functions now use the same validation
+  as the CLI's ``--mode`` option and raise ``ValueError`` before filtering
+  or starting workers. Pass ``perspective="global"`` to keep jointly
+  missing features or ``perspective="local"`` to drop them. Matrix calls
+  validate the perspective once for all selected pairs.
 
 1.7.1 (2026-12-09)
 ------------------

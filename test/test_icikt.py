@@ -93,6 +93,26 @@ def test_jointly_missing_feature(
     assert icikt.icikt(x, y, perspective=perspective) == pytest.approx(expected)
 
 
+@pytest.mark.parametrize(
+    "perspective",
+    ["locla", "GLOBAL", "", None, np.array(["local"])],
+    ids=["typo", "case", "empty", "none", "array"],
+)
+def test_invalid_perspective(perspective: object) -> None:
+    """An invalid perspective must never silently select global analysis."""
+    data = np.array([[np.nan, np.nan], [1, 3], [2, 2], [3, 1]])
+    with pytest.raises(ValueError, match="perspective") as pair_error:
+        icikt.icikt(*data.T, perspective=perspective)
+
+    markers = iter([0.0])
+    with pytest.raises(ValueError, match="perspective") as matrix_error:
+        icikt.iciktArray(data, globalNA=markers, perspective=perspective)
+
+    assert str(pair_error.value) == str(matrix_error.value)
+    assert repr(perspective) in str(pair_error.value)
+    assert list(markers) == [0.0]
+
+
 @pytest.mark.parametrize("perspective", ["global", "local"])
 def test_missing_rank_after_translation(
     perspective: Literal["global", "local"],

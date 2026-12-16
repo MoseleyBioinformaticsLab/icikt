@@ -44,6 +44,7 @@ import numpy as np
 
 import icikt
 from icikt import _defaults
+from icikt import _validation
 
 _DEFAULT_REPLACE = ",".join(map(str, _defaults.MISSING_MARKERS))
 _USAGE = f"""Compute sample correlations or test for left censoring with icikt.
@@ -148,10 +149,10 @@ def main() -> None:
                 sys.exit(1)
             args[option] = args[option] == "True"
 
-        if args["--mode"] not in ("local", "global"):
-            logging.error(
-                "Invalid --mode %r. Use local or global.", args["--mode"]
-            )
+        try:
+            _validation.validate_perspective(args["--mode"], name="--mode")
+        except ValueError as exc:
+            logging.error("%s", exc)
             sys.exit(1)
 
         try:
