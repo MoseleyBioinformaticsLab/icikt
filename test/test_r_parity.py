@@ -36,8 +36,6 @@
 #
 """Check cases adapted from ICIKendallTau's Kendall and censoring tests."""
 
-import json
-import pathlib
 from typing import Any, Literal
 
 import numpy as np
@@ -47,18 +45,12 @@ import icikt
 from icikt import utility
 
 
-@pytest.fixture(scope="module")
-def reference(data_dir: pathlib.Path) -> dict[str, Any]:
-    path = data_dir / "fixtures" / "icikendalltau.json"
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
 @pytest.mark.parametrize("perspective", ["global", "local"])
 def test_vector(
-    reference: dict[str, Any], perspective: Literal["global", "local"]
+    r_reference: dict[str, Any], perspective: Literal["global", "local"]
 ) -> None:
     """A tie keeps both implementations on the asymptotic test."""
-    case = reference["vectors"]
+    case = r_reference["vectors"]
     expected = case[perspective]
     x = np.array(case["x"], dtype=float)
     y = np.array(case["y"], dtype=float)
@@ -75,10 +67,10 @@ def test_vector(
 
 @pytest.mark.parametrize("perspective", ["global", "local"])
 def test_matrix(
-    reference: dict[str, Any], perspective: Literal["global", "local"]
+    r_reference: dict[str, Any], perspective: Literal["global", "local"]
 ) -> None:
     """Compare actual self-pairs and preserve the entirely missing column."""
-    case = reference["matrices"]
+    case = r_reference["matrices"]
     expected = case[perspective]
     data = np.array(case["data"], dtype=float)
     keep = ~utility.missing_value_mask(data).T
@@ -97,9 +89,9 @@ def test_matrix(
         )
 
 
-def test_left_censoring(reference: dict[str, Any]) -> None:
+def test_left_censoring(r_reference: dict[str, Any]) -> None:
     """Both zero and NaN mark incomplete features in the same matrix."""
-    case = reference["censoring"]
+    case = r_reference["censoring"]
     result, counts = icikt.leftCensorTest(np.array(case["data"], dtype=float))
 
     expected = [

@@ -10,10 +10,6 @@ TODO
 Add
 ~~~
 
-- Write an independent, exhaustive pair counter for small inputs. Check
-  concordances, discordances, marginal and joint ties, tau-b, maximum
-  tau, and completeness under both perspectives. Include hand-worked
-  examples and randomized comparisons with repeated values.
 - Check symmetry, invariance under joint row permutations and strictly
   increasing transformations of observed values, and the bound
   ``abs(tau) <= tau_max <= 1`` whenever the statistics are defined.

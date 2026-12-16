@@ -47,6 +47,11 @@ Added
   The tests check counts, observation masks, and NaN positions exactly
   and use explicit tolerances for floating-point results. Included the
   fixtures and their standalone R generator in the source distribution.
+- Added an independent pair counter to the test suite. Checked concordant
+  and discordant pairs, marginal and joint ties, tau-b, maximum tau, and
+  completeness against hand-worked examples. Compared both coefficients
+  with ``icikt()`` on 820 exhaustive and 128 seeded random cases per
+  perspective. Extended the shared R fixture to check completeness.
 
 Changed
 ~~~~~~~

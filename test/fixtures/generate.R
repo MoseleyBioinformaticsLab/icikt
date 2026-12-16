@@ -19,7 +19,7 @@ vectors <- list(x = x, y = y)
 matrices <- list(data = samples)
 for (perspective in c("global", "local")) {
   pair <- ici_kt(x, y, perspective = perspective)
-  vectors[[perspective]] <- as.list(pair[c("tau", "pvalue", "tau_max")])
+  vectors[[perspective]] <- as.list(pair)
 
   result <- ici_kendalltau(samples, perspective = perspective, diag_good = FALSE)
   matrices[[perspective]] <- result[c("cor", "raw", "pvalue", "taumax", "keep")]

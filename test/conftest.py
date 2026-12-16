@@ -34,9 +34,11 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Shared paths for the offline test data."""
+"""Shared paths and offline reference data."""
 
+import json
 import pathlib
+from typing import Any
 
 import pytest
 
@@ -51,3 +53,10 @@ def data_dir() -> pathlib.Path:
 def sample_csv(data_dir: pathlib.Path) -> pathlib.Path:
     """Return the input matrix for CLI tests."""
     return data_dir / "small_sample.csv"
+
+
+@pytest.fixture(scope="session")
+def r_reference(data_dir: pathlib.Path) -> dict[str, Any]:
+    """Return the checked-in ICIKendallTau inputs and results."""
+    path = data_dir / "fixtures" / "icikendalltau.json"
+    return json.loads(path.read_text(encoding="utf-8"))

@@ -1,0 +1,209 @@
+# A modified Clear BSD License
+#
+# Copyright (c) 2021, Praneeth S. Bhatt, Robert M. Flight, Hunter N.B. Moseley
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted (subject to the limitations in the disclaimer
+# below) provided that the following conditions are met:
+#
+# * Redistributions of source code must retain the above copyright notice, this
+#   list of conditions and the following disclaimer.
+#
+# * Redistributions in binary form must reproduce the above copyright notice,
+#   this list of conditions and the following disclaimer in the documentation
+#   and/or other materials provided with the distribution.
+#
+# * Neither the name of the copyright holder nor the names of its contributors
+#   may be used to endorse or promote products derived from this software
+#   without specific prior written permission.
+#
+# * If the source code is used in a published work, then proper citation of the
+#   source code must be included with the published work.
+#
+# NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED BY
+# THIS LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+# CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+# LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+# PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+# CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+# EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+# PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+# BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+# IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+#
+"""Check ICI statistics by comparing every unordered pair of features."""
+
+from collections.abc import Sequence
+import itertools
+import math
+from typing import Any, Literal, NamedTuple
+
+import numpy as np
+import pytest
+
+import icikt
+
+
+class _PairCounts(NamedTuple):
+    """Marginal tie counts include pairs tied in both samples."""
+
+    concordant: int
+    discordant: int
+    x_ties: int
+    y_ties: int
+    joint_ties: int
+    retained: int
+    complete: int
+
+    @property
+    def completeness(self) -> float:
+        return self.complete / self.retained if self.retained else math.nan
+
+    def coefficients(self) -> tuple[float, float]:
+        """Return tau-b and its maximum for the observed ties."""
+        total = math.comb(self.retained, 2)
+        denominator = math.sqrt((total - self.x_ties) * (total - self.y_ties))
+        if not denominator:
+            return math.nan, math.nan
+        return (
+            (self.concordant - self.discordant) / denominator,
+            (self.concordant + self.discordant) / denominator,
+        )
+
+
+def _compare(a: float, b: float) -> int:
+    """All missing values tie below every observed value."""
+    if math.isnan(a):
+        return 0 if math.isnan(b) else -1
+    if math.isnan(b):
+        return 1
+    return int(a > b) - int(a < b)
+
+
+def _count_pairs(
+    x: Sequence[float],
+    y: Sequence[float],
+    perspective: Literal["global", "local"],
+) -> _PairCounts:
+    """Classify feature pairs directly, without sorting or assigning ranks."""
+    rows = [
+        (a, b)
+        for a, b in zip(x, y, strict=True)
+        if perspective == "global" or not (math.isnan(a) and math.isnan(b))
+    ]
+    complete = sum(not (math.isnan(a) or math.isnan(b)) for a, b in rows)
+    concordant = discordant = x_ties = y_ties = joint_ties = 0
+    for (a, b), (c, d) in itertools.combinations(rows, 2):
+        dx = _compare(a, c)
+        dy = _compare(b, d)
+        if dx == 0 or dy == 0:
+            x_ties += dx == 0
+            y_ties += dy == 0
+            joint_ties += dx == dy == 0
+        elif dx == dy:
+            concordant += 1
+        else:
+            discordant += 1
+
+    return _PairCounts(
+        concordant, discordant, x_ties, y_ties, joint_ties, len(rows), complete
+    )
+
+
+def _check_pair(
+    x: Sequence[float],
+    y: Sequence[float],
+    perspective: Literal["global", "local"],
+) -> _PairCounts:
+    """Account for every feature pair and check the public coefficients."""
+    counts = _count_pairs(x, y, perspective)
+    comparable = counts.concordant + counts.discordant
+    tied = counts.x_ties + counts.y_ties - counts.joint_ties
+    assert comparable + tied == math.comb(counts.retained, 2), (x, y, counts)
+
+    tau, _, maximum = icikt.icikt(
+        np.array(x, dtype=float), np.array(y, dtype=float), perspective
+    )
+    assert (tau, maximum) == pytest.approx(
+        counts.coefficients(), rel=1e-12, abs=1e-15, nan_ok=True
+    ), (x, y, counts)
+    return counts
+
+
+@pytest.mark.parametrize(
+    "perspective, expected, tau, maximum",
+    [
+        (
+            "global",
+            _PairCounts(6, 3, 4, 3, 1, 6, 3),
+            3 / math.sqrt(132),
+            9 / math.sqrt(132),
+        ),
+        ("local", _PairCounts(3, 3, 3, 2, 1, 5, 3), 0, 6 / math.sqrt(56)),
+    ],
+    ids=["global", "local"],
+)
+def test_marginal_and_joint_ties(
+    perspective: Literal["global", "local"],
+    expected: _PairCounts,
+    tau: float,
+    maximum: float,
+) -> None:
+    """The first row adds three concordances and one tie on each axis."""
+    x = [math.nan, math.nan, 1, 1, 1, 3]
+    y = [math.nan, 1, math.nan, 2, 2, 1]
+    counts = _check_pair(x, y, perspective)
+    assert counts == expected
+    assert counts.coefficients() == pytest.approx((tau, maximum))
+    assert counts.completeness == 3 / expected.retained
+
+
+def test_jointly_missing_tie() -> None:
+    """Two shared missing rows add one joint tie and four concordances."""
+    x = [math.nan, math.nan, 1, 2]
+    y = [math.nan, math.nan, 2, 1]
+    global_counts = _check_pair(x, y, "global")
+    local_counts = _check_pair(x, y, "local")
+    assert global_counts == _PairCounts(4, 1, 1, 1, 1, 4, 2)
+    assert local_counts == _PairCounts(0, 1, 0, 0, 0, 2, 2)
+    assert global_counts.coefficients() == pytest.approx((3 / 5, 1))
+    assert local_counts.coefficients() == (-1, 1)
+
+
+@pytest.mark.parametrize("perspective", ["global", "local"])
+def test_counts_against_r(
+    r_reference: dict[str, Any], perspective: Literal["global", "local"]
+) -> None:
+    case = r_reference["vectors"]
+    x = np.array(case["x"], dtype=float)
+    y = np.array(case["y"], dtype=float)
+    counts = _count_pairs(x.tolist(), y.tolist(), perspective)
+    expected = case[perspective]
+    assert counts.coefficients() == pytest.approx(
+        (expected["tau"], expected["tau_max"]), rel=1e-12, abs=1e-15
+    )
+    assert counts.completeness == pytest.approx(
+        expected["completeness"], rel=1e-12
+    )
+
+
+@pytest.mark.parametrize("perspective", ["global", "local"])
+def test_short_vectors(perspective: Literal["global", "local"]) -> None:
+    """Exhaust all aligned vectors of up to three features over three values."""
+    for size in range(4):
+        vectors = itertools.product((math.nan, 0, 1), repeat=size)
+        for x, y in itertools.product(vectors, repeat=2):
+            _check_pair(x, y, perspective)
+
+
+@pytest.mark.parametrize("perspective", ["global", "local"])
+def test_random_vectors(perspective: Literal["global", "local"]) -> None:
+    """Exercise larger tie groups, negative observations, and missing rows."""
+    rng = np.random.default_rng(1729)
+    for size in range(4, 20):
+        for _ in range(8):
+            x, y = rng.choice([math.nan, -2, 0, 1, 3], size=(2, size))
+            _check_pair(x.tolist(), y.tolist(), perspective)
