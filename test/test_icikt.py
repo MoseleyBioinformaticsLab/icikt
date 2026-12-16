@@ -114,6 +114,20 @@ def test_empty_vectors(perspective: Literal["global", "local"]) -> None:
     assert np.isnan(result).all()
 
 
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+@pytest.mark.parametrize("perspective", ["global", "local"])
+def test_entirely_missing_vector(
+    perspective: Literal["global", "local"],
+) -> None:
+    """An entirely missing sample has no ranks to compare."""
+    observed = np.arange(1, 5)
+    missing = np.full(4, np.nan)
+
+    for x, y in ((observed, missing), (missing, observed), (missing, missing)):
+        result = icikt.icikt(x, y, perspective=perspective)
+        np.testing.assert_array_equal(result, [np.nan, np.nan, np.nan])
+
+
 def test_constant_vector() -> None:
     """A single rank in either sample leaves all statistics undefined."""
     varying = np.arange(3)
@@ -142,6 +156,18 @@ def test_global_matrix_with_missing_ties() -> None:
         p_values, off_diagonal * math.erfc(math.sqrt(3) / 2)
     )
     np.testing.assert_allclose(output, [[1 / 3, 1], [1, 1]])
+
+
+def test_entirely_missing_column() -> None:
+    """Undefined pairs leave comparisons between observed samples intact."""
+    data = np.array([[1, np.nan, 3], [2, np.nan, 2], [3, np.nan, 1]])
+    output, raw, p_values, maxima = icikt.iciktArray(data)
+
+    for matrix in (output, raw, p_values, maxima):
+        np.testing.assert_array_equal(matrix[1], [np.nan, 0, np.nan])
+        np.testing.assert_array_equal(matrix[:, 1], [np.nan, 0, np.nan])
+    observed = (output[0, 2], raw[0, 2], p_values[0, 2], maxima[0, 2])
+    assert observed == pytest.approx((-1, -1, 1 / 3, 1))
 
 
 def test_invalid_worker_count_warning(caplog: pytest.LogCaptureFixture) -> None:

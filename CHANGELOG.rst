@@ -180,6 +180,11 @@ Fixed
   same matrix. The function now releases shared memory if copying the
   input fails and raises ``TypeError`` before sharing arrays containing
   Python object references.
+- Fixed spurious correlations when either sample consists entirely of
+  NaNs. Both perspectives now return NaN for tau-b, its p-value, and
+  maximum tau without warning. Checked both argument orders against
+  ``ICIKendallTau`` 1.2.21 and added regression tests for vectors and
+  matrix columns.
 
 1.7.1 (2026-12-09)
 ------------------

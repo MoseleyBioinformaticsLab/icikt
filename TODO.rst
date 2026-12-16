@@ -87,8 +87,8 @@ Fix
   noncontiguous arrays, repeated calls, and comparisons that reuse
   the same column in different orders.
 - Specify consistent results and warnings for empty, singleton, constant,
-  entirely missing, and entirely tied inputs. Test two observations,
-  zero variance, and pairs with no rows left after filtering.
+  and entirely tied inputs. Test two observations, zero variance, matrices
+  with no observed values, and pairs with no rows left after filtering.
 - Guard pair totals, tie products, variance terms, and normalization
   against overflow. Check increasing and reversed vectors beyond 65,536
   observations and require a maximum tau of one for 100,000 distinct

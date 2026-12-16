@@ -109,8 +109,8 @@ def icikt(
 
     Returns:
         A tuple of Kendall's tau-b, its two-sided p-value, and the upper
-        bound on tau-b given the ties. All three are NaN if no features
-        remain or either sample has only one rank.
+        bound on tau-b given the ties. All three are NaN if either sample
+        has no observed values or has only one rank.
 
         For samples without ties, the test is exact when at most 33
         features remain or there is at most one concordant or at most
@@ -154,15 +154,16 @@ def icikt(
             f"x and y must have the same length, got {x.size} and {y.size}"
         )
 
-    if perspective == "local":
-        jointly_missing = np.logical_and(np.isnan(x), np.isnan(y))
-        x = x[np.logical_not(jointly_missing)]
-        y = y[np.logical_not(jointly_missing)]
-
-    size = x.size
-    if not size:
+    x_missing = np.isnan(x)
+    y_missing = np.isnan(y)
+    if x_missing.all() or y_missing.all():
         return np.nan, np.nan, np.nan
 
+    if perspective == "local":
+        keep = ~(x_missing & y_missing)
+        x, y = x[keep], y[keep]
+
+    size = x.size
     x_fill = np.nanmin(x) - 0.1
     y_fill = np.nanmin(y) - 0.1
     np.nan_to_num(x, copy=False, nan=x_fill)
