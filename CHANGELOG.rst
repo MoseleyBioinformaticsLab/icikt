@@ -121,6 +121,15 @@ Changed
   ``calculate_matrix_medians(data, use)``. Limited Ruff exceptions to the
   existing camelCase names and positional arguments in the signatures
   of ``iciktArray()`` and ``leftCensorTest()``.
+- Expanded the shared CI and release test matrix to Python 3.10 through
+  3.15 on Linux and 3.10 and 3.15 on macOS and Windows. Added a Linux
+  3.10 run with NumPy 2.0.0 and SciPy 1.13.0 alongside the runs with
+  current compatible versions. Updated the README to match.
+- Centralized installation under the selected Python interpreter and
+  updated the checkout and Python setup actions. Pinned the retry action
+  and reduced installation attempts from ten to five. Each job checks
+  installed dependencies and verifies that the compiled extension loads.
+  A failure leaves other matrix jobs running.
 
 Removed
 ~~~~~~~

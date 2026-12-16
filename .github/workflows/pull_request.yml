@@ -27,4 +27,4 @@ jobs:
   pull-request:
     uses: ./.github/workflows/tests.yml
     with:
-      install_command: 'python3 -m pip install -e ".[dev]"'
+      install_args: '-e ".[dev]"'

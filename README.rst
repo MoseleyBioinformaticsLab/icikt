@@ -63,7 +63,9 @@ To clone the repo, first make sure you have git_ installed:
 Dependencies
 ~~~~~~~~~~~~
 
-A ✓ marks a platform in the test matrix for Python 3.10, 3.12, and 3.14.
+A ✓ marks a tested platform. CI covers Python 3.10 through 3.15 on Linux
+and Python 3.10 and 3.15 on macOS and Windows. On Linux, Python 3.10
+also runs with the minimum supported versions of NumPy and SciPy.
 
 .. list-table::
    :header-rows: 1

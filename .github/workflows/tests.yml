@@ -3,33 +3,67 @@ name: Run Tests
 on:
   workflow_call:
     inputs:
-      install_command:
-        description: The command for installing the package to test.
+      install_args:
+        description: Arguments to pip install for the package under test.
         required: true
         type: string
 
 jobs:
   run-tests:
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.10", "3.12", "3.14"]
-        os: [ ubuntu-latest, windows-latest, macOS-latest ]
-    runs-on: ${{matrix.os}}
+        os: [ubuntu-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
+        dependencies: [current]
+        include:
+          - os: ubuntu-latest
+            python-version: "3.10"
+            dependencies: minimum
+          - os: windows-latest
+            python-version: "3.10"
+            dependencies: current
+          - os: windows-latest
+            python-version: "3.15"
+            dependencies: current
+          - os: macos-latest
+            python-version: "3.10"
+            dependencies: current
+          - os: macos-latest
+            python-version: "3.15"
+            dependencies: current
+    runs-on: ${{ matrix.os }}
     steps:
-    - uses: actions/checkout@v4
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v5
-      with:
-        python-version: ${{ matrix.python-version }}
-    - name: Upgrade pip
-      run: python3 -m pip install --upgrade pip
-    - name: Install package
-      uses: Wandalen/wretry.action@master
-      with:
-        command: ${{ inputs.install_command }}
-        attempt_limit: 10
-        attempt_delay: 10000
-    - name: Run tests on package
-      run: >-
-        python3 -m pytest test --cov --cov-branch --cov-report=term-missing
-        --durations=10
+      - uses: actions/checkout@v5
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Upgrade pip
+        run: python -m pip install --upgrade pip
+      - name: Install package
+        uses: Wandalen/wretry.action@e68c23e6309f2871ca8ae4763e7629b9c258e1ea
+        with:
+          command: >-
+            python -m pip install ${{ inputs.install_args }}
+            ${{ matrix.dependencies == 'minimum' && 'numpy==2.0.0 scipy==1.13.0' || '' }}
+          attempt_limit: 5
+          attempt_delay: 10000
+      - name: Check dependencies
+        run: python -m pip check
+      - name: Verify compiled extension
+        shell: python
+        run: |
+          from importlib.machinery import ExtensionFileLoader
+
+          import numpy
+          import scipy
+          from icikt import c_kendall_dis
+
+          print(f"NumPy {numpy.__version__}, SciPy {scipy.__version__}")
+          print(c_kendall_dis.__file__)
+          assert isinstance(c_kendall_dis.__spec__.loader, ExtensionFileLoader)
+      - name: Run tests
+        run: >-
+          python -m pytest test --cov --cov-branch --cov-report=term-missing
+          --durations=10
