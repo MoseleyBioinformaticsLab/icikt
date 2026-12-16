@@ -7,13 +7,6 @@ TODO
 1. Statistical tests and API design
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Add
-~~~
-
-- Check symmetry, invariance under joint row permutations and strictly
-  increasing transformations of observed values, and the bound
-  ``abs(tau) <= tau_max <= 1`` whenever the statistics are defined.
-
 Change
 ~~~~~~
 
@@ -71,13 +64,9 @@ Fix
   Cover NaN, both signs of infinity, zero, custom sentinels, and disabled
   replacement. Check that ``[0, -2, 4, 6]`` against ``[1, 2, 3, 4]`` gives
   raw tau one when zero is missing and two-thirds when it is observed.
-- Keep jointly missing rows in global mode and drop only those rows in
-  local mode. Rank remaining missing values together below observations
-  without subtracting a fixed offset from the minimum. Preserve distinct
-  large integers and closely spaced floating-point values.
-- Leave caller arrays and views unchanged. Check read-only and
-  noncontiguous arrays, repeated calls, and comparisons that reuse
-  the same column in different orders.
+- Leave caller matrices and views unchanged in correlation and censoring
+  analyses. Check read-only and noncontiguous arrays, repeated calls,
+  and comparisons that reuse the same column in different orders.
 - Specify consistent results and warnings for empty, singleton, constant,
   and entirely tied inputs. Test two observations, zero variance, matrices
   with no observed values, and pairs with no rows left after filtering.

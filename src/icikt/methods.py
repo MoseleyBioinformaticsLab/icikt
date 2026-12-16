@@ -92,20 +92,37 @@ def _compare_pair(
     return icikt(x, y, perspective)
 
 
+def _sorted_ranks(
+    values: NDArray[_Real],
+    missing_count: int,
+) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
+    """Return a stable sort order and one-based dense ranks in that order.
+
+    NumPy sorts NaNs last. Move them together to the front and give them
+    one rank, preserving the order within every tie group.
+    """
+    order = np.argsort(values, kind="stable")
+    if missing_count:
+        order = np.roll(order, missing_count)
+    ordered = values[order]
+    starts = np.r_[True, ordered[1:] != ordered[:-1]]
+    starts[1:missing_count] = False
+    return order, starts.cumsum(dtype=np.intp)
+
+
 def icikt(
     x: NDArray[_Real], y: NDArray[_Real], perspective: _Perspective = "global"
 ) -> _PairResult:
     """Calculate Kendall's tau-b between two samples with aligned features.
 
-    Before ranking, each remaining NaN takes its sample's minimum minus
-    0.1. Zeros count as observed values. Equal values share a rank.
+    NaNs share a rank below all observed values, including zeros and
+    infinities. Equal values share a rank. Both input vectors are unchanged.
 
     Args:
         x: One-dimensional vector of feature values for the first sample.
         y: Vector of the same length in the same feature order.
-        perspective: ``"global"`` keeps features missing from both samples
-            and can overwrite NaNs and infinities in the input vectors.
-            ``"local"`` drops jointly missing features and works on copies.
+        perspective: ``"global"`` keeps features missing from both samples.
+            ``"local"`` drops jointly missing features.
 
     Returns:
         A tuple of Kendall's tau-b, its two-sided p-value, and the upper
@@ -154,28 +171,19 @@ def icikt(
             f"x and y must have the same length, got {x.size} and {y.size}"
         )
 
-    x_missing = np.isnan(x)
-    y_missing = np.isnan(y)
-    if x_missing.all() or y_missing.all():
-        return np.nan, np.nan, np.nan
-
     if perspective == "local":
-        keep = ~(x_missing & y_missing)
+        keep = ~(np.isnan(x) & np.isnan(y))
         x, y = x[keep], y[keep]
 
     size = x.size
-    x_fill = np.nanmin(x) - 0.1
-    y_fill = np.nanmin(y) - 0.1
-    np.nan_to_num(x, copy=False, nan=x_fill)
-    np.nan_to_num(y, copy=False, nan=y_fill)
+    x_missing = np.count_nonzero(np.isnan(x))
+    y_missing = np.count_nonzero(np.isnan(y))
+    if size in (x_missing, y_missing):
+        return np.nan, np.nan, np.nan
 
-    order = np.argsort(y)
-    x, y = x[order], y[order]
-    y = np.r_[True, y[1:] != y[:-1]].cumsum(dtype=np.intp)
-
-    order = np.argsort(x, kind="mergesort")
-    x, y = x[order], y[order]
-    x = np.r_[True, x[1:] != x[:-1]].cumsum(dtype=np.intp)
+    order, y = _sorted_ranks(y, y_missing)
+    order, x = _sorted_ranks(x[order], x_missing)
+    y = y[order]
 
     discordant = _kendall.kendall_dis(x, y)
 

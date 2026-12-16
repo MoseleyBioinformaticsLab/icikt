@@ -52,6 +52,10 @@ Added
   completeness against hand-worked examples. Compared both coefficients
   with ``icikt()`` on 820 exhaustive and 128 seeded random cases per
   perspective. Extended the shared R fixture to check completeness.
+- Checked symmetry, joint row permutations, and strictly increasing
+  transformations of observed values in both perspectives. Verified
+  ``abs(tau) <= tau_max <= 1`` for defined coefficients in the exhaustive
+  and randomized comparisons.
 
 Changed
 ~~~~~~~
@@ -195,6 +199,12 @@ Fixed
   maximum tau without warning. Checked both argument orders against
   ``ICIKendallTau`` 1.2.21 and added regression tests for vectors and
   matrix columns.
+- Fixed false ties between missing values and large observations in
+  ``icikt()``. NaNs now share a rank below every observation, even when
+  subtracting 0.1 from the minimum would round back to the minimum.
+  Ranking preserves distinct large integers, adjacent floats, and
+  infinities. It leaves input vectors unchanged and accepts read-only
+  and strided views.
 
 1.7.1 (2026-12-09)
 ------------------

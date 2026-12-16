@@ -130,6 +130,8 @@ def _check_pair(
     assert (tau, maximum) == pytest.approx(
         counts.coefficients(), rel=1e-12, abs=1e-15, nan_ok=True
     ), (x, y, counts)
+    if not math.isnan(tau):
+        assert abs(tau) <= maximum <= 1, (x, y, counts)
     return counts
 
 
@@ -207,3 +209,21 @@ def test_random_vectors(perspective: Literal["global", "local"]) -> None:
         for _ in range(8):
             x, y = rng.choice([math.nan, -2, 0, 1, 3], size=(2, size))
             _check_pair(x.tolist(), y.tolist(), perspective)
+
+
+@pytest.mark.parametrize("perspective", ["global", "local"])
+def test_rank_invariance(perspective: Literal["global", "local"]) -> None:
+    """All three statistics depend only on paired ranks and missingness."""
+    rng = np.random.default_rng(42)
+    for size in range(4, 20):
+        x, y = rng.choice([math.nan, -2, 0, 1, 3], size=(2, size))
+        order = rng.permutation(size)
+        expected = pytest.approx(
+            icikt.icikt(x.copy(), y.copy(), perspective),
+            rel=1e-12,
+            abs=1e-15,
+            nan_ok=True,
+        )
+        assert icikt.icikt(y.copy(), x.copy(), perspective) == expected
+        assert icikt.icikt(x[order], y[order], perspective) == expected
+        assert icikt.icikt(x**3, 2 * y + 1, perspective) == expected

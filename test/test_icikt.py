@@ -79,6 +79,39 @@ def test_jointly_missing_feature(
 
 
 @pytest.mark.parametrize("perspective", ["global", "local"])
+def test_missing_rank_after_translation(
+    perspective: Literal["global", "local"],
+) -> None:
+    """NaNs precede the minimum even when adjacent floats differ by one."""
+    x = np.array([np.nan, 1, 2, 3]) + 2**52
+    y = np.arange(1, 5, dtype=np.int64) + 2**60
+
+    assert icikt.icikt(x, y, perspective) == pytest.approx((1, 1 / 12, 1))
+
+
+@pytest.mark.parametrize("perspective", ["global", "local"])
+def test_read_only_vectors(perspective: Literal["global", "local"]) -> None:
+    """Rank NaNs below distinct adjacent observations on strided views."""
+    data = np.array([[np.nan, 1], [1, 2], [np.nextafter(1.0, 2.0), 3]])
+    data.flags.writeable = False
+    x, y = data.T
+
+    assert icikt.icikt(x, y, perspective) == pytest.approx((1, 1 / 3, 1))
+
+
+def test_missing_rank_below_negative_infinity() -> None:
+    """Repeated comparisons preserve NaNs, infinities, and finite extremes."""
+    limit = np.finfo(float).max
+    x = np.array([np.nan, -np.inf, -limit, limit, np.inf])
+    original = x.copy()
+    y = np.arange(x.size)
+
+    for _ in range(2):
+        assert icikt.icikt(x, y) == pytest.approx((1, 1 / 60, 1))
+        np.testing.assert_array_equal(x, original)
+
+
+@pytest.mark.parametrize("perspective", ["global", "local"])
 @pytest.mark.parametrize("x_size, y_size", [(1, 2), (3, 2)])
 def test_unequal_vector_lengths(
     perspective: Literal["global", "local"], x_size: int, y_size: int
