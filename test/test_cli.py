@@ -116,9 +116,9 @@ def test_matrix_defaults(
         "diagGood",
         "chunkSize",
         "includeOnly",
+        "nProcess",
     ):
         assert options[name] == parameters[name].default
-    assert str(options["nProcess"]) == str(parameters["nProcess"].default)
 
 
 @pytest.mark.parametrize(
@@ -247,12 +247,17 @@ def test_missing_sample_file(
     assert str(samples) in stderr
 
 
-def test_zero_workers(sample_csv: pathlib.Path) -> None:
-    """Report the failed analysis and input path when the pool cannot start."""
-    stderr = _cli_error("iciktArray", str(sample_csv), "--nprocess=0")
-    assert "iciktArray" in stderr
-    assert str(sample_csv) in stderr
-    assert "processes" in stderr
+@pytest.mark.parametrize(
+    "option, value", [("--nprocess", "0"), ("--chunk", "-1")]
+)
+def test_nonpositive_count(
+    sample_csv: pathlib.Path, option: str, value: str
+) -> None:
+    """Identify the rejected count instead of reporting a pool failure."""
+    stderr = _cli_error("iciktArray", str(sample_csv), f"{option}={value}")
+    assert option in stderr
+    assert value in stderr
+    assert "positive integer" in stderr
 
 
 @pytest.mark.parametrize("command", ["iciktArray", "leftCensor"])

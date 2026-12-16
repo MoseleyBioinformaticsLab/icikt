@@ -281,12 +281,14 @@ def iciktArray(  # noqa: N802, PLR0917
         diagGood: Set the output diagonal to each sample's unmarked count
             divided by the largest such count. If false, include
             self-comparisons in the default selection.
-        chunkSize: Number of sample pairs per worker task.
+        chunkSize: Positive integer number of sample pairs per worker task.
         includeOnly: A zero-based column index selects pairs involving
             that sample. A tuple of two equal-length sequences of integer
             indices selects pairs at corresponding positions. By default
             compare all sample pairs.
-        nProcess: Worker count or ``"all"`` for all available CPUs.
+        nProcess: Positive worker count or ``"all"`` for all available CPUs.
+            Integer strings are accepted. Unrecognized strings issue a
+            warning and select one worker.
 
     Returns:
         Four symmetric matrices of shape ``(n_samples, n_samples)`` in input
@@ -298,20 +300,22 @@ def iciktArray(  # noqa: N802, PLR0917
 
     Raises:
         ValueError: If the perspective is invalid, the input is not
-            two-dimensional, or the ``includeOnly`` tuple does not contain
-            exactly two one-dimensional sequences of equal length.
+            two-dimensional, a worker count or chunk size is nonpositive,
+            or the ``includeOnly`` tuple does not contain exactly two
+            one-dimensional sequences of equal length.
         TypeError: If the input is not a NumPy array with an integer or
-            floating-point dtype or the indices contain noninteger values.
+            floating-point dtype, the indices contain noninteger values,
+            or the worker count or chunk size has an unsupported type.
         IndexError: If a paired index falls outside the input columns.
     """
     _validation.validate_perspective(perspective)
     _validation.validate_matrix(dataArray)
+    chunk_size = _validation.positive_count(chunkSize, name="chunkSize")
+    workers = _validation.worker_count(nProcess)
     size = dataArray.shape[1]
     pair_indices = _column_pairs(
         size, includeOnly, include_diagonal=not diagGood
     )
-
-    workers = _execution.resolve_workers(nProcess)
 
     data = dataArray
     missing_mask = utility.missing_value_mask(data, globalNA)
@@ -336,7 +340,7 @@ def iciktArray(  # noqa: N802, PLR0917
         pair_indices.T,
         compare=functools.partial(_compare_vectors, perspective=perspective),
         workers=workers,
-        chunk_size=chunkSize,
+        chunk_size=chunk_size,
     )
 
     for (first, second), (tau, p_value, tau_max) in zip(

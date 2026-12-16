@@ -36,7 +36,9 @@
 #
 """Validate inputs and analysis options shared by the API and CLI."""
 
-from typing import Any, get_args, Literal, TypeAlias
+import logging
+import operator
+from typing import Any, get_args, Literal, SupportsIndex, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -90,3 +92,37 @@ def validate_perspective(value: object, *, name: str = "perspective") -> None:
     """Reject unsupported perspectives before filtering any observations."""
     if not isinstance(value, str) or value not in get_args(Perspective):
         raise ValueError(f"Invalid {name} {value!r}. Use local or global.")
+
+
+def positive_count(value: SupportsIndex, *, name: str) -> int:
+    """Accept integer counts without rounding or treating booleans as counts."""
+    message = f"Invalid {name} {value!r}. Use a positive integer."
+    if isinstance(value, (bool, np.bool_)):
+        raise TypeError(message)
+    try:
+        count = operator.index(value)
+    except TypeError as exc:
+        raise TypeError(message) from exc
+    if count < 1:
+        raise ValueError(message)
+    return count
+
+
+def worker_count(
+    value: int | str, *, name: str = "nProcess"
+) -> int | Literal["all"]:
+    """Parse worker counts, preserving the fallback for unknown strings."""
+    if isinstance(value, str):
+        if value == "all":
+            return "all"
+        try:
+            value = int(value)
+        except ValueError:
+            logging.warning(
+                "Invalid %s %r. Use a positive integer or 'all'. "
+                "Falling back to 1 process.",
+                name,
+                value,
+            )
+            return 1
+    return positive_count(value, name=name)

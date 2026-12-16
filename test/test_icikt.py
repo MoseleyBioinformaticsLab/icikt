@@ -41,6 +41,7 @@ import logging
 import math
 import multiprocessing
 from multiprocessing import shared_memory
+import os
 import sys
 from typing import Literal
 from unittest import mock
@@ -236,6 +237,58 @@ def test_entirely_missing_column() -> None:
         np.testing.assert_array_equal(matrix[:, 1], [np.nan, 0, np.nan])
     observed = (output[0, 2], raw[0, 2], p_values[0, 2], maxima[0, 2])
     assert observed == pytest.approx((-1, -1, 1 / 3, 1))
+
+
+@pytest.mark.parametrize("option", ["nProcess", "chunkSize"])
+@pytest.mark.parametrize(
+    "value, error",
+    [
+        (0, ValueError),
+        (-1, ValueError),
+        (np.int64(-2), ValueError),
+        (True, TypeError),
+        (np.bool_(False), TypeError),
+        (1.5, TypeError),
+        (None, TypeError),
+    ],
+)
+def test_invalid_execution_count(
+    option: str, value: object, error: type[Exception]
+) -> None:
+    """Reject invalid counts before filtering or starting any workers."""
+    markers = iter([0.0])
+    with mock.patch.object(_execution, "map_pairs") as execute:
+        with pytest.raises(error, match=rf"{option}.*positive integer"):
+            icikt.iciktArray(
+                np.ones((3, 2)), globalNA=markers, **{option: value}
+            )
+    assert list(markers) == [0.0]
+    execute.assert_not_called()
+
+
+@pytest.mark.parametrize("workers", ["0", "-2"])
+def test_nonpositive_worker_string(workers: str) -> None:
+    with pytest.raises(ValueError, match="nProcess.*positive integer"):
+        icikt.iciktArray(np.ones((3, 2)), nProcess=workers)
+
+
+@pytest.mark.parametrize(
+    "workers, expected", [("all", 4), ("2", 2), (np.uint64(3), 3)]
+)
+def test_pool_counts(workers: int | str, expected: int) -> None:
+    """Pass resolved integer counts to the pool without launching every CPU."""
+    with (
+        mock.patch.object(os, "cpu_count", return_value=4),
+        mock.patch.object(multiprocessing, "get_context") as context,
+    ):
+        pool = context.return_value.Pool.return_value.__enter__.return_value
+        pool.map.return_value = [(1.0, 1.0, 1.0)]
+        icikt.iciktArray(
+            np.ones((3, 2)), nProcess=workers, chunkSize=np.int64(2)
+        )
+
+    context.return_value.Pool.assert_called_once_with(expected)
+    assert pool.map.call_args.kwargs["chunksize"] == 2
 
 
 def test_invalid_worker_count_warning(caplog: pytest.LogCaptureFixture) -> None:

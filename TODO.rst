@@ -188,7 +188,7 @@ Change
 - Compare threads with processes using the new extension. Measure startup,
   data transfer, memory per worker, and throughput before choosing the
   default. Preserve control over worker count and chunk size, including
-  the option to use all available cores. Reject nonpositive values.
+  the option to use all available cores.
 - Check deterministic results and ordering across platforms, chunk sizes,
   concurrent calls, and worker counts. Verify cleanup after worker
   failures and interruption on each supported platform.

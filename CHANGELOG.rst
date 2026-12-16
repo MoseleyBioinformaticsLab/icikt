@@ -236,6 +236,14 @@ Fixed
   for inputs with missing or extra axes. Both now raise ``ValueError``
   with the input shape before filtering. The CLI preserves the feature
   and sample axes when reading a single row or column.
+- Fixed nonpositive chunk sizes causing an unpacking error after the
+  worker pool started. ``iciktArray()`` now checks ``chunkSize`` and
+  ``nProcess`` before selecting pairs or filtering data. Nonpositive
+  counts raise ``ValueError``. Booleans and floats raise ``TypeError``.
+  The CLI reports the offending ``--chunk`` or ``--nprocess`` value and
+  exits with status 1 for nonpositive counts. Worker counts still
+  accept integer strings and ``"all"``. Other strings still trigger a
+  warning and select one worker.
 
 1.7.1 (2026-12-09)
 ------------------

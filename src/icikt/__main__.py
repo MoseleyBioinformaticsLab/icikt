@@ -73,11 +73,11 @@ Options:
     --diag=<diagGood>          Show relative sample completeness
                                on the diagonal
                                [default: {_defaults.RELATIVE_DIAGONAL}].
-    --chunk=<chunkSize>        Sample pairs per worker task
+    --chunk=<chunkSize>        Positive number of pairs per worker task
                                [default: {_defaults.CHUNK_SIZE}].
     --output=<outname>         Path prefix for the four output CSV files.
     --include=<includeOnly>    Accepted but ignored. All pairs are computed.
-    --nprocess=<nProcess>      Worker count or all for every CPU
+    --nprocess=<nProcess>      Positive worker count or all for every CPU
                                [default: {_defaults.WORKERS}].
     --samples=<sampleClasses>  CSV file of sample class labels.
 
@@ -150,17 +150,21 @@ def main() -> None:
             args[option] = args[option] == "True"
 
         try:
-            _validation.validate_perspective(args["--mode"], name="--mode")
-        except ValueError as exc:
-            logging.error("%s", exc)
-            sys.exit(1)
-
-        try:
             chunk_size = int(args["--chunk"])
         except ValueError:
             logging.error(
-                "Invalid --chunk %r. Use an integer.", args["--chunk"]
+                "Invalid --chunk %r. Use a positive integer.", args["--chunk"]
             )
+            sys.exit(1)
+
+        try:
+            _validation.validate_perspective(args["--mode"], name="--mode")
+            chunk_size = _validation.positive_count(chunk_size, name="--chunk")
+            workers = _validation.worker_count(
+                args["--nprocess"], name="--nprocess"
+            )
+        except ValueError as exc:
+            logging.error("%s", exc)
             sys.exit(1)
 
         try:
@@ -172,7 +176,7 @@ def main() -> None:
                 diagGood=args["--diag"],
                 chunkSize=chunk_size,
                 includeOnly=args["--include"],
-                nProcess=args["--nprocess"],
+                nProcess=workers,
             )
 
             if args["--output"] is not None:

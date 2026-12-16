@@ -41,11 +41,10 @@ from __future__ import annotations
 from collections.abc import Callable
 import contextlib
 import functools
-import logging
 import multiprocessing
 from multiprocessing import shared_memory
 import os
-from typing import Any, TypeAlias, TypeVar
+from typing import Any, Literal, TypeAlias, TypeVar
 
 import numpy as np
 from numpy.typing import NDArray
@@ -53,22 +52,6 @@ from numpy.typing import NDArray
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 _Result = TypeVar("_Result")
 _Comparison: TypeAlias = Callable[[NDArray[_Real], NDArray[_Real]], _Result]
-
-
-def resolve_workers(workers: int | str) -> int | None:
-    """Resolve a worker count, leaving CPU detection to the pool if needed."""
-    if not isinstance(workers, str):
-        return workers
-    if workers == "all":
-        return os.cpu_count()
-    try:
-        return int(workers)
-    except ValueError:
-        logging.warning(
-            "nProcess should have been an integer, or the string "
-            "'all', setting to 1 process."
-        )
-        return 1
 
 
 @functools.lru_cache(maxsize=1)
@@ -97,7 +80,7 @@ def map_pairs(
     pairs: NDArray[np.integer[Any]],
     *,
     compare: _Comparison[_Result],
-    workers: int | None,
+    workers: int | Literal["all"],
     chunk_size: int,
 ) -> list[_Result]:
     """Return one result per row of column indices, in the supplied order.
@@ -124,5 +107,6 @@ def map_pairs(
             dtype=data.dtype,
         )
 
-        with multiprocessing.get_context("spawn").Pool(workers) as pool:
+        processes = os.cpu_count() if workers == "all" else workers
+        with multiprocessing.get_context("spawn").Pool(processes) as pool:
             return pool.map(compute_pair, pairs, chunksize=chunk_size)
