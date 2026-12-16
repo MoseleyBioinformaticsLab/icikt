@@ -252,6 +252,15 @@ Fixed
   ``True`` and ``False`` for the CLI's ``--scale`` and ``--diag`` options.
   The API reference distinguishes ``bool`` from ``numpy.bool_`` in both
   parameter annotations.
+- Fixed ``iciktArray()`` and ``leftCensorTest()`` accepting booleans,
+  nested lists, and other invalid missing markers. Both validate the
+  entire ``globalNA`` iterable before masking and identify invalid entries
+  by position. Use ``globalNA=[0]`` to mark zero or ``globalNA=()`` to
+  disable replacement. The shared validator also parses ``--replace``
+  for both CLI commands, preserving ``--replace=None`` and ``--replace=``.
+- Fixed floating-point markers matching multiple adjacent large integers.
+  ``missing_value_mask()`` now compares markers against signed and unsigned
+  integer matrices without converting observations to floating point.
 
 1.7.1 (2026-12-09)
 ------------------

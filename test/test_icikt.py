@@ -79,6 +79,72 @@ def test_default_missing_markers() -> None:
 
 
 @pytest.mark.parametrize(
+    "markers, error",
+    [
+        (None, TypeError),
+        (0, TypeError),
+        ("", TypeError),
+        (b"0", TypeError),
+        (np.array(0), ValueError),
+        (np.empty((0, 2)), ValueError),
+    ],
+)
+def test_invalid_marker_collection(
+    markers: object, error: type[Exception]
+) -> None:
+    for analyze in (icikt.iciktArray, icikt.leftCensorTest):
+        with pytest.raises(error, match="globalNA"):
+            analyze(np.ones((3, 2)), globalNA=markers)
+
+
+@pytest.mark.parametrize(
+    "marker",
+    [
+        False,
+        np.bool_(True),
+        "0",
+        1j,
+        [0],
+        np.array([0]),
+        np.timedelta64(1, "D"),
+        np.datetime64("NaT", "D"),
+    ],
+)
+def test_invalid_marker_in_generator(marker: object) -> None:
+    """Report the offending position before modifying data or starting work."""
+    data = np.array([[0.0, 1], [2, 3], [4, 5]])
+    original = data.copy()
+    for analyze in (icikt.iciktArray, icikt.leftCensorTest):
+        with pytest.raises(TypeError, match=r"globalNA\[1\]"):
+            analyze(data, globalNA=iter([0, marker]))
+        np.testing.assert_array_equal(data, original)
+
+
+def test_missing_marker_generator() -> None:
+    data = np.array([[np.nan, np.inf, -np.inf, 0, -99, 1]])
+    markers = iter([np.nan, np.float32(-np.inf), np.int64(-99)])
+    mask = utility.missing_value_mask(data, markers)
+    np.testing.assert_array_equal(
+        mask, [[True, True, True, False, True, False]]
+    )
+    assert not utility.missing_value_mask(data, ()).any()
+
+
+@pytest.mark.parametrize("dtype", [np.int64, np.uint64])
+def test_exact_integer_markers(dtype: type[np.int64] | type[np.uint64]) -> None:
+    """A marker must not mask an adjacent integer beyond float precision."""
+    data = np.array([[2**60, 2**60 + 1, 0, 1]], dtype=dtype)
+    markers = [float(2**60), np.nan, np.inf, -np.inf, 0.5]
+    np.testing.assert_array_equal(
+        utility.missing_value_mask(data, markers), [[True, False, False, False]]
+    )
+    np.testing.assert_array_equal(
+        utility.missing_value_mask(data, [np.nan, 2**60 + 1]),
+        [[False, True, False, False]],
+    )
+
+
+@pytest.mark.parametrize(
     "perspective, expected",
     [("global", (0.0, 1.0, 1.0)), ("local", (-1.0, 1 / 3, 1.0))],
     ids=["global", "local"],

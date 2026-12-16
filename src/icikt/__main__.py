@@ -64,6 +64,7 @@ Options:
     --version                  Print the installed version.
     --data-format=<format>     Headerless csv or tsv input [default: csv].
     --replace=<globalNA>       Comma-separated missing-value markers
+                               (None or an empty value disables replacement)
                                [default: {_DEFAULT_REPLACE}].
     --mode=<perspective>       Keep jointly missing features (global)
                                or drop them (local)
@@ -108,16 +109,13 @@ def main() -> None:
         logging.error("Could not find input file %s.", data_path)
         sys.exit(1)
 
-    replace = args["--replace"]
-    markers = []
-    if replace not in ("None", ""):
-        try:
-            markers = [float(value) for value in replace.split(",")]
-        except ValueError:
-            logging.error(
-                "Invalid --replace %r. Use comma-separated numbers.", replace
-            )
-            sys.exit(1)
+    try:
+        markers = _validation.missing_markers(
+            args["--replace"], parse_text=True
+        )
+    except ValueError as exc:
+        logging.error("%s", exc)
+        sys.exit(1)
 
     if args["leftCensor"]:
         sample_path = args["--samples"]

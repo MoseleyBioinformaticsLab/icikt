@@ -38,7 +38,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 import functools
 import itertools
 from typing import Any, TypeAlias
@@ -249,7 +249,7 @@ def _column_pairs(
 
 def iciktArray(  # noqa: N802, PLR0917
     dataArray: NDArray[_Real],  # noqa: N803
-    globalNA: Iterable[float] = _defaults.MISSING_MARKERS,  # noqa: N803
+    globalNA: _validation.Markers = _defaults.MISSING_MARKERS,  # noqa: N803
     perspective: _validation.Perspective = _defaults.PERSPECTIVE,
     scaleMax: _Boolean = _defaults.SCALE_MAX,  # noqa: N803
     diagGood: _Boolean = _defaults.RELATIVE_DIAGONAL,  # noqa: N803
@@ -270,8 +270,9 @@ def iciktArray(  # noqa: N802, PLR0917
     Args:
         dataArray: Integer or floating-point matrix of shape
             ``(n_features, n_samples)``. Each column holds one sample.
-        globalNA: Markers for missing values across all samples. Defaults
-            to NaN, both signs of infinity, and zero.
+        globalNA: Iterable of integer or floating-point markers. Defaults
+            to NaN, both signs of infinity, and zero. Pass an empty
+            iterable to disable marker replacement.
         perspective: ``"global"`` uses the marker mask only for diagonal
             counts and passes the original values to each comparison.
             ``"local"`` converts marked values to NaN and drops features
@@ -301,11 +302,13 @@ def iciktArray(  # noqa: N802, PLR0917
 
     Raises:
         ValueError: If the perspective is invalid, the input is not
-            two-dimensional, a worker count or chunk size is nonpositive,
+            two-dimensional, a marker array is not one-dimensional,
+            a worker count or chunk size is nonpositive,
             or the ``includeOnly`` tuple does not contain exactly two
             one-dimensional sequences of equal length.
         TypeError: If the input is not a NumPy array with an integer or
             floating-point dtype, the indices contain noninteger values,
+            ``globalNA`` is not an iterable of numeric scalars,
             ``scaleMax`` or ``diagGood`` is not a boolean, or the worker
             count or chunk size has an unsupported type.
         IndexError: If a paired index falls outside the input columns.

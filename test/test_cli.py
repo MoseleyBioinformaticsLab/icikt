@@ -219,13 +219,13 @@ def test_left_censor_stdout(
     "command, option, value",
     [
         ("iciktArray", "data-format", "bad-value"),
-        ("iciktArray", "replace", "bad-value"),
+        ("iciktArray", "replace", "0,bad-value"),
         ("iciktArray", "mode", "bad-value"),
         ("iciktArray", "scale", "false"),
         ("iciktArray", "diag", "0"),
         ("iciktArray", "chunk", "bad-value"),
         ("leftCensor", "data-format", "bad-value"),
-        ("leftCensor", "replace", "bad-value"),
+        ("leftCensor", "replace", "nan,,0"),
     ],
 )
 def test_invalid_option(

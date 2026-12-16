@@ -36,6 +36,7 @@
 #
 """Validate inputs and analysis options shared by the API and CLI."""
 
+from collections.abc import Iterable
 import logging
 import operator
 from typing import Any, get_args, Literal, SupportsIndex, TypeAlias
@@ -44,6 +45,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 Perspective: TypeAlias = Literal["global", "local"]
+Marker: TypeAlias = int | float | np.integer[Any] | np.floating[Any]
+Markers: TypeAlias = Iterable[Marker]
 
 
 def _validate_numeric_array(
@@ -92,6 +95,45 @@ def validate_perspective(value: object, *, name: str = "perspective") -> None:
     """Reject unsupported perspectives before filtering any observations."""
     if not isinstance(value, str) or value not in get_args(Perspective):
         raise ValueError(f"Invalid {name} {value!r}. Use local or global.")
+
+
+def missing_markers(
+    values: Markers | str, *, parse_text: bool = False
+) -> tuple[Marker, ...]:
+    """Validate all markers before masking, preserving integer precision."""
+    if parse_text and isinstance(values, str):
+        if values in ("None", ""):
+            return ()
+        try:
+            return tuple(float(token) for token in values.split(","))
+        except ValueError as exc:
+            raise ValueError(
+                f"Invalid --replace {values!r}. Use comma-separated numbers."
+            ) from exc
+
+    message = "globalNA must be an iterable of numeric markers"
+    if isinstance(values, (str, bytes, bytearray)):
+        raise TypeError(message)
+    if isinstance(values, np.ndarray) and values.ndim != 1:
+        raise ValueError(
+            f"globalNA must be one-dimensional, got shape {values.shape}"
+        )
+    try:
+        iterator = iter(values)
+    except TypeError as exc:
+        raise TypeError(message) from exc
+
+    markers = []
+    for index, marker in enumerate(iterator):
+        if isinstance(marker, (bool, np.timedelta64)) or not isinstance(
+            marker, (int, float, np.integer, np.floating)
+        ):
+            raise TypeError(
+                f"globalNA[{index}] must be an integer or floating-point "
+                f"scalar, got {type(marker).__name__}"
+            )
+        markers.append(marker)
+    return tuple(markers)
 
 
 def boolean_option(

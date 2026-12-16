@@ -38,7 +38,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Iterable
+from collections.abc import Hashable
 from typing import Any, Literal, Protocol, TypeAlias
 
 import numpy as np
@@ -72,7 +72,7 @@ _ClassCounts: TypeAlias = tuple[_Count, _Count, Hashable]
 
 def leftCensorTest(  # noqa: N802
     dataArray: NDArray[np.floating[Any]],  # noqa: N803
-    globalNA: Iterable[float] = _defaults.MISSING_MARKERS,  # noqa: N803
+    globalNA: _validation.Markers = _defaults.MISSING_MARKERS,  # noqa: N803
     sampleClasses: NDArray[np.generic] | None = None,  # noqa: N803
 ) -> tuple[_BinomialResult, list[_ClassCounts]]:
     """Test whether incomplete features tend to have low observed values.
@@ -87,8 +87,9 @@ def leftCensorTest(  # noqa: N802
         dataArray: Floating-point matrix with features in rows and samples
             in columns. The function replaces missing markers with NaN
             in place. Pass a copy to preserve the original values.
-        globalNA: Missing markers for all samples. Defaults to NaN, both
-            signs of infinity, and zero. Existing NaNs are always missing.
+        globalNA: Iterable of integer or floating-point markers. Defaults
+            to NaN, both signs of infinity, and zero. An empty iterable
+            disables replacement. Existing NaNs are always missing.
         sampleClasses: One class label per sample. By default all samples
             belong to class ``"A"``.
 
@@ -97,8 +98,10 @@ def leftCensorTest(  # noqa: N802
         ``(trials, successes, class_label)`` tuples in unspecified order.
 
     Raises:
-        TypeError: If the input is not a floating-point NumPy array.
-        ValueError: If the input is not two-dimensional.
+        TypeError: If the input is not a floating-point NumPy array or
+            ``globalNA`` is not an iterable of numeric scalars.
+        ValueError: If the input is not two-dimensional or a marker array
+            is not one-dimensional.
 
     Warning:
         When labels are supplied, the first label applies to the last

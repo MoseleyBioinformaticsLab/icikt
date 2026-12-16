@@ -38,20 +38,23 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
 from icikt import _defaults
+from icikt import _validation
 
 
 def missing_value_mask(
     data: NDArray[np.integer[Any] | np.floating[Any]],
-    markers: Iterable[float] = _defaults.MISSING_MARKERS,
+    markers: _validation.Markers = _defaults.MISSING_MARKERS,
 ) -> NDArray[np.bool_]:
     """Mark entries that match any missing-value marker.
+
+    Compare integer data in integer precision so a floating-point marker
+    cannot round adjacent observations to the same value.
 
     Args:
         data: Matrix with features in rows and samples in columns.
@@ -62,14 +65,24 @@ def missing_value_mask(
     Returns:
         A boolean mask with the same shape as ``data``. True marks
         a missing value. The input matrix is unchanged.
+
+    Raises:
+        TypeError: If the markers are not an iterable of numeric scalars.
+        ValueError: If a marker array is not one-dimensional.
     """
-    missing_mask = np.full(shape=data.shape, fill_value=False, dtype=bool)
-    for marker in markers:
-        if np.isnan(marker):
-            missing_mask[np.isnan(data)] = True
-        elif np.isinf(marker):
-            missing_mask[np.isinf(data)] = True
+    validated = _validation.missing_markers(markers)
+    missing_mask = np.zeros(data.shape, dtype=bool)
+    for marker in validated:
+        floating = isinstance(marker, (float, np.floating))
+        if data.dtype.kind in "iu":
+            if floating and not marker.is_integer():
+                continue
+            missing_mask |= data == int(marker)
+        elif floating and np.isnan(marker):
+            missing_mask |= np.isnan(data)
+        elif floating and np.isinf(marker):
+            missing_mask |= np.isinf(data)
         else:
-            missing_mask[data == marker] = True
+            missing_mask |= data == marker
 
     return missing_mask
