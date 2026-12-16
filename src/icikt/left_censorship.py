@@ -90,32 +90,25 @@ def leftCensorTest(  # noqa: N802
         globalNA: Iterable of integer or floating-point markers. Defaults
             to NaN, both signs of infinity, and zero. An empty iterable
             disables replacement. Existing NaNs are always missing.
-        sampleClasses: One class label per sample. By default all samples
-            belong to class ``"A"``.
+        sampleClasses: One-dimensional NumPy array of nonmissing,
+            hashable class labels in column order. By default all
+            samples belong to class ``"A"``.
 
     Returns:
         The SciPy binomial test result and a list of
-        ``(trials, successes, class_label)`` tuples in unspecified order.
+        ``(trials, successes, class_label)`` tuples in order of first
+        appearance in the columns.
 
     Raises:
-        TypeError: If the input is not a floating-point NumPy array or
-            ``globalNA`` is not an iterable of numeric scalars.
+        TypeError: If the input is not a floating-point NumPy array,
+            ``globalNA`` is not an iterable of numeric scalars, or
+            ``sampleClasses`` is not a NumPy array of hashable labels.
         ValueError: If the input is not two-dimensional or a marker array
-            is not one-dimensional.
-
-    Warning:
-        When labels are supplied, the first label applies to the last
-        column and each subsequent label applies to the preceding column.
-        This shift can affect the counts and the pooled p-value.
+            is not one-dimensional, or if ``sampleClasses`` does not
+            provide one nonmissing label per column.
     """
     _validation.validate_matrix(dataArray, floating_only=True)
-    classes = sampleClasses
-    if classes is None:
-        classes = np.full(shape=dataArray.shape[1], fill_value="A")
-
-    class_indices = {
-        cls: np.where(classes == cls)[0] for cls in set(classes.flat)
-    }
+    class_indices = _validation.sample_groups(sampleClasses, dataArray.shape[1])
 
     missing_mask = utility.missing_value_mask(dataArray, globalNA)
     data = dataArray
@@ -123,7 +116,7 @@ def leftCensorTest(  # noqa: N802
 
     class_counts: list[_ClassCounts] = []
     for class_label, sample_indices in class_indices.items():
-        class_data = data[:, sample_indices - 1]
+        class_data = data[:, sample_indices]
         missing_counts = np.sum(np.isnan(class_data), axis=1)
 
         if np.sum(missing_counts) == 0:

@@ -82,7 +82,8 @@ Options:
                                the end. Omit to compare all sample pairs.
     --nprocess=<nProcess>      Positive worker count or all for every CPU
                                [default: {_defaults.WORKERS}].
-    --samples=<sampleClasses>  CSV file of sample class labels.
+    --samples=<sampleClasses>  One CSV row or column of numeric class labels
+                               in input column order, without a header.
 
 Exit status:
     0 on success, 1 for usage, input, analysis, or output errors.
@@ -124,9 +125,11 @@ def main() -> None:
         samples = None
         if sample_path is not None:
             try:
-                samples = np.genfromtxt(sample_path, delimiter=",")
-            except FileNotFoundError:
-                logging.error("Could not find --samples file %s.", sample_path)
+                samples = np.loadtxt(sample_path, delimiter=",", ndmin=1)
+            except (OSError, ValueError) as exc:
+                logging.error(
+                    "Cannot read --samples file %s. %s", sample_path, exc
+                )
                 sys.exit(1)
 
         try:
@@ -137,7 +140,15 @@ def main() -> None:
             )
             sys.stdout.write(f"{results}\n")
         except Exception as exc:
-            logging.error("leftCensor failed for %s. %s", data_path, exc)
+            if sample_path is None:
+                logging.error("leftCensor failed for %s. %s", data_path, exc)
+            else:
+                logging.error(
+                    "leftCensor failed for %s with --samples %s. %s",
+                    data_path,
+                    sample_path,
+                    exc,
+                )
             sys.exit(1)
 
     if args["iciktArray"]:

@@ -36,7 +36,7 @@
 #
 """Validate inputs and analysis options shared by the API and CLI."""
 
-from collections.abc import Iterable
+from collections.abc import Hashable, Iterable
 import logging
 import operator
 from typing import Any, get_args, Literal, SupportsIndex, TypeAlias
@@ -89,6 +89,43 @@ def validate_matrix(data: NDArray[Any], *, floating_only: bool = False) -> None:
             "dataArray must be a two-dimensional array with features in rows "
             f"and samples in columns, got shape {data.shape}"
         )
+
+
+def sample_groups(
+    labels: NDArray[np.generic] | None, size: int
+) -> dict[Hashable, list[int]]:
+    """Group zero-based column positions by class in first-appearance order."""
+    if labels is None:
+        return {"A": list(range(size))}
+    if not isinstance(labels, np.ndarray):
+        raise TypeError("sampleClasses must be a one-dimensional NumPy array")
+    if labels.shape != (size,):
+        raise ValueError(
+            "sampleClasses must contain one label per column, "
+            f"expected shape ({size},), got {labels.shape}"
+        )
+
+    groups: dict[Hashable, list[int]] = {}
+    for index, label in enumerate(labels):
+        if (
+            label is None
+            or np.ma.is_masked(label)
+            or (isinstance(label, (str, bytes)) and not label.strip())
+            or (
+                isinstance(label, (float, complex, np.inexact))
+                and np.isnan(label)
+            )
+            or (
+                isinstance(label, (np.datetime64, np.timedelta64))
+                and np.isnat(label)
+            )
+        ):
+            raise ValueError(f"sampleClasses[{index}] is missing")
+        try:
+            groups.setdefault(label, []).append(index)
+        except TypeError as exc:
+            raise TypeError(f"sampleClasses[{index}] must be hashable") from exc
+    return groups
 
 
 def validate_perspective(value: object, *, name: str = "perspective") -> None:

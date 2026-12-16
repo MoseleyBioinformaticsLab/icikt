@@ -256,6 +256,50 @@ def test_missing_sample_file(
 
 
 @pytest.mark.parametrize(
+    "labels", ["1,1,2,2\n", "1\n1\n2\n2\n"], ids=["row", "column"]
+)
+def test_sample_class_order(tmp_path: pathlib.Path, labels: str) -> None:
+    """Read one class per sample in the same order as the data columns."""
+    data = tmp_path / "data.csv"
+    data.write_text("1,0,8,7\n2,3,2,3\n3,4,3,4\n", encoding="utf-8")
+    samples = tmp_path / "classes.csv"
+    samples.write_text(labels, encoding="utf-8")
+    result = _run_cli("leftCensor", str(data), f"--samples={samples}")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert "k=1," in result.stdout
+    assert "n=1," in result.stdout
+    assert "pvalue=0.5)" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "labels",
+    ["1,2\n", "1,1,2,nan\n", "1,2\n2\n"],
+    ids=["short", "missing", "ragged"],
+)
+def test_invalid_sample_file(
+    tmp_path: pathlib.Path,
+    labels: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    data = tmp_path / "data.csv"
+    data.write_text("1,0,8,7\n2,3,2,3\n3,4,3,4\n", encoding="utf-8")
+    samples = tmp_path / "classes.csv"
+    samples.write_text(labels, encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv", ["icikt", "leftCensor", str(data), f"--samples={samples}"]
+    )
+    with pytest.raises(SystemExit) as error:
+        cli.main()
+    assert error.value.code == 1
+    assert capsys.readouterr().out == ""
+    assert "--samples" in caplog.text
+    assert str(samples) in caplog.text
+
+
+@pytest.mark.parametrize(
     "option, value", [("--nprocess", "0"), ("--chunk", "-1")]
 )
 def test_nonpositive_count(

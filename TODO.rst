@@ -10,9 +10,8 @@ TODO
 Change
 ~~~~~~
 
-- Share validation of class labels across the API and CLI. Separate
-  missing-value handling, numerical routines, comparison selection,
-  and output formatting. Keep file handling in the CLI.
+- Separate missing-value handling, numerical routines, comparison
+  selection, and output formatting. Keep file handling in the CLI.
 - Map ``icikt()``, ``iciktArray()``, ``leftCensorTest()``, camelCase
   keywords, tuple unpacking, and existing CLI invocations to the 2.0 API.
   Decide which names and calling conventions to retain as aliases.
@@ -109,9 +108,6 @@ Fix
 - Match both diagonal modes. Test actual self-comparisons and the
   relative observed counts used for synthetic raw and scaled diagonals,
   with p-value zero, maximum tau one, and per-sample completeness.
-- Correct the off-by-one sample grouping in ``leftCensorTest()``. Check
-  that a missing value in the last column of one class can trigger
-  trials only within that class.
 - Match ``test_left_censorship()`` for per-class trial counts, successes
   strictly below sample medians, and the pooled one-sided binomial test.
   Cover complete groups, no missing values, and zero eligible trials.
@@ -168,8 +164,8 @@ Add
   row ordering by median rank and column ordering by missing fraction.
 - Make the ``missing_dataset`` and ``yeast_missing`` examples reproducible
   in Python with source and attribution. Reuse the matching censoring
-  fixture and check 1,520 successes in 1,900 trials. Verify the yeast
-  results separately for the two sample classes.
+  fixture and check 1,520 successes in 1,900 trials. Include regression
+  tests for the verified censoring counts in both yeast sample classes.
 
 5. Matrix execution and diagnostics
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -219,7 +215,6 @@ Change
 Fix
 ~~~
 
-- Validate ``--samples`` against the input columns.
 - Keep exit codes documented when switching parsers. Verify stdout,
   stderr, exit codes, and saved results for both entry points, including
   usage errors, invalid class files, worker errors, and failed writes.

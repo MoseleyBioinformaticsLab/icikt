@@ -108,9 +108,8 @@ Changed
 - Rewrote Python docstrings in Google style and enabled Napoleon in
   Sphinx. The API reference now covers all three package-level functions
   and omits multiprocessing helpers. Documented missing values, ties,
-  input mutation, matrix scaling, and the class-label shift in
-  ``leftCensorTest``. Updated CLI help to show the installed ``icikt``
-  command.
+  input mutation, matrix scaling, and sample classes in
+  ``leftCensorTest``. Updated CLI help to show the installed ``icikt`` command.
 - Shared input format and missing-marker parsing between CLI commands.
   Switched option diagnostics to deferred logging and replaced shell-based
   error tests with assertions on stderr, stdout, and exit status.
@@ -267,6 +266,19 @@ Fixed
   the option to compare all samples. Invalid indices now fail before
   filtering or starting workers. Single-column selections generate
   only the requested pairs in the same order as a full comparison.
+- **Grouped censoring results may change.** Fixed ``leftCensorTest()``
+  applying each class label to the preceding column and wrapping the
+  first label to the last column. Rerun grouped analyses with labels
+  in column order. Remove any manual shift used to compensate for this
+  bug. Per-class counts now follow the order in which classes first
+  appear. The default single-class analysis is unchanged.
+- Matched the ``ICIKendallTau`` 1.2.21 censoring counts on ``yeast_missing``
+  in original, reversed, and shuffled column order. All 18,336 trials
+  in ``snf2`` and all 20,424 trials in ``wt`` were successes.
+- Validated one nonmissing class label per sample before replacing
+  missing values. Pass a one-dimensional NumPy array to ``sampleClasses``
+  or one headerless CSV row or column of numeric labels to ``--samples``.
+  The CLI now identifies the class file when labels fail validation.
 
 1.7.1 (2026-12-09)
 ------------------

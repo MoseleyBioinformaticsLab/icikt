@@ -66,11 +66,51 @@ def test_left_censor(data_dir: pathlib.Path) -> None:
     assert result.pvalue == pytest.approx(tail, rel=1e-10, abs=0)
 
 
-def test_left_censor_class_counts() -> None:
-    """A complete class retains its label and contributes no trials."""
-    data = np.array([[0, 1, 2, 3], [3, 4, 5, 6], [4, 5, 6, 7]], dtype=float)
+@pytest.mark.parametrize("order", [[0, 1, 2, 3], [2, 0, 3, 1]])
+def test_left_censor_class_counts(order: list[int]) -> None:
+    """A missing case value must never trigger a trial in the controls."""
+    data = np.array([[1, 0, 8, 7], [2, 3, 2, 3], [3, 4, 3, 4]], dtype=float)
     classes = np.array(["case", "case", "control", "control"])
-    result, counts = icikt.leftCensorTest(data, sampleClasses=classes)
+    result, counts = icikt.leftCensorTest(
+        data[:, order], sampleClasses=classes[order]
+    )
 
-    assert sorted(counts) == [(0, 0, "control"), (1, 1, "case")]
+    expected = [(1, 1, "case"), (0, 0, "control")]
+    assert counts == (expected if order[0] == 0 else expected[::-1])
     assert (result.n, result.k, result.pvalue) == (1, 1, 0.5)
+
+
+@pytest.mark.parametrize(
+    "shape", [(), (0,), (2,), (5,), (1, 4), (4, 1), (2, 2)]
+)
+def test_invalid_class_shape(shape: tuple[int, ...]) -> None:
+    """Check assignments before consuming markers or changing the matrix."""
+    data = np.zeros((3, 4))
+    markers = iter([0.0])
+    with pytest.raises(
+        ValueError, match="sampleClasses.*one label per column"
+    ) as error:
+        icikt.leftCensorTest(
+            data, globalNA=markers, sampleClasses=np.ones(shape)
+        )
+    assert str(shape) in str(error.value)
+    assert list(markers) == [0.0]
+    assert not data.any()
+
+
+@pytest.mark.parametrize(
+    "label", [None, np.nan, "", "  ", np.datetime64("NaT", "D")]
+)
+def test_missing_class_label(label: object) -> None:
+    classes = np.array(["case", label], dtype=object)
+    with pytest.raises(ValueError, match=r"sampleClasses\[1\].*missing"):
+        icikt.leftCensorTest(np.ones((3, 2)), sampleClasses=classes)
+
+
+def test_unhashable_class_label() -> None:
+    classes = np.array(["case", ["control"]], dtype=object)
+    with pytest.raises(
+        TypeError, match=r"sampleClasses\[1\].*hashable"
+    ) as error:
+        icikt.leftCensorTest(np.ones((3, 2)), sampleClasses=classes)
+    assert isinstance(error.value.__cause__, TypeError)
