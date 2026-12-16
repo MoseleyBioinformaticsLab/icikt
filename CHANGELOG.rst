@@ -162,6 +162,11 @@ Changed
   failures. Passed unprocessed missing values through the public API.
   Verified class labels, trial and success counts, and the one-sided
   binomial p-value for 1,520 successes in 1,900 trials.
+- Separated worker configuration, process pools, and shared memory from
+  correlation calculations. The pool rejects arrays containing Python
+  objects, including those embedded in structured data types. Verified
+  that repeated and reversed pairs return results in request order even
+  when a comparison modifies its copies of both columns.
 
 Removed
 ~~~~~~~

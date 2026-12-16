@@ -39,19 +39,15 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-import contextlib
 import functools
 import itertools
-import logging
-import multiprocessing
-from multiprocessing import shared_memory
-import os
 from typing import Any, Literal, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy import stats
 
+from icikt import _execution
 from icikt import utility
 
 try:
@@ -69,27 +65,6 @@ _Perspective: TypeAlias = Literal["global", "local"]
 _Indices: TypeAlias = Sequence[int] | NDArray[np.integer[Any]]
 _ColumnSelection: TypeAlias = int | float | tuple[_Indices, _Indices]
 _PairResult: TypeAlias = tuple[float, float, float]
-
-
-@functools.lru_cache(maxsize=1)
-def _worker_segment(name: str) -> shared_memory.SharedMemory:
-    """Keep one attachment open for the lifetime of a spawned pool worker."""
-    return shared_memory.SharedMemory(name=name)
-
-
-def _compare_pair(
-    indices: NDArray[np.integer[Any]],
-    *,
-    perspective: _Perspective,
-    name: str,
-    shape: tuple[int, ...],
-    dtype: np.dtype[_Real],
-) -> _PairResult:
-    """Copy the selected columns so ranking cannot modify shared values."""
-    segment = _worker_segment(name)
-    data = np.ndarray(shape, dtype=dtype, buffer=segment.buf)
-    x, y = data[:, indices].T
-    return icikt(x, y, perspective)
 
 
 def _sorted_ranks(
@@ -328,19 +303,7 @@ def iciktArray(  # noqa: N802, PLR0917
         size, includeOnly, include_diagonal=not diagGood
     )
 
-    workers = nProcess
-    if isinstance(workers, str):
-        if workers == "all":
-            workers = os.cpu_count()
-        else:
-            try:
-                workers = int(workers)
-            except ValueError:
-                logging.warning(
-                    "nProcess should have been an integer, or the string "
-                    "'all', setting to 1 process."
-                )
-                workers = 1
+    workers = _execution.resolve_workers(nProcess)
 
     data = dataArray
     missing_mask = utility.missing_value_mask(data, globalNA)
@@ -360,28 +323,13 @@ def iciktArray(  # noqa: N802, PLR0917
         np.zeros([size, size]),
     )
 
-    with contextlib.ExitStack() as resources:
-        segment = shared_memory.SharedMemory(create=True, size=data.nbytes)
-        resources.callback(segment.unlink)
-        resources.callback(segment.close)
-        np.copyto(
-            np.ndarray(data.shape, dtype=data.dtype, buffer=segment.buf), data
-        )
-
-        compute_pair = functools.partial(
-            _compare_pair,
-            perspective=perspective,
-            name=segment.name,
-            shape=data.shape,
-            dtype=data.dtype,
-        )
-
-        with multiprocessing.get_context("spawn").Pool(workers) as pool:
-            pair_results = pool.map(
-                compute_pair,
-                pair_indices.T,
-                chunksize=chunkSize,
-            )
+    pair_results = _execution.map_pairs(
+        data,
+        pair_indices.T,
+        compare=functools.partial(icikt, perspective=perspective),
+        workers=workers,
+        chunk_size=chunkSize,
+    )
 
     for (first, second), (tau, p_value, tau_max) in zip(
         pair_indices.T, pair_results, strict=True

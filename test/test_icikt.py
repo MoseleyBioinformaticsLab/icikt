@@ -45,10 +45,11 @@ from typing import Literal
 from unittest import mock
 
 import numpy as np
+from numpy.typing import NDArray
 import pytest
 
 import icikt
-from icikt import methods
+from icikt import _execution
 
 
 def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -235,27 +236,44 @@ def test_concurrent_matrix_calls() -> None:
     np.testing.assert_array_equal(second_raw, first_raw[::-1, ::-1])
 
 
+def _subtract_in_place(x: NDArray[np.float64], y: NDArray[np.float64]) -> float:
+    """Mutate both columns to expose accidental writes to shared memory."""
+    x -= y
+    y.fill(0)
+    return float(x.sum())
+
+
 def test_worker_preserves_shared_values() -> None:
-    """Missing-value replacement must not change another pair's input."""
-    data = np.array([[np.nan, 2, 1], [1, 3, 2], [2, 1, 3]])
-    original = data.copy()
-    with mock.patch.object(
-        methods, "_worker_segment", return_value=mock.Mock(buf=data)
-    ):
-        for other in (1, 2):
-            methods._compare_pair(
-                np.array([0, other]),
-                perspective="global",
-                name="test",
-                shape=data.shape,
-                dtype=data.dtype,
-            )
-    np.testing.assert_array_equal(data, original)
+    """Repeated and reversed pairs must see the original columns in order."""
+    data = np.array([[1.0, 2.0, 3.0], [4.0, 6.0, 8.0]])
+    results = _execution.map_pairs(
+        data,
+        np.array([[0, 1], [1, 0], [0, 2], [0, 1]]),
+        compare=_subtract_in_place,
+        workers=1,
+        chunk_size=2,
+    )
+    assert results == [-3, 3, -6, -3]
 
 
 def test_object_matrix_rejected_before_sharing() -> None:
     with pytest.raises(TypeError, match="Python objects"):
         icikt.iciktArray(np.ones((3, 2), dtype=object), globalNA=[])
+
+
+def test_pool_rejects_embedded_object_references() -> None:
+    """A structured dtype can also contain process-local pointers."""
+    data = np.empty((3, 2), dtype=[("value", float), ("label", object)])
+    with mock.patch.object(shared_memory, "SharedMemory") as segment:
+        with pytest.raises(TypeError, match="Python objects"):
+            _execution.map_pairs(
+                data,
+                np.array([[0, 1]]),
+                compare=icikt.icikt,
+                workers=1,
+                chunk_size=1,
+            )
+    segment.assert_not_called()
 
 
 def test_shared_memory_cleanup_on_copy_failure() -> None:
