@@ -10,7 +10,21 @@ on:
   workflow_dispatch:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Install development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Lint Python
+        run: python -m ruff check .
+      - name: Lint Cython
+        run: cython-lint src
+
   pull-request:
-      uses: ./.github/workflows/tests.yml
-      with:
-        install_command: 'python3 -m pip install -e ".[dev]"'
+    uses: ./.github/workflows/tests.yml
+    with:
+      install_command: 'python3 -m pip install -e ".[dev]"'

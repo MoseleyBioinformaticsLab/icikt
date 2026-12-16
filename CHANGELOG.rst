@@ -35,6 +35,9 @@ Added
   Fixed spacing and wrapped a comment in the discordance counter.
 - Added the missing modified Clear BSD license headers to the Python
   package, tests, and build script, including icikt's citation clause.
+- Added a CI job that runs Ruff and ``cython-lint`` alongside the test
+  matrix on pull requests targeting ``main``, pushes to ``main``, and
+  manual runs.
 
 Changed
 ~~~~~~~

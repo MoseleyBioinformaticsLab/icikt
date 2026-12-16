@@ -10,10 +10,9 @@ TODO
 Change
 ~~~~~~
 
-- Run Ruff, ``cython-lint``, reusable test jobs, and coverage on pull
-  requests, pushes to ``main``, and manual runs. Test each supported Python
-  on Linux and the oldest and newest on macOS and Windows. Exercise minimum
-  and current NumPy and SciPy versions with the compiled extension.
+- Expand the reusable test matrix to cover each supported Python on Linux
+  and the oldest and newest on macOS and Windows. Exercise minimum and
+  current NumPy and SciPy versions with the compiled extension.
 - Collect branch and subprocess coverage, report missing lines, and
   publish results to Codecov. Track coverage of compiled code separately
   so an untested native path stays visible.
