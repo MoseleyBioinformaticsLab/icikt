@@ -36,9 +36,10 @@
 #
 from concurrent import futures
 import importlib
+import logging
+import math
 import multiprocessing
 from multiprocessing import shared_memory
-import pathlib
 import sys
 from typing import Literal
 from unittest import mock
@@ -129,15 +130,32 @@ def test_icikt_exact_p_value() -> None:
     assert icikt.icikt(x, y) == pytest.approx((0.6, 7 / 30, 1.0))
 
 
-def test_icikt_array(sample_csv: pathlib.Path) -> None:
-    array = np.genfromtxt(sample_csv, delimiter=",")
+def test_global_matrix_with_missing_ties() -> None:
+    """Two concordant pairs and one tie give score 2 and variance 8/3."""
+    data = np.array([[np.nan, 1], [np.nan, 2], [-2, 3]])
+    output, raw, p_values, maxima = icikt.iciktArray(data)
 
-    try:
-        output, correlations, p_values, tau_maxima = icikt.iciktArray(
-            dataArray=array, globalNA=[0]
-        )
-    except Exception:
-        pytest.fail("Error")
+    off_diagonal = np.array([[0, 1], [1, 0]])
+    np.testing.assert_allclose(raw, off_diagonal * np.sqrt(2 / 3))
+    np.testing.assert_allclose(maxima, off_diagonal * np.sqrt(2 / 3))
+    np.testing.assert_allclose(
+        p_values, off_diagonal * math.erfc(math.sqrt(3) / 2)
+    )
+    np.testing.assert_allclose(output, [[1 / 3, 1], [1, 1]])
+
+
+def test_invalid_worker_count_warning(caplog: pytest.LogCaptureFixture) -> None:
+    """An unrecognized worker count warns and falls back to one process."""
+    data = np.array([[1, 3], [2, 2], [3, 1]])
+    _, raw, _, _ = icikt.iciktArray(data, nProcess="invalid")
+
+    assert any(
+        record.levelno == logging.WARNING
+        and "nProcess" in record.message
+        and "1 process" in record.message
+        for record in caplog.records
+    )
+    np.testing.assert_array_equal(raw, [[0, -1], [-1, 0]])
 
 
 def test_concurrent_matrix_calls() -> None:

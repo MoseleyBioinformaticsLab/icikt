@@ -138,6 +138,11 @@ Changed
   Linux job on Python 3.14. Enabled branch coverage, CLI subprocess and
   multiprocessing worker tracking, and missing-line reports. Configured
   separate Codecov uploads for Python and Cython.
+- Replaced the remaining matrix and CLI smoke tests with checks for all
+  four correlation matrices, missing markers, worker warnings, and
+  failures. Passed unprocessed missing values through the public API.
+  Verified class labels, trial and success counts, and the one-sided
+  binomial p-value for 1,520 successes in 1,900 trials.
 
 Removed
 ~~~~~~~

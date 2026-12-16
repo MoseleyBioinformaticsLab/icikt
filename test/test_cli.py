@@ -41,6 +41,7 @@ import sys
 from unittest import mock
 
 import numpy as np
+from numpy.typing import NDArray
 import pytest
 
 import icikt
@@ -74,35 +75,43 @@ def test_cli_version() -> None:
 
 
 @pytest.mark.parametrize(
-    "command, options",
+    "options, expected",
     [
-        pytest.param("iciktArray", ("--data-format=csv",), id="global"),
         pytest.param(
-            "iciktArray",
+            ("--data-format=csv",),
+            (np.eye(2), np.zeros((2, 2)), 1 - np.eye(2), 1 - np.eye(2)),
+            id="global",
+        ),
+        pytest.param(
             (
-                "--replace=0",
+                "--replace=-99",
                 "--mode=local",
                 "--scale=False",
                 "--diag=False",
                 "--chunk=5",
             ),
+            (
+                np.array([[1, -1], [-1, 1]], dtype=float),
+                np.array([[1, -1], [-1, 1]], dtype=float),
+                np.full((2, 2), 1 / 3),
+                np.ones((2, 2)),
+            ),
             id="local-unscaled",
-        ),
-        pytest.param(
-            "leftCensor", ("--data-format=csv",), id="censor-defaults"
-        ),
-        pytest.param(
-            "leftCensor",
-            ("--data-format=csv", "--replace=0,inf"),
-            id="censor-custom-markers",
         ),
     ],
 )
-def test_csv_input(
-    sample_csv: pathlib.Path, command: str, options: tuple[str, ...]
+def test_matrix_stdout(
+    tmp_path: pathlib.Path,
+    options: tuple[str, ...],
+    expected: tuple[NDArray[np.float64], ...],
 ) -> None:
-    result = _run_cli(command, str(sample_csv), *options)
+    """Dropping the shared marker leaves two perfectly reversed samples."""
+    data = tmp_path / "samples.csv"
+    data.write_text("-99,-99\n1,3\n2,2\n3,1\n", encoding="utf-8")
+    result = _run_cli("iciktArray", str(data), *options)
     assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert result.stdout == "\n\n".join(map(str, expected)) + "\n"
 
 
 def test_tsv_output(tmp_path: pathlib.Path) -> None:
@@ -133,15 +142,30 @@ def test_tsv_output(tmp_path: pathlib.Path) -> None:
         np.testing.assert_allclose(actual, matrix, err_msg=suffix)
 
 
-def test_left_censor_stdout(tmp_path: pathlib.Path) -> None:
-    """With markers disabled, only the row containing NaN contributes."""
+@pytest.mark.parametrize(
+    "options, successes, trials, p_value",
+    [
+        pytest.param((), 2, 2, 0.25, id="default-markers"),
+        pytest.param(("--replace=-99",), 1, 2, 0.75, id="custom-marker"),
+        pytest.param(("--replace=None",), 1, 1, 0.5, id="markers-disabled"),
+    ],
+)
+def test_left_censor_stdout(
+    tmp_path: pathlib.Path,
+    options: tuple[str, ...],
+    successes: int,
+    trials: int,
+    p_value: float,
+) -> None:
+    """NaN always contributes a trial. The value paired with -99 is the median."""
     data = tmp_path / "data.csv"
-    data.write_text("nan,1\n0,2\n2,3\n3,4\n", encoding="utf-8")
-    result = _run_cli("leftCensor", str(data), "--replace=None")
-    assert result.returncode == 0
+    data.write_text("nan,1\n0,2\n-99,3\n2,4\n3,5\n", encoding="utf-8")
+    result = _run_cli("leftCensor", str(data), *options)
+    assert result.returncode == 0, result.stderr
     assert result.stderr == ""
-    assert "n=1," in result.stdout
-    assert "pvalue=0.5" in result.stdout
+    assert f"k={successes}," in result.stdout
+    assert f"n={trials}," in result.stdout
+    assert f"pvalue={p_value})" in result.stdout
 
 
 @pytest.mark.parametrize(
@@ -174,6 +198,14 @@ def test_missing_sample_file(
     stderr = _cli_error("leftCensor", str(sample_csv), f"--samples={samples}")
     assert "--samples" in stderr
     assert str(samples) in stderr
+
+
+def test_zero_workers(sample_csv: pathlib.Path) -> None:
+    """Report the failed analysis and input path when the pool cannot start."""
+    stderr = _cli_error("iciktArray", str(sample_csv), "--nprocess=0")
+    assert "iciktArray" in stderr
+    assert str(sample_csv) in stderr
+    assert "processes" in stderr
 
 
 @pytest.mark.parametrize("command", ["iciktArray", "leftCensor"])

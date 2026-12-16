@@ -4,17 +4,7 @@ TODO
 2.0.0
 -----
 
-1. Reference results and project conventions
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-Change
-~~~~~~
-
-- Replace smoke tests that only check for exceptions or exit status with
-  assertions on values, labels, warnings, and failures. Exercise missing
-  data through the public API before any manual replacement or ranking.
-
-2. Statistical tests and API design
+1. Statistical tests and API design
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Add
@@ -64,7 +54,7 @@ Change
   Ship ``py.typed`` and check annotations on array inputs, options, and
   return types through runtime introspection and the API documentation.
 
-3. Input handling and numerical correctness
+2. Input handling and numerical correctness
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Add
@@ -104,7 +94,7 @@ Fix
   observations and require a maximum tau of one for 100,000 distinct
   values in identical order.
 
-4. Cython rewrite
+3. Cython rewrite
 ^^^^^^^^^^^^^^^^^
 
 Change
@@ -135,7 +125,7 @@ Add
   counts with the independent pair counter. Profile copies, allocations,
   and Python calls before moving more work into Cython.
 
-5. R feature parity
+4. R feature parity
 ^^^^^^^^^^^^^^^^^^^
 
 Fix
@@ -209,7 +199,7 @@ Add
   fixture and check 1,520 successes in 1,900 trials. Verify the yeast
   results separately for the two sample classes.
 
-6. Matrix execution and diagnostics
+5. Matrix execution and diagnostics
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change
@@ -243,7 +233,7 @@ Add
   progress controls. Test file output, memory pressure warnings, and
   platforms without memory counters. Keep library calls quiet by default.
 
-7. Command line and compatibility
+6. Command line and compatibility
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change
@@ -284,7 +274,7 @@ Deprecate
   removal version in the changelog. Test compatibility and warnings for
   each deprecated alias.
 
-8. Benchmarks and documentation
+7. Benchmarks and documentation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Add
@@ -335,7 +325,7 @@ Change
 - Verify the migration examples against 1.7.1 and 2.0. Link to the
   relevant guide sections from the changelog.
 
-9. Release verification and publication
+8. Release verification and publication
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change

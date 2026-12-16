@@ -34,16 +34,35 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
+import math
 import pathlib
 
 import numpy as np
+import pytest
 
 import icikt
 
 
 def test_left_censor(data_dir: pathlib.Path) -> None:
+    """Check the pooled result against the exact upper binomial tail."""
     test_data = np.genfromtxt(
         data_dir / "example_left_missing.csv", delimiter=",", skip_header=1
     )
-    binomial_result, class_counts = icikt.leftCensorTest(test_data)
-    assert binomial_result.statistic == 0.8
+    result, class_counts = icikt.leftCensorTest(test_data)
+
+    assert class_counts == [(1900, 1520, "A")]
+    assert (result.n, result.k) == (1900, 1520)
+    assert result.statistic == 0.8
+    assert result.alternative == "greater"
+    tail = sum(math.comb(1900, k) for k in range(1520, 1901)) / 2**1900
+    assert result.pvalue == pytest.approx(tail, rel=1e-10, abs=0)
+
+
+def test_left_censor_class_counts() -> None:
+    """A complete class retains its label and contributes no trials."""
+    data = np.array([[0, 1, 2, 3], [3, 4, 5, 6], [4, 5, 6, 7]], dtype=float)
+    classes = np.array(["case", "case", "control", "control"])
+    result, counts = icikt.leftCensorTest(data, sampleClasses=classes)
+
+    assert sorted(counts) == [(0, 0, "control"), (1, 1, "case")]
+    assert (result.n, result.k, result.pvalue) == (1, 1, 0.5)

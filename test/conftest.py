@@ -49,5 +49,5 @@ def data_dir() -> pathlib.Path:
 
 @pytest.fixture(scope="session")
 def sample_csv(data_dir: pathlib.Path) -> pathlib.Path:
-    """Return the sample matrix used by the API and CLI tests."""
+    """Return the input matrix for CLI tests."""
     return data_dir / "small_sample.csv"
