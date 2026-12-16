@@ -10,14 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Re-evaluate the object-oriented design for vector pairs, one-off matrix
-  calculations, and repeated analyses of the same samples. Compare simple
-  functions with objects that own validated data, reusable ranks, options,
-  or named results.
-- Prototype public calls and result access before choosing classes.
-  Check the cost of copies, the lifetime of cached data, behavior after
-  input mutation, and whether results remain usable outside a worker.
-  Keep a direct function call available for a single pair.
 - Define the boundaries between input validation, missingness, numerical
   routines, comparison selection, execution, and output. Share defaults
   and validation across the API and CLI. Keep process management and file

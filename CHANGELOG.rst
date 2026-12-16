@@ -56,6 +56,11 @@ Added
   transformations of observed values in both perspectives. Verified
   ``abs(tau) <= tau_max <= 1`` for defined coefficients in the exhaustive
   and randomized comparisons.
+- Prototyped direct pair and matrix calls, immutable options, named
+  results, and reusable sample ranks for 2.0. Measured copying and
+  preparation costs for full and selected comparisons. Checked how input
+  edits affect cached data and verified that results remain usable after
+  cache release and worker shutdown. The public API is unchanged.
 
 Changed
 ~~~~~~~
