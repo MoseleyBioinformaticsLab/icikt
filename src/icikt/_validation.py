@@ -34,11 +34,56 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Validate analysis options shared by the API and CLI."""
+"""Validate inputs and analysis options shared by the API and CLI."""
 
-from typing import get_args, Literal, TypeAlias
+from typing import Any, get_args, Literal, TypeAlias
+
+import numpy as np
+from numpy.typing import NDArray
 
 Perspective: TypeAlias = Literal["global", "local"]
+
+
+def _validate_numeric_array(
+    data: NDArray[Any], name: str, *, floating_only: bool = False
+) -> None:
+    """Check the storage type without coercing or copying observations."""
+    if not isinstance(data, np.ndarray):
+        raise TypeError(
+            f"{name} must be a NumPy array, got {type(data).__name__}"
+        )
+    if data.dtype.kind not in ("f" if floating_only else "iuf"):
+        expected = (
+            "a floating-point"
+            if floating_only
+            else "an integer or floating-point"
+        )
+        raise TypeError(f"{name} must have {expected} dtype, got {data.dtype}")
+
+
+def validate_vectors(x: NDArray[Any], y: NDArray[Any]) -> None:
+    """Require one real value per feature in each aligned sample."""
+    _validate_numeric_array(x, "x")
+    _validate_numeric_array(y, "y")
+    if x.ndim != 1 or y.ndim != 1:
+        raise ValueError(
+            "x and y must be one-dimensional arrays, "
+            f"got shapes {x.shape} and {y.shape}"
+        )
+    if x.size != y.size:
+        raise ValueError(
+            f"x and y must have the same length, got {x.size} and {y.size}"
+        )
+
+
+def validate_matrix(data: NDArray[Any], *, floating_only: bool = False) -> None:
+    """Require a numeric matrix with features in rows and samples in columns."""
+    _validate_numeric_array(data, "dataArray", floating_only=floating_only)
+    if data.ndim != 2:
+        raise ValueError(
+            "dataArray must be a two-dimensional array with features in rows "
+            f"and samples in columns, got shape {data.shape}"
+        )
 
 
 def validate_perspective(value: object, *, name: str = "perspective") -> None:

@@ -226,6 +226,16 @@ Fixed
   or starting workers. Pass ``perspective="global"`` to keep jointly
   missing features or ``perspective="local"`` to drop them. Matrix calls
   validate the perspective once for all selected pairs.
+- Moved array checks out of the pair calculation. ``icikt()`` and
+  ``iciktArray()`` now raise ``TypeError`` for inputs other than integer
+  or floating-point NumPy arrays. For binary data, use
+  ``values.astype(int)`` and pass ``globalNA=()`` to ``iciktArray()`` if
+  zero is an observation. ``leftCensorTest()`` requires floating-point
+  arrays to store NaNs. Pass ``data.astype(float)`` for integer data.
+- Fixed indexing errors in ``iciktArray()`` and ``leftCensorTest()``
+  for inputs with missing or extra axes. Both now raise ``ValueError``
+  with the input shape before filtering. The CLI preserves the feature
+  and sample axes when reading a single row or column.
 
 1.7.1 (2026-12-09)
 ------------------

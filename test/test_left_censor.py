@@ -43,6 +43,14 @@ import pytest
 import icikt
 
 
+def test_integer_matrix() -> None:
+    """Reject integer storage before attempting to insert NaNs."""
+    markers = iter([0.0])
+    with pytest.raises(TypeError, match="floating-point dtype"):
+        icikt.leftCensorTest(np.array([[0, 1], [2, 3]]), globalNA=markers)
+    assert list(markers) == [0.0]
+
+
 def test_left_censor(data_dir: pathlib.Path) -> None:
     """Check the pooled result against the exact upper binomial tail."""
     test_data = np.genfromtxt(

@@ -75,6 +75,28 @@ def test_cli_version() -> None:
     assert result.stderr == ""
 
 
+@pytest.mark.parametrize(
+    "contents, expected",
+    [("1,2,3\n", [[1, 2, 3]]), ("1\n2\n3\n", [[1], [2], [3]])],
+    ids=["one-feature", "one-sample"],
+)
+def test_matrix_axes(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    contents: str,
+    expected: list[list[int]],
+) -> None:
+    """Preserve the orientation of a single row or column when reading CSV."""
+    path = tmp_path / "data.csv"
+    path.write_text(contents, encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["icikt", "iciktArray", str(path)])
+    with mock.patch.object(
+        icikt, "iciktArray", return_value=(np.eye(1),) * 4
+    ) as run:
+        cli.main()
+    np.testing.assert_array_equal(run.call_args.kwargs["dataArray"], expected)
+
+
 def test_matrix_defaults(
     sample_csv: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

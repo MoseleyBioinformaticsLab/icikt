@@ -102,7 +102,7 @@ def main() -> None:
     data_path = args["<dataFilePath>"]
     try:
         data = np.genfromtxt(
-            data_path, delimiter="\t" if data_format == "tsv" else ","
+            data_path, delimiter="\t" if data_format == "tsv" else ",", ndmin=2
         )
     except FileNotFoundError:
         logging.error("Could not find input file %s.", data_path)

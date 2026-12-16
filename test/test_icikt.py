@@ -290,9 +290,43 @@ def test_worker_preserves_shared_values() -> None:
     assert results == [-3, 3, -6, -3]
 
 
-def test_object_matrix_rejected_before_sharing() -> None:
-    with pytest.raises(TypeError, match="Python objects"):
-        icikt.iciktArray(np.ones((3, 2), dtype=object), globalNA=[])
+@pytest.mark.parametrize("shape", [(), (3,), (3, 2, 1)])
+def test_invalid_matrix_shape(shape: tuple[int, ...]) -> None:
+    """Reject missing or extra axes before consuming missing markers."""
+    for analyze in (icikt.iciktArray, icikt.leftCensorTest):
+        markers = iter([0.0])
+        with pytest.raises(ValueError, match="two-dimensional") as error:
+            analyze(np.zeros(shape), globalNA=markers)
+        assert str(shape) in str(error.value)
+        assert list(markers) == [0.0]
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    ["object", "bool", "complex128", "U3", "datetime64[D]", "timedelta64[D]"],
+)
+def test_unsupported_dtype(dtype: str) -> None:
+    """Reject unsupported storage even when no markers need replacement."""
+    data = np.zeros((3, 2), dtype=dtype)
+    valid = np.arange(3)
+    with pytest.raises(TypeError, match="x must have") as error:
+        icikt.icikt(data[:, 0], valid)
+    assert str(data.dtype) in str(error.value)
+    with pytest.raises(TypeError, match="y must have"):
+        icikt.icikt(valid, data[:, 1], perspective="local")
+    for analyze in (icikt.iciktArray, icikt.leftCensorTest):
+        with pytest.raises(TypeError, match="dataArray must have") as error:
+            analyze(data, globalNA=[])
+        assert str(data.dtype) in str(error.value)
+
+
+def test_nonarray_inputs() -> None:
+    """Report the offending argument before reading NumPy attributes."""
+    with pytest.raises(TypeError, match="x must be a NumPy array"):
+        icikt.icikt([1, 2], np.arange(2))
+    for analyze in (icikt.iciktArray, icikt.leftCensorTest):
+        with pytest.raises(TypeError, match="dataArray must be a NumPy array"):
+            analyze([[1, 2], [2, 1]])
 
 
 def test_pool_rejects_embedded_object_references() -> None:

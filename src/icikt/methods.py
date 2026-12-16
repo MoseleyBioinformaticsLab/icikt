@@ -113,10 +113,13 @@ def icikt(
         with a variance adjusted for ties.
 
     Raises:
+        TypeError: If either sample is not a NumPy array with an integer
+            or floating-point dtype.
         ValueError: If the perspective is invalid, either array is not
             one-dimensional, or the vectors have different lengths.
     """
     _validation.validate_perspective(perspective)
+    _validation.validate_vectors(x, y)
     return _compare_vectors(x, y, perspective=perspective)
 
 
@@ -126,7 +129,7 @@ def _compare_vectors(
     *,
     perspective: _validation.Perspective,
 ) -> _PairResult:
-    """Compare two samples using the perspective checked by the caller."""
+    """Compare two validated samples using the requested perspective."""
 
     def count_rank_ties(
         ranks: NDArray[np.intp],
@@ -149,16 +152,6 @@ def _compare_vectors(
             z = z[()]
 
         return z, prob
-
-    if x.ndim != 1 or y.ndim != 1:
-        raise ValueError(
-            "x and y must be one-dimensional arrays, "
-            f"got shapes {x.shape} and {y.shape}"
-        )
-    if x.size != y.size:
-        raise ValueError(
-            f"x and y must have the same length, got {x.size} and {y.size}"
-        )
 
     if perspective == "local":
         keep = ~(np.isnan(x) & np.isnan(y))
@@ -274,8 +267,8 @@ def iciktArray(  # noqa: N802, PLR0917
     because it starts a process pool even with one worker.
 
     Args:
-        dataArray: Numeric matrix of shape ``(n_features, n_samples)``.
-            Each column holds the values of one sample.
+        dataArray: Integer or floating-point matrix of shape
+            ``(n_features, n_samples)``. Each column holds one sample.
         globalNA: Markers for missing values across all samples. Defaults
             to NaN, both signs of infinity, and zero.
         perspective: ``"global"`` uses the marker mask only for diagonal
@@ -304,16 +297,15 @@ def iciktArray(  # noqa: N802, PLR0917
         affect both.
 
     Raises:
-        ValueError: If the perspective is invalid or the ``includeOnly``
-            tuple does not contain exactly two one-dimensional sequences
-            of equal length.
-        TypeError: If the matrix contains Python object references or
-            the index sequences contain noninteger values.
+        ValueError: If the perspective is invalid, the input is not
+            two-dimensional, or the ``includeOnly`` tuple does not contain
+            exactly two one-dimensional sequences of equal length.
+        TypeError: If the input is not a NumPy array with an integer or
+            floating-point dtype or the indices contain noninteger values.
         IndexError: If a paired index falls outside the input columns.
     """
     _validation.validate_perspective(perspective)
-    if dataArray.dtype.hasobject:
-        raise TypeError("Cannot share a matrix containing Python objects")
+    _validation.validate_matrix(dataArray)
     size = dataArray.shape[1]
     pair_indices = _column_pairs(
         size, includeOnly, include_diagonal=not diagGood

@@ -46,6 +46,7 @@ from numpy.typing import NDArray
 from scipy import stats
 
 from icikt import _defaults
+from icikt import _validation
 from icikt import utility
 
 
@@ -95,11 +96,16 @@ def leftCensorTest(  # noqa: N802
         The SciPy binomial test result and a list of
         ``(trials, successes, class_label)`` tuples in unspecified order.
 
+    Raises:
+        TypeError: If the input is not a floating-point NumPy array.
+        ValueError: If the input is not two-dimensional.
+
     Warning:
         When labels are supplied, the first label applies to the last
         column and each subsequent label applies to the preceding column.
         This shift can affect the counts and the pooled p-value.
     """
+    _validation.validate_matrix(dataArray, floating_only=True)
     classes = sampleClasses
     if classes is None:
         classes = np.full(shape=dataArray.shape[1], fill_value="A")
