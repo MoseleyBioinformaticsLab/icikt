@@ -10,9 +10,9 @@ TODO
 Change
 ~~~~~~
 
-- Share validation of sample selections and class labels across the API
-  and CLI. Separate missing-value handling, numerical routines, comparison
-  selection, and output formatting. Keep file handling in the CLI.
+- Share validation of class labels across the API and CLI. Separate
+  missing-value handling, numerical routines, comparison selection,
+  and output formatting. Keep file handling in the CLI.
 - Map ``icikt()``, ``iciktArray()``, ``leftCensorTest()``, camelCase
   keywords, tuple unpacking, and existing CLI invocations to the 2.0 API.
   Decide which names and calling conventions to retain as aliases.
@@ -219,8 +219,7 @@ Change
 Fix
 ~~~
 
-- Fix ``--include`` parsing so the CLI restricts comparisons as requested.
-  Validate ``--samples`` against the input columns.
+- Validate ``--samples`` against the input columns.
 - Keep exit codes documented when switching parsers. Verify stdout,
   stderr, exit codes, and saved results for both entry points, including
   usage errors, invalid class files, worker errors, and failed writes.

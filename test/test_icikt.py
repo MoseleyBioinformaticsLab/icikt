@@ -52,6 +52,7 @@ import pytest
 
 import icikt
 from icikt import _execution
+from icikt import methods
 from icikt import utility
 
 
@@ -528,6 +529,53 @@ def test_shared_memory_cleanup_on_interrupt() -> None:
 
     segment.close.assert_called_once_with()
     segment.unlink.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    "selection, expected",
+    [
+        (0, [[0, 0, 0], [1, 2, 3]]),
+        (1.0, [[0, 1, 1], [1, 2, 3]]),
+        (np.int64(-2), [[0, 1, 2], [2, 2, 3]]),
+        (np.uint64(3), [[0, 1, 2], [3, 3, 3]]),
+    ],
+)
+def test_selected_column_pairs(
+    selection: float | np.int64 | np.uint64, expected: list[list[int]]
+) -> None:
+    """Preserve all-pairs order and append only the requested self-pair."""
+    pairs = methods._column_pairs(4, selection, include_diagonal=False)
+    np.testing.assert_array_equal(pairs, expected)
+    with_self = methods._column_pairs(4, selection, include_diagonal=True)
+    np.testing.assert_array_equal(with_self[:, :-1], expected)
+    np.testing.assert_array_equal(with_self[:, -1], [int(selection) % 4] * 2)
+
+
+@pytest.mark.parametrize(
+    "selection, error",
+    [
+        (True, TypeError),
+        (np.bool_(False), TypeError),
+        ("1", TypeError),
+        ([1], TypeError),
+        (np.array([1]), TypeError),
+        (1.5, ValueError),
+        (np.nan, ValueError),
+        (np.inf, ValueError),
+        (-4, IndexError),
+        (3, IndexError),
+    ],
+)
+def test_invalid_column_selection(
+    selection: object, error: type[Exception]
+) -> None:
+    """Invalid selections must never fall back to comparing every column."""
+    markers = iter([0.0])
+    with pytest.raises(error, match="includeOnly"):
+        icikt.iciktArray(
+            np.ones((3, 3)), globalNA=markers, includeOnly=selection
+        )
+    assert list(markers) == [0.0]
 
 
 @pytest.mark.parametrize(

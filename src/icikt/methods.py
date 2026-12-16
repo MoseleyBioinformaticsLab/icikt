@@ -65,7 +65,9 @@ except ImportError as exc:
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 _Boolean: TypeAlias = bool | np.bool_
 _Indices: TypeAlias = Sequence[int] | NDArray[np.integer[Any]]
-_ColumnSelection: TypeAlias = int | float | tuple[_Indices, _Indices]
+_ColumnSelection: TypeAlias = (
+    int | float | np.integer[Any] | np.floating[Any] | tuple[_Indices, _Indices]
+)
 _PairResult: TypeAlias = tuple[float, float, float]
 
 
@@ -234,6 +236,15 @@ def _column_pairs(
                 )
         return np.array((first, second), dtype=np.intp)
 
+    if selection is not None:
+        column = _validation.column_index(selection, size)
+        pairs = np.full(
+            (2, size if include_diagonal else size - 1), column, dtype=np.intp
+        )
+        pairs[0, :column] = np.arange(column)
+        pairs[1, column : size - 1] = np.arange(column + 1, size)
+        return pairs
+
     pairs = np.empty((2, size * (size - 1) // 2), dtype=np.intp)
     for index, pair in enumerate(itertools.combinations(range(size), 2)):
         pairs[:, index] = pair
@@ -242,8 +253,6 @@ def _column_pairs(
         diagonal = np.tile(np.arange(size), (2, 1))
         pairs = np.concatenate((pairs, diagonal), axis=1)
 
-    if type(selection) in (int, float):
-        pairs = pairs[:, (pairs[0] == selection) | (pairs[1] == selection)]
     return pairs
 
 
@@ -285,9 +294,10 @@ def iciktArray(  # noqa: N802, PLR0917
             self-comparisons in the default selection.
         chunkSize: Positive integer number of sample pairs per worker task.
         includeOnly: A zero-based column index selects pairs involving
-            that sample. A tuple of two equal-length sequences of integer
-            indices selects pairs at corresponding positions. By default
-            compare all sample pairs.
+            that sample. Negative indices count from the end. A single
+            index may also be a whole-valued float. A tuple of two
+            equal-length sequences of integer indices selects pairs at
+            corresponding positions. By default compare all sample pairs.
         nProcess: Positive worker count or ``"all"`` for all available CPUs.
             Integer strings are accepted. Unrecognized strings issue a
             warning and select one worker.
@@ -303,15 +313,16 @@ def iciktArray(  # noqa: N802, PLR0917
     Raises:
         ValueError: If the perspective is invalid, the input is not
             two-dimensional, a marker array is not one-dimensional,
-            a worker count or chunk size is nonpositive,
-            or the ``includeOnly`` tuple does not contain exactly two
-            one-dimensional sequences of equal length.
+            a worker count or chunk size is nonpositive, a scalar index
+            is fractional or nonfinite, or the ``includeOnly`` tuple does
+            not contain two one-dimensional sequences of equal length.
         TypeError: If the input is not a NumPy array with an integer or
-            floating-point dtype, the indices contain noninteger values,
+            floating-point dtype, the selection has an unsupported type,
+            paired indices contain noninteger values,
             ``globalNA`` is not an iterable of numeric scalars,
             ``scaleMax`` or ``diagGood`` is not a boolean, or the worker
             count or chunk size has an unsupported type.
-        IndexError: If a paired index falls outside the input columns.
+        IndexError: If a column index falls outside the input columns.
     """
     _validation.validate_perspective(perspective)
     _validation.validate_matrix(dataArray)

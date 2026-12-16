@@ -97,6 +97,38 @@ def validate_perspective(value: object, *, name: str = "perspective") -> None:
         raise ValueError(f"Invalid {name} {value!r}. Use local or global.")
 
 
+def column_index(
+    value: object,
+    size: int,
+    *,
+    name: str = "includeOnly",
+    parse_text: bool = False,
+) -> int:
+    """Resolve one sample position using NumPy's negative indexing rules."""
+    message = f"Invalid {name} {value!r}. Use an integer column index."
+    if parse_text and isinstance(value, str):
+        try:
+            index = int(value)
+        except ValueError as exc:
+            raise ValueError(message) from exc
+    elif isinstance(value, (float, np.floating)):
+        if not value.is_integer():
+            raise ValueError(message)
+        index = int(value)
+    elif isinstance(value, (int, np.integer)) and not isinstance(
+        value, (bool, np.timedelta64)
+    ):
+        index = int(value)
+    else:
+        raise TypeError(message)
+
+    if not -size <= index < size:
+        raise IndexError(
+            f"{name} index {index} out of bounds for {size} columns"
+        )
+    return index + size if index < 0 else index
+
+
 def missing_markers(
     values: Markers | str, *, parse_text: bool = False
 ) -> tuple[Marker, ...]:

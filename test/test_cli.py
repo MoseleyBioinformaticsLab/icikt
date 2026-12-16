@@ -161,7 +161,10 @@ def test_matrix_stdout(
     assert result.stdout == "\n\n".join(map(str, expected)) + "\n"
 
 
-def test_tsv_output(tmp_path: pathlib.Path) -> None:
+@pytest.mark.parametrize(
+    "options", [(), ("--include=1",)], ids=["all", "one-column"]
+)
+def test_tsv_output(tmp_path: pathlib.Path, options: tuple[str, ...]) -> None:
     """Read three samples from TSV and verify all four exported matrices."""
     data = tmp_path / "samples.tsv"
     data.write_text("0\t3\t1\n1\t2\t3\n2\t1\t2\n", encoding="utf-8")
@@ -172,6 +175,7 @@ def test_tsv_output(tmp_path: pathlib.Path) -> None:
         "--data-format=tsv",
         "--replace=",
         f"--output={prefix}",
+        *options,
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout == ""
@@ -181,10 +185,12 @@ def test_tsv_output(tmp_path: pathlib.Path) -> None:
     expected = {
         "outArray.csv": raw + np.eye(3),
         "corrArray.csv": raw,
-        "pValArray.csv": [[0, 1 / 3, 1], [1 / 3, 0, 1], [1, 1, 0]],
+        "pValArray.csv": np.array([[0, 1 / 3, 1], [1 / 3, 0, 1], [1, 1, 0]]),
         "tMaxArray.csv": np.ones((3, 3)) - np.eye(3),
     }
     for suffix, matrix in expected.items():
+        if options:
+            matrix[0, 2] = matrix[2, 0] = 0
         actual = np.loadtxt(f"{prefix}{suffix}", delimiter=",")
         np.testing.assert_allclose(actual, matrix, err_msg=suffix)
 
@@ -224,6 +230,8 @@ def test_left_censor_stdout(
         ("iciktArray", "scale", "false"),
         ("iciktArray", "diag", "0"),
         ("iciktArray", "chunk", "bad-value"),
+        ("iciktArray", "include", "1.5"),
+        ("iciktArray", "include", "999"),
         ("leftCensor", "data-format", "bad-value"),
         ("leftCensor", "replace", "nan,,0"),
     ],

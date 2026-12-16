@@ -110,7 +110,7 @@ Changed
   and omits multiprocessing helpers. Documented missing values, ties,
   input mutation, matrix scaling, and the class-label shift in
   ``leftCensorTest``. Updated CLI help to show the installed ``icikt``
-  command and clarify that ``--include`` currently has no effect.
+  command.
 - Shared input format and missing-marker parsing between CLI commands.
   Switched option diagnostics to deferred logging and replaced shell-based
   error tests with assertions on stderr, stdout, and exit status.
@@ -261,6 +261,12 @@ Fixed
 - Fixed floating-point markers matching multiple adjacent large integers.
   ``missing_value_mask()`` now compares markers against signed and unsigned
   integer matrices without converting observations to floating point.
+- Fixed ``--include`` and NumPy scalar indices silently selecting every
+  pair. Use ``--include=1`` or ``includeOnly=1`` to compare the second
+  sample with the others. Negative indices count from the end. Omit
+  the option to compare all samples. Invalid indices now fail before
+  filtering or starting workers. Single-column selections generate
+  only the requested pairs in the same order as a full comparison.
 
 1.7.1 (2026-12-09)
 ------------------

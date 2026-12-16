@@ -53,7 +53,7 @@ Usage:
     icikt iciktArray <dataFilePath> [--data-format=<format>]
           [--replace=<globalNA>] [--mode=<perspective>] [--scale=<scaleMax>]
           [--diag=<diagGood>] [--chunk=<chunkSize>] [--output=<outname>]
-          [--include=<includeOnly>] [--nprocess=<nProcess>]
+          [--include=<index>] [--nprocess=<nProcess>]
     icikt leftCensor <dataFilePath> [--data-format=<format>]
           [--replace=<globalNA>] [--samples=<sampleClasses>]
     icikt -h | --help
@@ -77,7 +77,9 @@ Options:
     --chunk=<chunkSize>        Positive number of pairs per worker task
                                [default: {_defaults.CHUNK_SIZE}].
     --output=<outname>         Path prefix for the four output CSV files.
-    --include=<includeOnly>    Accepted but ignored. All pairs are computed.
+    --include=<index>          Compare only pairs involving this zero-based
+                               column index. Negative indices count from
+                               the end. Omit to compare all sample pairs.
     --nprocess=<nProcess>      Positive worker count or all for every CPU
                                [default: {_defaults.WORKERS}].
     --samples=<sampleClasses>  CSV file of sample class labels.
@@ -159,7 +161,12 @@ def main() -> None:
             workers = _validation.worker_count(
                 args["--nprocess"], name="--nprocess"
             )
-        except ValueError as exc:
+            selection = args["--include"]
+            if selection is not None:
+                selection = _validation.column_index(
+                    selection, data.shape[1], name="--include", parse_text=True
+                )
+        except (ValueError, IndexError) as exc:
             logging.error("%s", exc)
             sys.exit(1)
 
@@ -171,7 +178,7 @@ def main() -> None:
                 scaleMax=scale_max,
                 diagGood=relative_diagonal,
                 chunkSize=chunk_size,
-                includeOnly=args["--include"],
+                includeOnly=selection,
                 nProcess=workers,
             )
 
