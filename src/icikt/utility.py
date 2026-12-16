@@ -44,10 +44,12 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from icikt import _defaults
+
 
 def missing_value_mask(
     data: NDArray[np.integer[Any] | np.floating[Any]],
-    markers: Iterable[float] = [float("nan"), float("inf"), 0],
+    markers: Iterable[float] = _defaults.MISSING_MARKERS,
 ) -> NDArray[np.bool_]:
     """Mark entries that match any missing-value marker.
 

@@ -36,6 +36,7 @@
 #
 from concurrent import futures
 import importlib
+import inspect
 import logging
 import math
 import multiprocessing
@@ -50,6 +51,7 @@ import pytest
 
 import icikt
 from icikt import _execution
+from icikt import utility
 
 
 def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -61,6 +63,18 @@ def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
         importlib.import_module("icikt.methods")
 
     assert isinstance(error.value.__cause__, ModuleNotFoundError)
+
+
+def test_default_missing_markers() -> None:
+    """Default markers must be immutable across calls and analyses."""
+    for function, parameter in (
+        (icikt.iciktArray, "globalNA"),
+        (icikt.leftCensorTest, "globalNA"),
+        (utility.missing_value_mask, "markers"),
+    ):
+        markers = inspect.signature(function).parameters[parameter].default
+        assert isinstance(markers, tuple)
+        np.testing.assert_equal(markers, (np.nan, np.inf, 0))
 
 
 @pytest.mark.parametrize(

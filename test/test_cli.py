@@ -34,6 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
+import inspect
 import pathlib
 import shutil
 import subprocess
@@ -72,6 +73,30 @@ def test_cli_version() -> None:
     assert result.returncode == 0, result.stderr
     assert result.stdout == f"{icikt.__version__}\n"
     assert result.stderr == ""
+
+
+def test_matrix_defaults(
+    sample_csv: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Omitting CLI options must select the same analysis as a Python call."""
+    parameters = inspect.signature(icikt.iciktArray).parameters
+    monkeypatch.setattr(sys, "argv", ["icikt", "iciktArray", str(sample_csv)])
+    with mock.patch.object(
+        icikt, "iciktArray", return_value=(np.eye(2),) * 4
+    ) as run:
+        cli.main()
+
+    options = run.call_args.kwargs
+    np.testing.assert_equal(options["globalNA"], parameters["globalNA"].default)
+    for name in (
+        "perspective",
+        "scaleMax",
+        "diagGood",
+        "chunkSize",
+        "includeOnly",
+    ):
+        assert options[name] == parameters[name].default
+    assert str(options["nProcess"]) == str(parameters["nProcess"].default)
 
 
 @pytest.mark.parametrize(

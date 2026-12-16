@@ -218,6 +218,7 @@ order-by-type = false
 banned-from = [
   "dataclasses",
   "datetime",
+  "icikt._defaults",
   "icikt._execution",
   "icikt.c_kendall_dis",
   "icikt.left_censorship",

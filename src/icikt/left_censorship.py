@@ -45,6 +45,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy import stats
 
+from icikt import _defaults
 from icikt import utility
 
 
@@ -70,7 +71,7 @@ _ClassCounts: TypeAlias = tuple[_Count, _Count, Hashable]
 
 def leftCensorTest(  # noqa: N802
     dataArray: NDArray[np.floating[Any]],  # noqa: N803
-    globalNA: Iterable[float] = [float("nan"), float("inf"), 0],  # noqa: N803
+    globalNA: Iterable[float] = _defaults.MISSING_MARKERS,  # noqa: N803
     sampleClasses: NDArray[np.generic] | None = None,  # noqa: N803
 ) -> tuple[_BinomialResult, list[_ClassCounts]]:
     """Test whether incomplete features tend to have low observed values.

@@ -167,6 +167,11 @@ Changed
   objects, including those embedded in structured data types. Verified
   that repeated and reversed pairs return results in request order even
   when a comparison modifies its copies of both columns.
+- Centralized the API and CLI defaults for missing markers, perspective,
+  scaling, diagonal values, chunk size, and worker count. Replaced the
+  mutable default marker lists with an immutable tuple. The CLI help
+  now uses the same defaults as the Python functions. All default
+  values are unchanged.
 
 Removed
 ~~~~~~~

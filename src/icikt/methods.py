@@ -47,6 +47,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy import stats
 
+from icikt import _defaults
 from icikt import _execution
 from icikt import utility
 
@@ -86,7 +87,9 @@ def _sorted_ranks(
 
 
 def icikt(
-    x: NDArray[_Real], y: NDArray[_Real], perspective: _Perspective = "global"
+    x: NDArray[_Real],
+    y: NDArray[_Real],
+    perspective: _Perspective = _defaults.PERSPECTIVE,
 ) -> _PairResult:
     """Calculate Kendall's tau-b between two samples with aligned features.
 
@@ -241,13 +244,13 @@ def _column_pairs(
 
 def iciktArray(  # noqa: N802, PLR0917
     dataArray: NDArray[_Real],  # noqa: N803
-    globalNA: Iterable[float] = [float("nan"), float("inf"), 0.0],  # noqa: N803
-    perspective: _Perspective = "global",
-    scaleMax: bool = True,  # noqa: N803
-    diagGood: bool = True,  # noqa: N803
-    chunkSize: int = 1,  # noqa: N803
+    globalNA: Iterable[float] = _defaults.MISSING_MARKERS,  # noqa: N803
+    perspective: _Perspective = _defaults.PERSPECTIVE,
+    scaleMax: bool = _defaults.SCALE_MAX,  # noqa: N803
+    diagGood: bool = _defaults.RELATIVE_DIAGONAL,  # noqa: N803
+    chunkSize: int = _defaults.CHUNK_SIZE,  # noqa: N803
     includeOnly: _ColumnSelection | None = None,  # noqa: N803
-    nProcess: int | str = 1,  # noqa: N803
+    nProcess: int | str = _defaults.WORKERS,  # noqa: N803
 ) -> tuple[
     NDArray[np.float64],
     NDArray[np.float64],

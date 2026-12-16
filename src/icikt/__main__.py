@@ -34,7 +34,19 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Compute sample correlations or test for left censoring with icikt.
+"""Run the icikt command-line interface."""
+
+import logging
+import sys
+
+import docopt
+import numpy as np
+
+import icikt
+from icikt import _defaults
+
+_DEFAULT_REPLACE = ",".join(map(str, _defaults.MISSING_MARKERS))
+_USAGE = f"""Compute sample correlations or test for left censoring with icikt.
 
 Usage:
     icikt iciktArray <dataFilePath> [--data-format=<format>]
@@ -51,34 +63,31 @@ Options:
     --version                  Print the installed version.
     --data-format=<format>     Headerless csv or tsv input [default: csv].
     --replace=<globalNA>       Comma-separated missing-value markers
-                               [default: nan,inf,0].
-    --mode=<perspective>       Keep jointly missing features (global) or
-                               drop them (local) [default: global].
-    --scale=<scaleMax>         Scale by the largest maximum tau [default: True].
-    --diag=<diagGood>          Show relative sample completeness on the
-                               diagonal [default: True].
-    --chunk=<chunkSize>        Sample pairs per worker task [default: 1].
+                               [default: {_DEFAULT_REPLACE}].
+    --mode=<perspective>       Keep jointly missing features (global)
+                               or drop them (local)
+                               [default: {_defaults.PERSPECTIVE}].
+    --scale=<scaleMax>         Scale by the largest maximum tau
+                               [default: {_defaults.SCALE_MAX}].
+    --diag=<diagGood>          Show relative sample completeness
+                               on the diagonal
+                               [default: {_defaults.RELATIVE_DIAGONAL}].
+    --chunk=<chunkSize>        Sample pairs per worker task
+                               [default: {_defaults.CHUNK_SIZE}].
     --output=<outname>         Path prefix for the four output CSV files.
     --include=<includeOnly>    Accepted but ignored. All pairs are computed.
-    --nprocess=<nProcess>      Worker count or all for every CPU [default: 1].
+    --nprocess=<nProcess>      Worker count or all for every CPU
+                               [default: {_defaults.WORKERS}].
     --samples=<sampleClasses>  CSV file of sample class labels.
 
 Exit status:
     0 on success, 1 for usage, input, analysis, or output errors.
 """
 
-import logging
-import sys
-
-import docopt
-import numpy as np
-
-import icikt
-
 
 def main() -> None:
     """Read the input matrix and run the requested analysis."""
-    args = docopt.docopt(__doc__)
+    args = docopt.docopt(_USAGE)
 
     if args["--version"]:
         sys.stdout.write(f"{icikt.__version__}\n")
