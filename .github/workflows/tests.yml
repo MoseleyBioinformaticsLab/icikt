@@ -64,6 +64,4 @@ jobs:
           print(c_kendall_dis.__file__)
           assert isinstance(c_kendall_dis.__spec__.loader, ExtensionFileLoader)
       - name: Run tests
-        run: >-
-          python -m pytest test --cov --cov-branch --cov-report=term-missing
-          --durations=10
+        run: python -m pytest --durations=10

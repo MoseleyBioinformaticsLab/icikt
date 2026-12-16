@@ -3,3 +3,6 @@ build/
 *.c
 *.so
 icikt.egg-info/
+.coverage
+.coverage.*
+coverage*.xml

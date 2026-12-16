@@ -1,0 +1,45 @@
+name: Coverage
+
+on:
+  workflow_call:
+    secrets:
+      CODECOV_TOKEN:
+        required: false
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Build with Cython line tracing
+        env:
+          ICIKT_CYTHON_COVERAGE: "1"
+        run: python -m pip install -e ".[dev]"
+      - name: Collect coverage
+        run: python -m pytest --cov --cov-report= --durations=10
+      - name: Report Python lines and branches
+        run: |
+          python -m coverage report --include="*.py"
+          python -m coverage xml --include="*.py" -o coverage-python.xml
+      - name: Report Cython lines
+        run: |
+          python -m coverage report --include="*.pyx"
+          python -m coverage xml --include="*.pyx" -o coverage-cython.xml
+      - name: Upload Python coverage
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          disable_search: true
+          files: coverage-python.xml
+          flags: python
+      - name: Upload Cython coverage
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          disable_search: true
+          files: coverage-cython.xml
+          flags: cython

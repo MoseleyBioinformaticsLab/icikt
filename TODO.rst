@@ -10,9 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Collect branch and subprocess coverage, report missing lines, and
-  publish results to Codecov. Track coverage of compiled code separately
-  so an untested native path stays visible.
 - Replace smoke tests that only check for exceptions or exit status with
   assertions on values, labels, warnings, and failures. Exercise missing
   data through the public API before any manual replacement or ranking.

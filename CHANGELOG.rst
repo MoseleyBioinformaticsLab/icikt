@@ -38,6 +38,10 @@ Added
 - Added a CI job that runs Ruff and ``cython-lint`` alongside the test
   matrix on pull requests targeting ``main``, pushes to ``main``, and
   manual runs.
+- Added opt-in Cython line tracing, including code that runs without the
+  GIL. Declared coverage.py and Cython as direct dependencies of the
+  ``dev`` extra, documented how to rebuild for coverage, and excluded
+  local coverage data and XML reports from Git.
 
 Changed
 ~~~~~~~
@@ -130,6 +134,10 @@ Changed
   and reduced installation attempts from ten to five. Each job checks
   installed dependencies and verifies that the compiled extension loads.
   A failure leaves other matrix jobs running.
+- Moved coverage collection from the compatibility matrix to a dedicated
+  Linux job on Python 3.14. Enabled branch coverage, CLI subprocess and
+  multiprocessing worker tracking, and missing-line reports. Configured
+  separate Codecov uploads for Python and Cython.
 
 Removed
 ~~~~~~~

@@ -108,10 +108,19 @@ with branch coverage before submitting code changes.
 .. code:: bash
 
    python -m pytest test/test_icikt.py test/test_left_censor.py
-   python -m pytest test --cov=src/icikt --cov-branch --cov-report=term-missing
+   python -m pytest --cov --cov-report=term-missing
 
 Run pytest from the repository root with the environment active. The CLI
 tests invoke the installed ``icikt`` command and write to temporary directories.
+
+To measure Cython line coverage locally, rebuild with tracing enabled.
+Restore the normal build before benchmarking.
+
+.. code:: bash
+
+   ICIKT_CYTHON_COVERAGE=1 python -m pip install --no-deps -e .
+   python -m pytest --cov --cov-report=term-missing
+   python -m pip install --no-deps -e .
 
 * Keep tests offline and use ``tmp_path`` for new file outputs. Parameterize
   related cases and give them readable IDs.

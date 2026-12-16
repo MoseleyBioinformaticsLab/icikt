@@ -28,3 +28,8 @@ jobs:
     uses: ./.github/workflows/tests.yml
     with:
       install_args: '-e ".[dev]"'
+
+  coverage:
+    uses: ./.github/workflows/report-coverage.yml
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

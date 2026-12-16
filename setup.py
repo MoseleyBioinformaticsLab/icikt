@@ -36,16 +36,26 @@
 #
 """Build the Cython extension that counts discordant feature pairs."""
 
+import os
+
 import Cython.Build
 import numpy as np
 import setuptools
+
+trace = os.environ.get("ICIKT_CYTHON_COVERAGE") == "1"
+trace_macros = [("CYTHON_TRACE_NOGIL", "1"), ("CYTHON_USE_SYS_MONITORING", "0")]
 
 ext_modules = [
     setuptools.Extension(
         "icikt.c_kendall_dis",
         sources=["src/icikt/c_kendall_dis.pyx"],
         include_dirs=[np.get_include()],
+        define_macros=trace_macros if trace else [],
     )
 ]
 
-setuptools.setup(ext_modules=Cython.Build.cythonize(ext_modules))
+setuptools.setup(
+    ext_modules=Cython.Build.cythonize(
+        ext_modules, compiler_directives={"linetrace": trace}, force=trace
+    )
+)
