@@ -228,3 +228,347 @@ Fixed
   an error.
 - ``icikt()`` now computes exact p-values on SciPy versions that lack the
   private function used in earlier releases.
+
+1.6.2 (2026-06-24)
+------------------
+
+No changes to package behavior since 1.6.1.
+
+Changed
+~~~~~~~
+
+- The README now states that icikt requires Python 3.10 or later, the
+  minimum set in 1.6.0.
+- Updated the documentation workflow from ``actions/upload-artifact@v1``
+  to ``actions/upload-artifact@v7``.
+
+1.6.1 (2026-06-24)
+------------------
+
+No changes to package behavior since 1.6.0.
+
+Fixed
+~~~~~
+
+- Lengthened the underline of the README's new Citation heading to the
+  length of its title, as reStructuredText requires.
+
+1.6.0 (2026-06-24)
+------------------
+
+Added
+~~~~~
+
+- Added the ``nProcess`` argument to ``iciktArray()`` and the
+  ``--nprocess`` option to ``icikt iciktArray`` to set the number of
+  worker processes. Both accept an integer or ``"all"``, which uses every
+  CPU reported by ``os.cpu_count()``. Any other string logs a warning and
+  uses one process.
+- Added ``CITATION.cff`` and a README section asking users to cite R.M.
+  Flight, P.S. Bhatt, and H.N.B. Moseley, "Information-Content-Informed
+  Kendall-Tau Correlation Methodology: Interpreting Missing Values in
+  Metabolomics as Potentially Useful Information," *Metabolites* (2026),
+  doi:10.3390/metabo16040245.
+- Added a 1,000-feature, 20-sample example with known missingness and a
+  test that checks the binomial statistic returned by
+  ``leftCensorTest()``.
+
+Changed
+~~~~~~~
+
+- ``iciktArray()`` now starts one worker process by default. Earlier
+  releases started one per CPU. Pass ``nProcess="all"`` or
+  ``--nprocess=all`` to restore the previous behavior.
+- ``leftCensorTest()`` now returns a tuple of the binomial test result
+  and the per-class counts. Earlier releases returned a dictionary with
+  the counts under ``"values"`` and the test result under
+  ``"binomialTest"``.
+- Raised the minimum Python version from 3.8 to 3.10, which the
+  ``int | str`` annotation on ``nProcess`` requires. CI now tests Python
+  3.10, 3.12, and 3.14 on Linux, macOS, and Windows, and no longer opens
+  a remote debugging session when a job fails.
+
+Fixed
+~~~~~
+
+- Fixed ``leftCensorTest()`` creating one default sample class per row
+  instead of one per column when ``sampleClasses`` was omitted. Depending
+  on the shape of the data, it raised ``IndexError`` or tested the wrong
+  set of samples.
+
+1.5.3 (2024-08-30)
+------------------
+
+First tagged release. The repository has no tags or version commits for
+1.3.0 through 1.5.2, so this entry covers all changes since 1.2.0.
+Releases before 1.5.3 are dated by the commits that set their version
+numbers.
+
+Added
+~~~~~
+
+- Added ``leftCensorTest()`` and the ``icikt leftCensor`` command to test
+  whether missing values are likely to be left-censored, that is, below
+  the limit of detection. For each feature with at least one missing
+  value, the test counts how many of the observed values fall below their
+  sample's median and applies a one-sided binomial test with p = 0.5.
+  ``sampleClasses`` (``--samples``, a CSV file) assigns samples to
+  classes, so that medians and counts are computed within each class and
+  then summed. Missing markers default to NaN, infinity, and zero and are
+  replaced with NaN in the input array. The function returns a dictionary
+  with the per-class counts under ``"values"`` and SciPy's binomial test
+  result under ``"binomialTest"``. The command prints that dictionary.
+- Added ``chunkSize`` to ``iciktArray()`` and ``--chunk`` to
+  ``icikt iciktArray`` to set how many column pairs are sent to a worker
+  at a time. The default is 1.
+- Added the ``--include`` option to ``icikt iciktArray``. It passes its
+  value to ``includeOnly`` as a string, which ``iciktArray()`` ignores, so
+  the option has no effect.
+- Both commands now validate their options. An unknown
+  ``--data-format``, a ``--replace`` value that cannot be read as
+  numbers, or an invalid ``--scale``, ``--diag``, ``--mode``, or
+  ``--chunk`` value logs an error and exits with status 1.
+- Added ``icikt.utility.setupMissingMatrix()``, which marks the entries
+  of a matrix that match any of the given missing markers.
+- Added a pytest suite that runs ``icikt()`` in both perspectives and
+  with unequal lengths, ``iciktArray()``, ``leftCensorTest()``, and
+  successful and failing commands. Added small CSV and TSV samples for
+  the tests.
+- Added GitHub Actions workflows. Pushes and pull requests to ``main``
+  and manual runs install the package and run the tests with branch
+  coverage on Python 3.8, 3.9, and 3.10 on Linux, macOS, and Windows.
+  Publishing a GitHub release uploads a source distribution to TestPyPI,
+  tests the uploaded version, repeats both steps on PyPI, and then builds
+  the documentation and publishes it to GitHub Pages.
+- Added instructions for getting the source code and for installing
+  each dependency to the README, with a note that NumPy and Cython must
+  be installed first and a fix for the ``Python.h: No such file or
+  directory`` build error. Updated the tutorial's command examples for
+  the ``icikt`` command, ``--output``, ``--scale``, ``--diag``, and
+  ``--chunk``.
+
+Changed
+~~~~~~~
+
+- ``globalNA`` now takes a list of values to treat as missing, and its
+  default changed from ``0`` to NaN, infinity, and zero. ``--replace``
+  takes a comma-separated list and defaults to ``nan,inf,0``;
+  ``--replace=None`` or an empty value turns it off. ``iciktArray()``
+  uses the list only to count the observed values on the diagonal. The
+  correlations still receive the input values unchanged.
+- ``iciktArray()`` now copies its input into shared memory and starts
+  workers with the ``spawn`` method on every platform. Workers read each
+  pair of columns from shared memory instead of receiving a copy.
+- Invalid ``includeOnly`` tuples now log an error and exit with status 1
+  instead of printing a message and exiting with status 0. Both end the
+  calling process.
+- Moved the implementation from ``icikt.icikt`` to ``icikt.methods``. The
+  package exports ``icikt()``, ``iciktArray()``, and ``leftCensorTest()``.
+- Renamed the compiled extension from ``icikt._kendall_dis`` to
+  ``icikt.c_kendall_dis``. If it is missing, ``pyximport`` tries to
+  compile it on import. If that fails, icikt logs ``Cython package is not
+  properly installed`` and substitutes a placeholder ``kendall_dis()``
+  that returns ``None``. Renamed the placeholder module from
+  ``kendall_dis_doc`` to ``kendall_dis``.
+- Moved the package metadata from ``setup.py`` to ``pyproject.toml``.
+  Versions now come from Git tags through setuptools-scm, and
+  dependencies are read from ``requirements.txt``. ``setup.py`` only
+  builds the extension.
+- Declared Python 3.8 or later as a requirement. Raised the minimum
+  NumPy version from 1.18.2 to 1.24.1 and the minimum Cython version
+  from 0.29.24 to 3.0.0. Added ``sphinx_rtd_theme`` 1.0.0 or later as a
+  runtime dependency.
+- Moved the documentation from Read the Docs to GitHub Pages and
+  rewrote the package description. The API reference now documents
+  ``icikt.methods`` and the placeholder ``kendall_dis()``.
+
+Removed
+~~~~~~~
+
+- Removed the ``python setup.py publish`` shortcut and the hard-coded
+  ``__version__``.
+- Replaced the ``test/test.py`` script and the 55,128-line
+  ``test/bigTest.csv`` with the pytest suite and smaller samples.
+- Replaced the original CI workflow with the workflows above.
+
+Fixed
+~~~~~
+
+- ``icikt iciktArray`` now fills the diagonal by default. Since 1.1.0, a
+  malformed default in the help text had left ``--diag`` unset, which
+  turned off ``diagGood`` unless the option was given.
+- ``--scale=False`` and ``--diag=False`` now turn those options off.
+  Previously the command passed the text through unchanged, so any value
+  turned them on.
+
+1.2.0 (2022-12-19)
+------------------
+
+Added
+~~~~~
+
+- Added ``includeOnly`` to ``iciktArray()`` to compute only some pairs of
+  columns. A number selects every pair that includes that column. A tuple
+  of two equal-length sequences lists the pairs explicitly, taking one
+  column index from each sequence. Any other tuple prints a message and
+  ends the calling process.
+- Added ``--output=<prefix>`` to ``icikt iciktArray``. It writes the four
+  result matrices to ``<prefix>outArray.csv``, ``<prefix>corrArray.csv``,
+  ``<prefix>pValArray.csv``, and ``<prefix>tMaxArray.csv``. Without it,
+  the command now prints the four matrices. Since 1.1.0, it had produced
+  no output.
+- Added type annotations to ``icikt()`` and ``iciktArray()``.
+- Added command-line and Python examples to the README and tutorial,
+  including how to save the results to CSV files. Listed Cython among the
+  dependencies.
+
+Changed
+~~~~~~~
+
+- Moved the package into a ``src`` layout and changed the project URL
+  from GitLab (``gitlab.cesb.uky.edu``) to
+  ``https://github.com/MoseleyBioinformaticsLab/icikt``.
+- ``iciktArray()`` no longer converts ``globalNA`` values to NaN, because
+  the conversion is applied to a temporary copy of the input. Those values
+  enter the correlations as observations, and only NaNs count as missing
+  on the diagonal.
+- The documentation now takes its version number from the package.
+
+1.1.3 (2021-12-17)
+------------------
+
+Added
+~~~~~
+
+- Added ``icikt --version``.
+- CI now times ``icikt()`` against ``scipy.stats.kendalltau`` on 50,000
+  random pairs, averaged over 500 runs.
+
+Changed
+~~~~~~~
+
+- Git now ignores build output: ``build/``, generated C files, compiled
+  extensions, and ``icikt.egg-info/``.
+
+1.1.2 (2021-11-29)
+------------------
+
+Added
+~~~~~
+
+- ``icikt()`` and ``iciktArray()`` can now be called directly from the
+  package as ``icikt.icikt()`` and ``icikt.iciktArray()``.
+- Added a GitHub Actions workflow for pushes and pull requests to
+  ``main``. It checks for syntax errors and undefined names with flake8,
+  installs the package, and runs both functions on the test data with
+  Python 3.8, 3.9, and 3.10 on Linux.
+- Added a link to the documentation on Read the Docs to the README.
+
+Changed
+~~~~~~~
+
+- Renamed ``iciKT()`` to ``icikt()``.
+- Installation now compiles the discordant-pair counter as the
+  ``icikt._kendall_dis`` extension. Cython and NumPy must be installed
+  before building from source.
+- Replaced the name pythonICIKendallTau with icikt throughout the README
+  and documentation.
+
+Fixed
+~~~~~
+
+- Fixed importing icikt from an installed package. 1.1.0 compiled the
+  counter on import with ``pyximport``, using an import that worked only
+  from inside the source directory, and 1.1.1 imported a module that no
+  longer existed.
+
+1.1.1 (2021-11-07)
+------------------
+
+Changed
+~~~~~~~
+
+- **Results may change.** ``iciKT()`` no longer treats zeros as missing.
+  ``iciktArray()`` still converts zeros to NaN through its default
+  ``globalNA=0``, but calls with another ``globalNA`` value and direct
+  calls to ``iciKT()`` now keep zeros as observations.
+- Added Cython 0.29.24 or later as a dependency.
+- Renamed the Cython source from ``kendall_dis.pyx`` to
+  ``_kendall_dis.pyx``.
+- The ``iciktArray()`` docstring now describes all four returned
+  matrices.
+
+1.1.0 (2021-10-26)
+------------------
+
+Added
+~~~~~
+
+- ``iciKT()`` now computes Kendall's tau-b itself, adapted from
+  ``scipy.stats.kendalltau``, and counts discordant pairs with a Cython
+  function adapted from SciPy. It also computes the largest tau the pair
+  could reach given its ties, and returns ``(tau, pvalue, tauMax)``.
+  P-values are exact when neither vector has ties and there are at most
+  33 observations or at most one discordant or concordant pair. Otherwise
+  they use the normal approximation. Empty or constant vectors return
+  NaN, and vectors of different lengths raise ``ValueError``.
+- ``iciktArray()`` now returns four matrices: the output correlations,
+  the raw correlations, the p-values, and the maximum tau values.
+- Added ``scaleMax`` (default ``True``) to divide the output correlations
+  by the largest maximum tau across all pairs.
+- Added ``diagGood`` (default ``True``) to set each diagonal entry of the
+  output to the column's number of non-missing values divided by the
+  largest such count. With ``diagGood=False``, each column is also
+  correlated with itself.
+- Added the ``icikt`` command and ``python -m icikt``, with ``--scale``
+  and ``--diag`` options.
+
+Changed
+~~~~~~~
+
+- Renamed the ``type`` argument of both functions to ``perspective``.
+  The command-line option is still ``--mode``.
+- ``globalNA`` now defaults to ``0``, so zeros count as missing unless
+  another value or ``None`` is given. ``--replace`` also defaults to 0.
+- ``iciKT()`` also treats zeros as missing.
+- ``iciKT()`` now replaces each vector's missing values with 0.1 less
+  than that vector's smallest observed value. 1.0.0 used Python's
+  ``min()`` over both vectors, which returns NaN when the first row is
+  missing in both.
+- ``iciktArray()`` computes each pair of columns once and mirrors the
+  result, instead of computing every ordered pair and each column with
+  itself.
+- ``iciktArray()`` no longer prints its results.
+- Moved the module into an ``icikt`` package, with the command line in
+  ``icikt/__main__.py``. Shortened the package description.
+
+Fixed
+~~~~~
+
+- Built distributions now include the code. In 1.0.0, ``setup.py``
+  searched for packages, but the code was a single top-level module.
+
+1.0.0 (2021-08-02)
+------------------
+
+First numbered version.
+
+Added
+~~~~~
+
+- Added ``iciKT(x, y, type="global")``, which replaces missing values in
+  both vectors with 0.1 less than their smallest value and returns
+  ``[tau, pvalue]`` from ``scipy.stats.kendalltau``. With
+  ``type="local"``, it first drops rows that are missing in both vectors.
+- Added ``iciktArray(dataArray, globalNA=None, type="global")``. It
+  replaces ``globalNA`` values with NaN in the caller's array, runs
+  ``iciKT()`` in a multiprocessing pool on every ordered pair of columns,
+  including each column with itself, prints the results, and returns the
+  correlation and p-value matrices.
+- Added a docopt command line, run as ``python icikt.py iciktArray
+  <dataFilePath>``, with ``--mode``, ``--data-format`` (``csv`` or
+  ``tsv``), and ``--replace``.
+- Added the README, Sphinx documentation with a user guide, API
+  reference, and tutorial, a test script with sample data, and the
+  Modified Clear BSD license. Requires NumPy 1.18.2, SciPy 1.4.1, and
+  docopt 0.6.2 or later.
