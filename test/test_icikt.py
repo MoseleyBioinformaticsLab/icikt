@@ -227,6 +227,42 @@ def test_global_matrix_with_missing_ties() -> None:
     np.testing.assert_allclose(output, [[1 / 3, 1], [1, 1]])
 
 
+def test_numpy_boolean_options() -> None:
+    """Keep raw off-diagonal values and set relative counts independently."""
+    data = np.array([[np.nan, 1], [np.nan, 2], [-2, 3]])
+    output, *_ = icikt.iciktArray(
+        data, scaleMax=np.bool_(False), diagGood=np.bool_(True)
+    )
+    tau = np.sqrt(2 / 3)
+    np.testing.assert_allclose(output, [[1 / 3, tau], [tau, 1]])
+
+
+@pytest.mark.parametrize("option", ["scaleMax", "diagGood"])
+@pytest.mark.parametrize(
+    "value",
+    ["False", "True", 0, 1, None, np.array(False), np.array([True, False])],
+    ids=[
+        "false-text",
+        "true-text",
+        "zero",
+        "one",
+        "none",
+        "scalar-array",
+        "vector",
+    ],
+)
+def test_invalid_boolean_option(option: str, value: object) -> None:
+    """Reject nonbooleans before reading markers or dispatching comparisons."""
+    markers = iter([0.0])
+    with mock.patch.object(_execution, "map_pairs") as execute:
+        with pytest.raises(TypeError, match=rf"{option}.*boolean"):
+            icikt.iciktArray(
+                np.ones((3, 2)), globalNA=markers, **{option: value}
+            )
+    assert list(markers) == [0.0]
+    execute.assert_not_called()
+
+
 def test_entirely_missing_column() -> None:
     """Undefined pairs leave comparisons between observed samples intact."""
     data = np.array([[1, np.nan, 3], [2, np.nan, 2], [3, np.nan, 1]])

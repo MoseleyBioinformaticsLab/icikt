@@ -63,6 +63,7 @@ except ImportError as exc:
 
 
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
+_Boolean: TypeAlias = bool | np.bool_
 _Indices: TypeAlias = Sequence[int] | NDArray[np.integer[Any]]
 _ColumnSelection: TypeAlias = int | float | tuple[_Indices, _Indices]
 _PairResult: TypeAlias = tuple[float, float, float]
@@ -250,8 +251,8 @@ def iciktArray(  # noqa: N802, PLR0917
     dataArray: NDArray[_Real],  # noqa: N803
     globalNA: Iterable[float] = _defaults.MISSING_MARKERS,  # noqa: N803
     perspective: _validation.Perspective = _defaults.PERSPECTIVE,
-    scaleMax: bool = _defaults.SCALE_MAX,  # noqa: N803
-    diagGood: bool = _defaults.RELATIVE_DIAGONAL,  # noqa: N803
+    scaleMax: _Boolean = _defaults.SCALE_MAX,  # noqa: N803
+    diagGood: _Boolean = _defaults.RELATIVE_DIAGONAL,  # noqa: N803
     chunkSize: int = _defaults.CHUNK_SIZE,  # noqa: N803
     includeOnly: _ColumnSelection | None = None,  # noqa: N803
     nProcess: int | str = _defaults.WORKERS,  # noqa: N803
@@ -305,16 +306,19 @@ def iciktArray(  # noqa: N802, PLR0917
             one-dimensional sequences of equal length.
         TypeError: If the input is not a NumPy array with an integer or
             floating-point dtype, the indices contain noninteger values,
-            or the worker count or chunk size has an unsupported type.
+            ``scaleMax`` or ``diagGood`` is not a boolean, or the worker
+            count or chunk size has an unsupported type.
         IndexError: If a paired index falls outside the input columns.
     """
     _validation.validate_perspective(perspective)
     _validation.validate_matrix(dataArray)
+    scale_max = _validation.boolean_option(scaleMax, name="scaleMax")
+    relative_diagonal = _validation.boolean_option(diagGood, name="diagGood")
     chunk_size = _validation.positive_count(chunkSize, name="chunkSize")
     workers = _validation.worker_count(nProcess)
     size = dataArray.shape[1]
     pair_indices = _column_pairs(
-        size, includeOnly, include_diagonal=not diagGood
+        size, includeOnly, include_diagonal=not relative_diagonal
     )
 
     data = dataArray
@@ -350,13 +354,13 @@ def iciktArray(  # noqa: N802, PLR0917
         p_values[first, second] = p_values[second, first] = p_value
         tau_maxima[first, second] = tau_maxima[second, first] = tau_max
 
-    if scaleMax:
+    if scale_max:
         scale = np.nanmax(tau_maxima)
         output = correlations / scale
     else:
         output = correlations
 
-    if diagGood:
+    if relative_diagonal:
         observed_counts = np.sum(~missing_mask, axis=0)
         np.fill_diagonal(output, observed_counts / max(observed_counts))
 

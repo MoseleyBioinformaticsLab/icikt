@@ -216,25 +216,25 @@ def test_left_censor_stdout(
 
 
 @pytest.mark.parametrize(
-    "command, option",
+    "command, option, value",
     [
-        ("iciktArray", "data-format"),
-        ("iciktArray", "replace"),
-        ("iciktArray", "mode"),
-        ("iciktArray", "scale"),
-        ("iciktArray", "diag"),
-        ("iciktArray", "chunk"),
-        ("leftCensor", "data-format"),
-        ("leftCensor", "replace"),
+        ("iciktArray", "data-format", "bad-value"),
+        ("iciktArray", "replace", "bad-value"),
+        ("iciktArray", "mode", "bad-value"),
+        ("iciktArray", "scale", "false"),
+        ("iciktArray", "diag", "0"),
+        ("iciktArray", "chunk", "bad-value"),
+        ("leftCensor", "data-format", "bad-value"),
+        ("leftCensor", "replace", "bad-value"),
     ],
 )
 def test_invalid_option(
-    sample_csv: pathlib.Path, command: str, option: str
+    sample_csv: pathlib.Path, command: str, option: str, value: str
 ) -> None:
     """Identify the option and the value that failed validation."""
-    stderr = _cli_error(command, str(sample_csv), f"--{option}=bad-value")
+    stderr = _cli_error(command, str(sample_csv), f"--{option}={value}")
     assert f"--{option}" in stderr
-    assert "bad-value" in stderr
+    assert value in stderr
 
 
 def test_missing_sample_file(

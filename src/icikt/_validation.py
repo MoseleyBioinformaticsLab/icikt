@@ -94,6 +94,19 @@ def validate_perspective(value: object, *, name: str = "perspective") -> None:
         raise ValueError(f"Invalid {name} {value!r}. Use local or global.")
 
 
+def boolean_option(
+    value: object, *, name: str, parse_text: bool = False
+) -> bool:
+    """Accept boolean scalars and optionally parse their CLI spellings."""
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if parse_text and isinstance(value, str):
+        if value in ("True", "False"):
+            return value == "True"
+        raise ValueError(f"Invalid {name} {value!r}. Use True or False.")
+    raise TypeError(f"{name} must be a boolean, got {type(value).__name__}")
+
+
 def positive_count(value: SupportsIndex, *, name: str) -> int:
     """Accept integer counts without rounding or treating booleans as counts."""
     message = f"Invalid {name} {value!r}. Use a positive integer."

@@ -141,14 +141,6 @@ def main() -> None:
             sys.exit(1)
 
     if args["iciktArray"]:
-        for option in ("--scale", "--diag"):
-            if args[option] not in ("True", "False"):
-                logging.error(
-                    "Invalid %s %r. Use True or False.", option, args[option]
-                )
-                sys.exit(1)
-            args[option] = args[option] == "True"
-
         try:
             chunk_size = int(args["--chunk"])
         except ValueError:
@@ -159,6 +151,12 @@ def main() -> None:
 
         try:
             _validation.validate_perspective(args["--mode"], name="--mode")
+            scale_max = _validation.boolean_option(
+                args["--scale"], name="--scale", parse_text=True
+            )
+            relative_diagonal = _validation.boolean_option(
+                args["--diag"], name="--diag", parse_text=True
+            )
             chunk_size = _validation.positive_count(chunk_size, name="--chunk")
             workers = _validation.worker_count(
                 args["--nprocess"], name="--nprocess"
@@ -172,8 +170,8 @@ def main() -> None:
                 dataArray=data,
                 globalNA=markers,
                 perspective=args["--mode"],
-                scaleMax=args["--scale"],
-                diagGood=args["--diag"],
+                scaleMax=scale_max,
+                diagGood=relative_diagonal,
                 chunkSize=chunk_size,
                 includeOnly=args["--include"],
                 nProcess=workers,

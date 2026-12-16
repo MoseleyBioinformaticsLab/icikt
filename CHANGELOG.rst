@@ -244,6 +244,14 @@ Fixed
   exits with status 1 for nonpositive counts. Worker counts still
   accept integer strings and ``"all"``. Other strings still trigger a
   warning and select one worker.
+- Fixed ``iciktArray()`` silently enabling scaling or relative diagonals
+  when passed the string ``"False"``. Both options now require Python or
+  NumPy boolean scalars. Other types raise ``TypeError`` before filtering
+  or starting workers. Use ``scaleMax=False`` and ``diagGood=False`` in
+  Python. The shared validator still accepts the case-sensitive strings
+  ``True`` and ``False`` for the CLI's ``--scale`` and ``--diag`` options.
+  The API reference distinguishes ``bool`` from ``numpy.bool_`` in both
+  parameter annotations.
 
 1.7.1 (2026-12-09)
 ------------------
