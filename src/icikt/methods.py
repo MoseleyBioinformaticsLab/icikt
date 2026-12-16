@@ -255,15 +255,15 @@ def _column_pairs(
     return pairs
 
 
-def iciktArray(
-    dataArray: NDArray[_Real],
-    globalNA: Iterable[float] = [float("nan"), float("inf"), 0.0],
+def iciktArray(  # noqa: N802, PLR0917
+    dataArray: NDArray[_Real],  # noqa: N803
+    globalNA: Iterable[float] = [float("nan"), float("inf"), 0.0],  # noqa: N803
     perspective: _Perspective = "global",
-    scaleMax: bool = True,
-    diagGood: bool = True,
-    chunkSize: int = 1,
-    includeOnly: _ColumnSelection | None = None,
-    nProcess: int | str = 1,
+    scaleMax: bool = True,  # noqa: N803
+    diagGood: bool = True,  # noqa: N803
+    chunkSize: int = 1,  # noqa: N803
+    includeOnly: _ColumnSelection | None = None,  # noqa: N803
+    nProcess: int | str = 1,  # noqa: N803
 ) -> tuple[
     NDArray[np.float64],
     NDArray[np.float64],
@@ -334,7 +334,7 @@ def iciktArray(
                 workers = 1
 
     data = dataArray
-    missing_mask = utility.setupMissingMatrix(data, globalNA)
+    missing_mask = utility.missing_value_mask(data, globalNA)
     if perspective == "local" and missing_mask.any():
         if np.issubdtype(data.dtype, np.inexact):
             data = data.copy()

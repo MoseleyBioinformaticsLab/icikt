@@ -68,10 +68,10 @@ _Count: TypeAlias = int | np.intp
 _ClassCounts: TypeAlias = tuple[_Count, _Count, Hashable]
 
 
-def leftCensorTest(
-    dataArray: NDArray[np.floating[Any]],
-    globalNA: Iterable[float] = [float("nan"), float("inf"), 0],
-    sampleClasses: NDArray[np.generic] | None = None,
+def leftCensorTest(  # noqa: N802
+    dataArray: NDArray[np.floating[Any]],  # noqa: N803
+    globalNA: Iterable[float] = [float("nan"), float("inf"), 0],  # noqa: N803
+    sampleClasses: NDArray[np.generic] | None = None,  # noqa: N803
 ) -> tuple[_BinomialResult, list[_ClassCounts]]:
     """Test whether incomplete features tend to have low observed values.
 
@@ -107,7 +107,7 @@ def leftCensorTest(
         cls: np.where(classes == cls)[0] for cls in set(classes.flat)
     }
 
-    missing_mask = utility.setupMissingMatrix(dataArray, globalNA)
+    missing_mask = utility.missing_value_mask(dataArray, globalNA)
     data = dataArray
     data[missing_mask] = float("nan")
 
@@ -122,7 +122,7 @@ def leftCensorTest(
 
         incomplete_rows = class_data[missing_counts > 0, :]
 
-        sample_medians = calcMatrixMedians(class_data)
+        sample_medians = calculate_matrix_medians(class_data)
 
         median_matrix = np.tile(sample_medians, (incomplete_rows.shape[0], 1))
         below_median = incomplete_rows < median_matrix
@@ -142,14 +142,14 @@ def leftCensorTest(
     return binomial_result, class_counts
 
 
-def calcMatrixMedians(
-    inMatrix: NDArray[np.integer[Any] | np.floating[Any]],
+def calculate_matrix_medians(
+    data: NDArray[np.integer[Any] | np.floating[Any]],
     use: Literal["row", "col"] = "col",
 ) -> NDArray[np.floating[Any]]:
     """Calculate sample or feature medians, ignoring NaNs.
 
     Args:
-        inMatrix: Matrix with features in rows and samples in columns.
+        data: Matrix with features in rows and samples in columns.
         use: Select ``"col"`` for sample medians or ``"row"`` for feature
             medians.
 
@@ -157,5 +157,5 @@ def calcMatrixMedians(
         A vector with one median per selected column or row. An all-NaN
         column or row has a NaN median.
     """
-    matrix = inMatrix.T if use == "row" else inMatrix
+    matrix = data.T if use == "row" else data
     return np.nanmedian(matrix, axis=0)

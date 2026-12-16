@@ -112,6 +112,12 @@ Changed
   and rank private copies of the selected columns. Added tests for
   concurrent calls, shared input preservation, setup errors, and
   interruption during computation.
+- Renamed two module helpers and their parameters. In ``icikt.utility``,
+  ``setupMissingMatrix`` became ``missing_value_mask(data, markers)``. In
+  ``icikt.left_censorship``, ``calcMatrixMedians`` became
+  ``calculate_matrix_medians(data, use)``. Limited Ruff exceptions to the
+  existing camelCase names and positional arguments in the signatures
+  of ``iciktArray()`` and ``leftCensorTest()``.
 
 Removed
 ~~~~~~~

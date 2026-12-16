@@ -45,29 +45,29 @@ import numpy as np
 from numpy.typing import NDArray
 
 
-def setupMissingMatrix(
-    dataArray: NDArray[np.integer[Any] | np.floating[Any]],
-    globalNA: Iterable[float] = [float("nan"), float("inf"), 0],
+def missing_value_mask(
+    data: NDArray[np.integer[Any] | np.floating[Any]],
+    markers: Iterable[float] = [float("nan"), float("inf"), 0],
 ) -> NDArray[np.bool_]:
     """Mark entries that match any missing-value marker.
 
     Args:
-        dataArray: Matrix with features in rows and samples in columns.
-        globalNA: Markers to match across all samples. NaN matches NaNs,
+        data: Matrix with features in rows and samples in columns.
+        markers: Markers to match across all samples. NaN matches NaNs,
             either infinity matches both signs, and finite values match
             by equality.
 
     Returns:
-        A boolean mask with the same shape as ``dataArray``. True marks
+        A boolean mask with the same shape as ``data``. True marks
         a missing value. The input matrix is unchanged.
     """
-    missing_mask = np.full(shape=dataArray.shape, fill_value=False, dtype=bool)
-    for marker in globalNA:
+    missing_mask = np.full(shape=data.shape, fill_value=False, dtype=bool)
+    for marker in markers:
         if np.isnan(marker):
-            missing_mask[np.isnan(dataArray)] = True
+            missing_mask[np.isnan(data)] = True
         elif np.isinf(marker):
-            missing_mask[np.isinf(dataArray)] = True
+            missing_mask[np.isinf(data)] = True
         else:
-            missing_mask[dataArray == marker] = True
+            missing_mask[data == marker] = True
 
     return missing_mask

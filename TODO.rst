@@ -10,7 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Resolve remaining Ruff findings before enabling the CI check.
 - Run Ruff, ``cython-lint``, reusable test jobs, and coverage on pull
   requests, pushes to ``main``, and manual runs. Test each supported Python
   on Linux and the oldest and newest on macOS and Windows. Exercise minimum
@@ -58,6 +57,7 @@ Change
 - Map ``icikt()``, ``iciktArray()``, ``leftCensorTest()``, camelCase
   keywords, tuple unpacking, and existing CLI invocations to the 2.0 API.
   Decide which names and calling conventions to retain as aliases.
+  Remove the corresponding Ruff exceptions as legacy signatures retire.
 - Resolve the default perspective explicitly. R's ``ici_kt()`` defaults
   to local and ``ici_kendalltau()`` to global. Python 1.7.1 defaults to
   global for both. Make both analyses reproducible with explicit options.
