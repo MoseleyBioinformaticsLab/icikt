@@ -175,6 +175,22 @@ Breaking changes
      # 2.0
      from icikt import ici_kt as pair_correlation
 
+- In the global perspective, the default for ``ici_kendalltau()`` and
+  ``icikt iciktArray``, values matching ``global_na`` are now missing in
+  each comparison, as in R and the local perspective. Previously they
+  were excluded only from the diagonal counts and compared as ordinary
+  values. With the default markers, ``[0, -2, 4, 6]`` against
+  ``[1, 2, 3, 4]`` now gives raw tau 1 instead of 2/3. To compare zeros,
+  infinities, or other markers as observations, leave them out of
+  ``global_na``. NaN-only markers reproduce the previous off-diagonal
+  results, and diagonal counts then include the other values.
+
+  .. code:: python
+
+     result = icikt.ici_kendalltau(data, global_na=[numpy.nan])
+
+  On the command line, pass ``--replace=nan``.
+
 Added
 ~~~~~
 
@@ -299,6 +315,10 @@ Added
   Its validation and re-ranking add about 0.4 ms per pair, while the exact
   calculation takes 0.02 to 0.2 ms for 5 to 33 features. Exact pairs
   therefore take two to three times as long as asymptotic pairs.
+- Extended the R fixture with a matrix containing zero, both infinities,
+  and a custom marker. Tests compare it with R under the default, custom,
+  and disabled markers in both perspectives, and check each marker type
+  on integer and floating-point inputs.
 
 Changed
 ~~~~~~~

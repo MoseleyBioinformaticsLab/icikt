@@ -130,6 +130,30 @@ def test_matrix(
     assert result.compared.all()
 
 
+def test_missing_markers(r_reference: dict[str, Any]) -> None:
+    """Replace zero, infinities, and custom markers in both perspectives.
+
+    R always uses the asymptotic test, including for untied self-pairs.
+    """
+    reference = r_reference["matrices"]["markers"]
+    data = np.array(reference["data"], dtype=float)
+
+    for expected in reference["cases"]:
+        global_na = np.array(expected["global_na"], dtype=float)
+        keep = ~_missing.missing_value_mask(data, global_na).T
+        np.testing.assert_array_equal(keep, expected["keep"])
+
+        result = icikt.ici_kendalltau(
+            data,
+            global_na=global_na,
+            perspective=expected["perspective"],
+            diag_good=False,
+            method="asymptotic",
+        )
+
+        _assert_matrices(result, expected)
+
+
 @pytest.mark.parametrize("scaling", ["scaled", "unscaled"])
 def test_relative_diagonal(r_reference: dict[str, Any], scaling: str) -> None:
     """Fill the diagonal from observed counts after scaling the pairs."""

@@ -168,12 +168,12 @@ def ici_kendalltau(
             DataFrame. A table's column labels must be unique.
         global_na: Iterable of integer or floating-point markers. Defaults
             to NaN, both signs of infinity, and zero. Pass an empty
-            iterable to disable marker replacement.
-        perspective: ``"global"`` uses the marker mask only for diagonal
-            counts and passes the original values to each comparison.
-            ``"local"`` converts marked values to NaN and drops features
-            missing from both samples in each pair. The default matches
-            R's ``ici_kendalltau()``.
+            iterable to disable marker replacement. Comparisons still
+            treat NaN as missing, but diagonal counts then include it.
+        perspective: Both perspectives treat marked values as missing.
+            ``"global"`` keeps every feature in each comparison, and
+            ``"local"`` drops features missing from both samples in each
+            pair. The default matches R's ``ici_kendalltau()``.
         scale_max: Divide all correlations by the largest non-NaN maximum
             tau across the selected pairs. Changing the selection can
             change the scale.
@@ -238,13 +238,8 @@ def ici_kendalltau(
     )
 
     missing_mask = _missing.missing_value_mask(values, global_na)
-    data = (
-        _missing.missing_as_nan(values, missing_mask)
-        if perspective == "local"
-        else values
-    )
     pair_results = _execution.map_pairs(
-        data,
+        _missing.missing_as_nan(values, missing_mask),
         pairs.T,
         compare=functools.partial(
             _compare_vectors,

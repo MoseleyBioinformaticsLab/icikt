@@ -34,6 +34,38 @@ for (scaling in names(matrices$relative)) {
   ]
 }
 
+# jsonlite writes nonfinite numbers as strings only when asked, and NaN rather
+# than NA keeps every encoded value parseable by Python's float().
+encode <- function(values) jsonlite::toJSON(values, na = "string", digits = NA)
+marked <- cbind(
+  a = c(0, -2, 4, 6, Inf, 1),
+  b = c(1, 2, 3, 4, 5, -99),
+  c = c(-Inf, 0, 2, -99, 3, 5)
+)
+marker_sets <- list(
+  default = c(NaN, Inf, 0),
+  custom = c(-Inf, -99),
+  none = numeric(0)
+)
+markers <- list(data = encode(marked), cases = list())
+for (name in names(marker_sets)) {
+  for (perspective in c("global", "local")) {
+    result <- ici_kendalltau(
+      marked,
+      global_na = marker_sets[[name]], perspective = perspective,
+      diag_good = FALSE
+    )
+    markers$cases[[length(markers$cases) + 1]] <- c(
+      list(
+        global_na = encode(marker_sets[[name]]),
+        perspective = perspective
+      ),
+      result[c("cor", "raw", "pvalue", "taumax", "keep")]
+    )
+  }
+}
+matrices$markers <- markers
+
 mixed <- cbind(
   a = c(NA, 2, 3, 4, 5),
   b = c(1, 0, 3, 4, 5),
@@ -90,5 +122,6 @@ jsonlite::write_json(
     inference = list(untied = untied, tied = tied)
   ),
   "test/fixtures/icikendalltau.json",
-  auto_unbox = TRUE, na = "null", digits = NA, pretty = TRUE
+  auto_unbox = TRUE, na = "null", digits = NA, pretty = TRUE,
+  json_verbatim = TRUE
 )

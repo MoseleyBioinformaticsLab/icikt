@@ -710,8 +710,7 @@ def test_matrix_input_unchanged(
     ]
     np.testing.assert_array_equal(view, original)
 
-    local = perspective == "local"
-    columns = np.where(view == 0, np.nan, view) if local else view
+    columns = np.where(view == 0, np.nan, view)
     for result in results:
         for i, j in zip(*selection, strict=True):
             expected = icikt.ici_kt(
@@ -1006,6 +1005,52 @@ def test_icikt_array_local_missing_markers(
 
     assert result.raw[0, 1] == pytest.approx(np.sqrt(2 / 3))
     np.testing.assert_array_equal(array, original)
+
+
+@pytest.mark.parametrize("perspective", ["global", "local"])
+@pytest.mark.parametrize(
+    "value, global_na, tau, observed",
+    [
+        (0, (np.nan, np.inf, 0), 1, 3),
+        (0, (), 2 / 3, 4),
+        (np.inf, (-np.inf,), 1, 3),
+        (np.inf, (0,), 0, 4),
+        (np.nan, (), 1, 4),
+        (99, (99,), 1, 3),
+        (99, (np.nan, np.inf, 0), 0, 4),
+    ],
+    ids=[
+        "zero",
+        "observed-zero",
+        "infinity",
+        "observed-infinity",
+        "unmarked-nan",
+        "sentinel",
+        "observed-sentinel",
+    ],
+)
+def test_missing_markers_in_both_perspectives(
+    perspective: Literal["global", "local"],
+    value: float,
+    global_na: tuple[float, ...],
+    tau: float,
+    observed: int,
+) -> None:
+    """A marked value ranks below the observations it would otherwise top.
+
+    Without a NaN marker, comparisons still treat NaN as missing while the
+    diagonal counts it as observed.
+    """
+    data = np.array([[value, 1], [-2, 2], [4, 3], [6, 4]])
+    arrays = [data, data.astype(np.int64)] if np.isfinite(value) else [data]
+
+    for array in arrays:
+        result = icikt.ici_kendalltau(
+            array, global_na=global_na, perspective=perspective
+        )
+
+        assert result.raw[0, 1] == pytest.approx(tau)
+        np.testing.assert_array_equal(np.diag(result.cor), [observed / 4, 1])
 
 
 def test_icikt_array_local_all_rows_jointly_missing() -> None:
