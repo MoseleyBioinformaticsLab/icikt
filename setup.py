@@ -47,8 +47,8 @@ trace_macros = [("CYTHON_TRACE_NOGIL", "1"), ("CYTHON_USE_SYS_MONITORING", "0")]
 
 ext_modules = [
     setuptools.Extension(
-        "icikt.c_kendall_dis",
-        sources=["src/icikt/c_kendall_dis.pyx"],
+        "icikt._discordance",
+        sources=["src/icikt/_discordance.pyx"],
         include_dirs=[np.get_include()],
         define_macros=trace_macros if trace else [],
     )

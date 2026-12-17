@@ -20,33 +20,14 @@ Add
 Change
 ~~~~~~
 
-- Rewrite the SciPy-derived discordance counter independently in Cython
-  as a plain Fenwick tree over dense y ranks that queries each x group
-  before inserting it. Give the extension a private module name. Document
-  the algorithm and how it excludes ties, retain applicable third-party
-  notices, and use public dependency APIs.
-
-Security
-~~~~~~~~
-
-- Prevent out-of-bounds access in the Cython counter. Validate buffer
-  lengths and rank ranges before entering unchecked loops. The current
-  counter loops forever on a zero rank and reads past ``y`` when it is
-  shorter than ``x``. Verify that indices and counters can represent the
-  largest supported inputs.
-
-Add
-~~~
-
-- Add exhaustive small cases and seeded stress tests comparing native
-  counts with the independent pair counter. Profile copies, allocations,
-  and Python calls before moving more work into Cython. Ranking takes
-  about 70% of a call at 100,000 features. Only its second sort must be
-  stable, so the first can use NumPy's unstable sort, which is about
-  twice as fast. Avoid the 0.4 ms that SciPy's public ``kendalltau()``
-  adds to each exact p-value and the 0.06 ms of ``scipy.stats.norm`` in
-  each asymptotic p-value. Document that forced exact p-values take cubic
-  time, for example 1.6 s at 1,000 features and 46 s at 3,000.
+- Profile copies, allocations, and Python calls before moving more work
+  into Cython. Ranking takes about 70% of a call at 100,000 features.
+  Only its second sort must be stable, so the first can use NumPy's
+  unstable sort, which is about twice as fast. Avoid the 0.4 ms that
+  SciPy's public ``kendalltau()`` adds to each exact p-value and the
+  0.06 ms of ``scipy.stats.norm`` in each asymptotic p-value. Document
+  that forced exact p-values take cubic time, for example 1.6 s at 1,000
+  features and 46 s at 3,000.
 
 3. R feature parity
 ^^^^^^^^^^^^^^^^^^^

@@ -58,10 +58,10 @@ jobs:
 
           import numpy
           import scipy
-          from icikt import c_kendall_dis
+          from icikt import _discordance
 
           print(f"NumPy {numpy.__version__}, SciPy {scipy.__version__}")
-          print(c_kendall_dis.__file__)
-          assert isinstance(c_kendall_dis.__spec__.loader, ExtensionFileLoader)
+          print(_discordance.__file__)
+          assert isinstance(_discordance.__spec__.loader, ExtensionFileLoader)
       - name: Run tests
         run: python -m pytest --durations=10

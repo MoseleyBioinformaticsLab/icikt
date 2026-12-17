@@ -34,6 +34,40 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
+# _tie_counts() and the joint tie and variance terms of tau_b() are adapted
+# from scipy.stats.kendalltau(), which is distributed under this license:
+#
+# Copyright (c) 2001-2002 Enthought, Inc.  2003-2019, SciPy Developers.
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions
+# are met:
+#
+# 1. Redistributions of source code must retain the above copyright
+#    notice, this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above
+#    copyright notice, this list of conditions and the following
+#    disclaimer in the documentation and/or other materials provided
+#    with the distribution.
+#
+# 3. Neither the name of the copyright holder nor the names of its
+#    contributors may be used to endorse or promote products derived
+#    from this software without specific prior written permission.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+# "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+# LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+# A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+# OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+# SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+# LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+# DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+# THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+# (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+#
 """Compute Kendall's tau-b, its p-value, and its upper bound for two samples."""
 
 from __future__ import annotations
@@ -48,10 +82,10 @@ from scipy import stats
 from icikt import _validation
 
 try:
-    import icikt.c_kendall_dis as _extension
+    import icikt._discordance as _extension
 except ImportError as exc:
     msg = (
-        "Could not load the icikt.c_kendall_dis extension. Reinstall icikt "
+        "Could not load the icikt._discordance extension. Reinstall icikt "
         "or rebuild it from the project root with 'python -m pip install -e .'."
     )
     raise ImportError(msg) from exc
@@ -106,7 +140,7 @@ def tau_b(
     so remove any that the perspective excludes beforehand. Both input
     vectors are unchanged. Validate the inference options beforehand.
     Pair counts and their products are exact integers. The int64 counts
-    of the native counter and tie groups limit samples to about three
+    of discordant pairs and tie groups limit samples to about three
     billion features.
 
     The ``"auto"`` method uses the exact test for samples without ties
@@ -140,7 +174,7 @@ def tau_b(
     order, x = _sorted_ranks(x[order], x_missing)
     y = y[order]
 
-    discordant = _extension.kendall_dis(x, y)
+    discordant = _extension.count_discordant(x, y)
 
     group_boundaries = np.r_[True, (x[1:] != x[:-1]) | (y[1:] != y[:-1]), True]
     group_sizes = np.diff(np.nonzero(group_boundaries)[0]).astype(

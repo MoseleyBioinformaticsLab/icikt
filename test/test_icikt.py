@@ -63,7 +63,7 @@ from icikt import _validation
 def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
     """An unavailable extension should explain how to rebuild it."""
     monkeypatch.delitem(sys.modules, "icikt._kendall")
-    monkeypatch.setitem(sys.modules, "icikt.c_kendall_dis", None)
+    monkeypatch.setitem(sys.modules, "icikt._discordance", None)
 
     with pytest.raises(ImportError, match="python -m pip install") as error:
         importlib.import_module("icikt._kendall")

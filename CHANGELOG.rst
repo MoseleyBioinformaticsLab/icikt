@@ -191,6 +191,10 @@ Breaking changes
 
   On the command line, pass ``--replace=nan``.
 
+- Replaced the ``icikt.c_kendall_dis`` extension and its
+  ``kendall_dis()`` function with the private ``icikt._discordance``
+  module. Use ``icikt.ici_kt()`` for pair statistics.
+
 Added
 ~~~~~
 
@@ -340,6 +344,11 @@ Added
   times faster with ties, so the Cython rewrite will keep it. Counting
   takes about 14% of an ``ici_kt()`` call at 100,000 features and
   ranking about 70%.
+- Tested the native discordance counter against the independent pair
+  counter on every aligned pair of vectors of up to four features over
+  NaN, 0, and 1, and on seeded samples of up to 400 features with and
+  without ties. Tests also cover invalid ranks and buffers, and the
+  Cython coverage build reaches every line of the counter.
 
 Changed
 ~~~~~~~
@@ -447,6 +456,15 @@ Changed
   the CLI. Results and public signatures are unchanged. Tested that
   local preparation keeps integers beyond floating-point precision
   distinct and leaves the input unchanged.
+- Rewrote the discordance counter in Cython from the definition of a
+  discordant pair instead of adapting SciPy's. It keeps a Fenwick tree
+  over ``y`` ranks, without SciPy's cache-skipping layout, and documents
+  how ties are excluded. SciPy's license notice moved to ``_kendall.py``,
+  which still adapts the tie and variance calculations of
+  ``scipy.stats.kendalltau()``. Counts are unchanged. Up to 100,000
+  features the counter takes at most about as long as before, and up
+  to 40% less. At 10 million untied features it is 1.4 to 2.8 times
+  slower, which adds 7 to 14% to an ``ici_kt()`` call.
 
 Removed
 ~~~~~~~
@@ -520,6 +538,15 @@ Fixed
   for example from 0.2059055 to 0.2058988 for two tie groups of 50,000
   in each sample. Pair counts and their products are now exact integers.
   Results for shorter samples are unchanged.
+
+Security
+~~~~~~~~
+
+- The discordance counter now checks lengths, order, and rank range
+  before entering its unchecked loops. The previous counter looped
+  indefinitely on a zero rank and read past the end of ``y`` when it
+  was shorter than ``x``. The package always passed valid ranks, but the
+  extension could be called directly.
 
 1.7.1 (2026-12-09)
 ------------------

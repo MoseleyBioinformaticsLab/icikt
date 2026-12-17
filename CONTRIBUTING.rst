@@ -60,7 +60,7 @@ extension and check which binary a fresh interpreter loads.
 .. code:: bash
 
    python -m pip install --no-deps -e .
-   python -c "from icikt import c_kendall_dis; print(c_kendall_dis.__file__)"
+   python -c "from icikt import _discordance; print(_discordance.__file__)"
 
 Edit the ``.pyx`` source directly. Leave generated C files and compiled
 extensions out of your changes.

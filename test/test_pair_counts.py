@@ -44,9 +44,11 @@ import math
 from typing import Any, Literal, NamedTuple
 
 import numpy as np
+from numpy.typing import NDArray
 import pytest
 
 import icikt
+from icikt import _discordance
 
 
 class _PairCounts(NamedTuple):
@@ -287,3 +289,79 @@ def test_rank_invariance(perspective: Literal["global", "local"]) -> None:
             )
             == expected
         )
+
+
+def _sorted_ranks(
+    x: Sequence[float], y: Sequence[float]
+) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
+    """Rank each sample from 1 with NaN lowest, then sort by x and y."""
+    x_ranks, y_ranks = (
+        np.unique(
+            np.where(np.isnan(values), -np.inf, values), return_inverse=True
+        )[1]
+        + 1
+        for values in (np.array(x, dtype=float), np.array(y, dtype=float))
+    )
+    order = np.lexsort((y_ranks, x_ranks))
+    return x_ranks[order], y_ranks[order]
+
+
+def test_native_short_vectors() -> None:
+    """Exhaust aligned vectors of up to four features over three values."""
+    for size in range(5):
+        vectors = itertools.product((math.nan, 0, 1), repeat=size)
+        for x, y in itertools.product(vectors, repeat=2):
+            assert (
+                _discordance.count_discordant(*_sorted_ranks(x, y))
+                == _count_pairs(x, y, "global").discordant
+            ), (x, y)
+
+
+@pytest.mark.parametrize("levels", [2, 10, None], ids=["2", "10", "untied"])
+def test_native_random_vectors(levels: int | None) -> None:
+    """Match the pair counter on longer samples with missing values."""
+    rng = np.random.default_rng(2718)
+    for size in (40, 150, 400):
+        if levels is None:
+            x, y = rng.random((2, size))
+        else:
+            x, y = rng.integers(0, levels, (2, size)).astype(float)
+        x[rng.random(size) < 0.2] = math.nan
+        y[rng.random(size) < 0.2] = math.nan
+        assert (
+            _discordance.count_discordant(*_sorted_ranks(x, y))
+            == _count_pairs(x.tolist(), y.tolist(), "global").discordant
+        )
+
+
+@pytest.mark.parametrize(
+    "x, y, message",
+    [
+        ([1, 2], [1], "same length"),
+        ([1], [1, 1], "same length"),
+        ([2, 1], [1, 1], "ascending"),
+        ([1, 2], [0, 1], "between 1"),
+        ([1, 2], [1, -1], "between 1"),
+        ([1, 2], [1, 3], "between 1"),
+    ],
+    ids=["short-y", "short-x", "unsorted", "zero", "negative", "too-large"],
+)
+def test_native_invalid_ranks(x: list[int], y: list[int], message: str) -> None:
+    """Reject ranks that would read past the input or loop indefinitely."""
+    with pytest.raises(ValueError, match=message):
+        _discordance.count_discordant(
+            np.array(x, dtype=np.intp), np.array(y, dtype=np.intp)
+        )
+
+
+def test_native_buffers() -> None:
+    """Accept read-only ranks but reject other dtypes and strided views."""
+    x = np.arange(1, 5, dtype=np.intp)
+    y = x[::-1].copy()
+    x.flags.writeable = y.flags.writeable = False
+
+    assert _discordance.count_discordant(x, y) == 6
+    with pytest.raises(ValueError, match="dtype mismatch"):
+        _discordance.count_discordant(x.astype(float), y)
+    with pytest.raises(ValueError, match="contiguous"):
+        _discordance.count_discordant(np.repeat(x, 2)[::2], y)
