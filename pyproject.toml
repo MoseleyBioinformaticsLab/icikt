@@ -53,6 +53,7 @@ classifiers = [
   "Programming Language :: Python :: 3.14",
   "Programming Language :: Python :: 3.15",
   "Programming Language :: Python :: Implementation :: CPython",
+  "Typing :: Typed",
 ]
 
 [project.scripts]
@@ -73,6 +74,9 @@ include-package-data = true
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["icikt*"]
+
+[tool.setuptools.package-data]
+icikt = ["py.typed"]
 
 [tool.setuptools.exclude-package-data]
 icikt = [".gitkeep", "*.c"]
@@ -216,6 +220,8 @@ order-by-type = false
 banned-from = [
   "dataclasses",
   "datetime",
+  "icikt._censoring",
+  "icikt._correlations",
   "icikt._defaults",
   "icikt._execution",
   "icikt._kendall",
@@ -224,8 +230,6 @@ banned-from = [
   "icikt._selection",
   "icikt._validation",
   "icikt.c_kendall_dis",
-  "icikt.left_censorship",
-  "icikt.methods",
   "icikt.version",
   "numpy",
   "pandas",

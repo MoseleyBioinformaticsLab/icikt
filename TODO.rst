@@ -4,17 +4,7 @@ TODO
 2.0.0
 -----
 
-1. Statistical tests and API design
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-Change
-~~~~~~
-
-- Publish the supported names through ``__all__``, grouped by API role.
-  Ship ``py.typed`` and check annotations on array inputs, options, and
-  return types through runtime introspection and the API documentation.
-
-2. Input handling and numerical correctness
+1. Input handling and numerical correctness
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Add
@@ -50,7 +40,7 @@ Fix
   observations and require a maximum tau of one for 100,000 distinct
   values in identical order.
 
-3. Cython rewrite
+2. Cython rewrite
 ^^^^^^^^^^^^^^^^^
 
 Change
@@ -83,7 +73,7 @@ Add
   that SciPy's public ``kendalltau()`` adds to each exact p-value and
   the 0.06 ms of ``scipy.stats.norm`` in each asymptotic p-value.
 
-4. R feature parity
+3. R feature parity
 ^^^^^^^^^^^^^^^^^^^
 
 Fix
@@ -145,7 +135,7 @@ Add
   fixture and check 1,520 successes in 1,900 trials. Include regression
   tests for the verified censoring counts in both yeast sample classes.
 
-5. Matrix execution and diagnostics
+4. Matrix execution and diagnostics
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change
@@ -179,7 +169,7 @@ Add
   progress controls. Test file output, memory pressure warnings, and
   platforms without memory counters. Keep library calls quiet by default.
 
-6. Command line and compatibility
+5. Command line and compatibility
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change
@@ -212,7 +202,7 @@ Add
   precision, and missing-value encoding. Define output naming, overwrite
   behavior, and cleanup after failed writes. Keep progress on stderr.
 
-7. Benchmarks and documentation
+6. Benchmarks and documentation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Add
@@ -264,7 +254,7 @@ Change
   relevant guide sections from the changelog. Restate unreleased entries
   that refer to 1.x names in terms of the 2.0 API.
 
-8. Release verification and publication
+7. Release verification and publication
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change

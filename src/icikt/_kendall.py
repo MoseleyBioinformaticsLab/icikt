@@ -61,7 +61,7 @@ _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 
 def _sorted_ranks(
     values: NDArray[_Real],
-    missing_count: int,
+    missing_count: int | np.integer[Any],
 ) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
     """Return a stable sort order and one-based dense ranks in that order.
 

@@ -132,13 +132,25 @@ Breaking changes
 - ``icikt iciktArray --nprocess`` now rejects values other than positive
   integers and ``all`` and exits with status 1. It previously warned and
   used one worker.
-- Removed ``icikt.utility.setupMissingMatrix()`` and renamed
-  ``icikt.left_censorship.calcMatrixMedians()`` to
-  ``calculate_matrix_medians(data, use)``. The package namespace exported
-  neither helper. Analyses still read markers from ``global_na``. To build
-  the same mask directly, combine ``numpy.isnan(data)`` for NaN,
+- Removed ``icikt.utility.setupMissingMatrix()`` and
+  ``icikt.left_censorship.calcMatrixMedians()``. The package namespace
+  exported neither helper. Analyses still read markers from ``global_na``.
+  To build the same mask directly, combine ``numpy.isnan(data)`` for NaN,
   ``numpy.isinf(data)`` for either infinity, and ``data == marker`` for
-  each finite marker.
+  each finite marker. For sample medians that ignore NaNs, use
+  ``numpy.nanmedian(data, axis=0)``.
+- Renamed the ``icikt.methods`` and ``icikt.left_censorship`` modules to
+  private modules. Import the supported functions and result types from
+  ``icikt``, which lists them in ``__all__``. The command-line entry point
+  is unchanged.
+
+  .. code:: python
+
+     # 1.x
+     from icikt.methods import icikt as pair_correlation
+
+     # 2.0
+     from icikt import ici_kt as pair_correlation
 
 Added
 ~~~~~
@@ -227,6 +239,12 @@ Added
   continuity correction. For tie groups of three or more in both samples,
   R's ``ici_kt()`` understates the variance, so these cases use base R's
   ``cor.test()`` as the reference.
+- Shipped the ``py.typed`` marker so that type checkers use the package's
+  annotations, and added the ``Typing :: Typed`` classifier. Tests resolve
+  the annotations of every public function and result at runtime. They
+  also check that defaults fall within the annotated choices, that options
+  are keyword-only, and that ``__all__`` matches the public names. mypy
+  2.5 accepts typical calls and rejects misspelled options and fields.
 - Added comparisons with R's relative diagonals, with and without scaling,
   to the offline ``ICIKendallTau`` fixture.
 - Measured the cost of SciPy's public ``kendalltau()`` for exact p-values.

@@ -34,11 +34,27 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Compute information-content-informed Kendall correlations between samples."""
+"""Compute information-content-informed Kendall correlations between samples.
 
-from icikt._results import ICIKendallTauResult as ICIKendallTauResult
-from icikt._results import ICIKtResult as ICIKtResult
-from icikt.left_censorship import test_left_censorship as test_left_censorship
-from icikt.methods import ici_kendalltau as ici_kendalltau
-from icikt.methods import ici_kt as ici_kt
-from icikt.version import __version__ as __version__
+Import the supported functions and result types from ``icikt`` itself. The
+private modules that implement them can change without notice.
+"""
+
+from icikt._censoring import test_left_censorship
+from icikt._correlations import ici_kendalltau
+from icikt._correlations import ici_kt
+from icikt._results import ICIKendallTauResult
+from icikt._results import ICIKtResult
+from icikt.version import __version__
+
+__all__ = [  # noqa: RUF022 - Exports are grouped by API role.
+    "__version__",
+    # Correlations
+    "ici_kt",
+    "ici_kendalltau",
+    # Results
+    "ICIKtResult",
+    "ICIKendallTauResult",
+    # Left censoring
+    "test_left_censorship",
+]

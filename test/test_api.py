@@ -1,0 +1,134 @@
+# A modified Clear BSD License
+#
+# Copyright (c) 2021, Praneeth S. Bhatt, Robert M. Flight, Hunter N.B. Moseley
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted (subject to the limitations in the disclaimer
+# below) provided that the following conditions are met:
+#
+# * Redistributions of source code must retain the above copyright notice, this
+#   list of conditions and the following disclaimer.
+#
+# * Redistributions in binary form must reproduce the above copyright notice,
+#   this list of conditions and the following disclaimer in the documentation
+#   and/or other materials provided with the distribution.
+#
+# * Neither the name of the copyright holder nor the names of its contributors
+#   may be used to endorse or promote products derived from this software
+#   without specific prior written permission.
+#
+# * If the source code is used in a published work, then proper citation of the
+#   source code must be included with the published work.
+#
+# NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED BY
+# THIS LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+# CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+# LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+# PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+# CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+# EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+# PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+# BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+# IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+#
+"""Check the published names and their runtime annotations."""
+
+import dataclasses
+import inspect
+import pathlib
+import types
+import typing
+
+import numpy as np
+from numpy.typing import NDArray
+import pytest
+
+import icikt
+
+
+def _is_array(hint: object) -> bool:
+    """Accept ``NDArray`` as a type alias or as a parameterized ndarray."""
+    return typing.get_origin(hint) in (NDArray, np.ndarray)
+
+
+_FUNCTIONS = (icikt.ici_kt, icikt.ici_kendalltau, icikt.test_left_censorship)
+_RESULTS = (icikt.ICIKtResult, icikt.ICIKendallTauResult)
+
+
+def test_published_names() -> None:
+    """Export every public package attribute once, and nothing else."""
+    public = {
+        name
+        for name, value in vars(icikt).items()
+        if not name.startswith("_") and not isinstance(value, types.ModuleType)
+    }
+    assert len(icikt.__all__) == len(set(icikt.__all__))
+    assert set(icikt.__all__) == public | {"__version__"}
+
+
+def test_star_import() -> None:
+    namespace: dict[str, object] = {}
+    exec("from icikt import *", namespace)  # noqa: S102
+    del namespace["__builtins__"]
+    assert namespace == {name: getattr(icikt, name) for name in icikt.__all__}
+
+
+@pytest.mark.parametrize("function", _FUNCTIONS, ids=lambda f: f.__name__)
+def test_function_annotations(function: typing.Callable[..., object]) -> None:
+    """Resolve every annotation and keep defaults within annotated choices."""
+    hints = typing.get_type_hints(function)
+    parameters = inspect.signature(function).parameters
+    assert set(hints) == {*parameters, "return"}
+
+    for name, parameter in parameters.items():
+        if typing.get_origin(hints[name]) is typing.Literal:
+            assert parameter.default in typing.get_args(hints[name]), name
+        if name in ("x", "y", "data_matrix"):
+            assert _is_array(hints[name]), name
+            assert parameter.kind is parameter.POSITIONAL_OR_KEYWORD, name
+        else:
+            assert parameter.kind is parameter.KEYWORD_ONLY, name
+
+
+def test_option_choices() -> None:
+    hints = typing.get_type_hints(icikt.ici_kendalltau)
+    assert typing.get_args(hints["perspective"]) == ("global", "local")
+    assert typing.get_args(hints["method"]) == ("auto", "asymptotic", "exact")
+    assert typing.get_args(hints["alternative"]) == (
+        "two-sided",
+        "less",
+        "greater",
+    )
+    assert typing.get_type_hints(icikt.ici_kt)["method"] == hints["method"]
+
+
+@pytest.mark.parametrize(
+    ("function", "result"),
+    [
+        (icikt.ici_kt, icikt.ICIKtResult),
+        (icikt.ici_kendalltau, icikt.ICIKendallTauResult),
+    ],
+    ids=["pair", "matrix"],
+)
+def test_return_annotations(
+    function: typing.Callable[..., object], result: type
+) -> None:
+    assert typing.get_type_hints(function)["return"] is result
+
+
+@pytest.mark.parametrize("result", _RESULTS, ids=lambda r: r.__name__)
+def test_result_annotations(result: type) -> None:
+    """Annotate every field with a builtin float or a NumPy array."""
+    hints = typing.get_type_hints(result)
+    fields = [field.name for field in dataclasses.fields(result)]
+    assert list(hints) == fields
+    for name in fields:
+        assert hints[name] is float or _is_array(hints[name]), name
+
+
+def test_typed_marker() -> None:
+    """Ship the PEP 561 marker next to the package."""
+    assert pathlib.Path(icikt.__file__).with_name("py.typed").is_file()
