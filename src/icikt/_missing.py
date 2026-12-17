@@ -34,11 +34,11 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Identify missing values in feature-by-sample matrices."""
+"""Identify missing values and prepare samples for each perspective."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -46,9 +46,11 @@ from numpy.typing import NDArray
 from icikt import _defaults
 from icikt import _validation
 
+_Real: TypeAlias = np.integer[Any] | np.floating[Any]
+
 
 def missing_value_mask(
-    data: NDArray[np.integer[Any] | np.floating[Any]],
+    data: NDArray[_Real],
     markers: _validation.Markers = _defaults.MISSING_MARKERS,
 ) -> NDArray[np.bool_]:
     """Mark entries that match any missing-value marker.
@@ -86,3 +88,46 @@ def missing_value_mask(
             missing_mask |= data == marker
 
     return missing_mask
+
+
+def missing_as_nan(
+    data: NDArray[_Real], missing_mask: NDArray[np.bool_]
+) -> NDArray[_Real]:
+    """Replace masked entries with NaN in a copy that preserves observed order.
+
+    Floating-point observations keep their values. Integer observations
+    become dense ranks across the whole matrix, so conversion to floating
+    point cannot merge distinct values beyond its integer precision.
+
+    Args:
+        data: Matrix with features in rows and samples in columns.
+        missing_mask: Boolean mask with the same shape. True marks a
+            missing value.
+
+    Returns:
+        A matrix with NaN wherever the mask is true, or ``data`` itself if
+        no entry is masked. The input matrix is unchanged.
+    """
+    if not missing_mask.any():
+        return data
+    if np.issubdtype(data.dtype, np.inexact):
+        converted = data.copy()
+    else:
+        observed = ~missing_mask
+        _, ranks = np.unique(data[observed], return_inverse=True)
+        converted = np.empty(data.shape, dtype=float)
+        converted[observed] = ranks
+    converted[missing_mask] = np.nan
+    return converted
+
+
+def drop_jointly_missing(
+    x: NDArray[_Real], y: NDArray[_Real]
+) -> tuple[NDArray[_Real], NDArray[_Real]]:
+    """Return copies of two samples without features missing from both.
+
+    The local perspective compares only features observed in at least one
+    of the two samples. NaN marks a missing value.
+    """
+    keep = ~(np.isnan(x) & np.isnan(y))
+    return x[keep], y[keep]

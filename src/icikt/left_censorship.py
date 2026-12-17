@@ -46,8 +46,8 @@ from numpy.typing import NDArray
 from scipy import stats
 
 from icikt import _defaults
+from icikt import _missing
 from icikt import _validation
-from icikt import utility
 
 
 class _BinomialResult(Protocol):
@@ -110,7 +110,7 @@ def leftCensorTest(  # noqa: N802
     _validation.validate_matrix(dataArray, floating_only=True)
     class_indices = _validation.sample_groups(sampleClasses, dataArray.shape[1])
 
-    missing_mask = utility.missing_value_mask(dataArray, globalNA)
+    missing_mask = _missing.missing_value_mask(dataArray, globalNA)
     data = dataArray
     data[missing_mask] = float("nan")
 

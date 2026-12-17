@@ -10,8 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Separate missing-value handling, numerical routines, comparison
-  selection, and output formatting. Keep file handling in the CLI.
 - Map ``icikt()``, ``iciktArray()``, ``leftCensorTest()``, camelCase
   keywords, tuple unpacking, and existing CLI invocations to the 2.0 API.
   Decide which names and calling conventions to retain as aliases.

@@ -171,6 +171,13 @@ Changed
   mutable default marker lists with an immutable tuple. The CLI help
   now uses the same defaults as the Python functions. All default
   values are unchanged.
+- Moved missing-value handling, the tau-b calculation, pair selection,
+  and result matrix assembly out of ``icikt.methods`` into separate
+  private modules. ``icikt()`` and ``iciktArray()`` now validate their
+  arguments and combine these steps. File input and output remain in
+  the CLI. Results and public signatures are unchanged. Tested that
+  local preparation keeps integers beyond floating-point precision
+  distinct and leaves the input unchanged.
 
 Removed
 ~~~~~~~
@@ -185,6 +192,11 @@ Removed
 - Removed the module-level ``_shared_buffer`` and the worker helpers
   ``initialize_global_data()``, ``get_global_data()``, and ``icikt_mp_wrapper()``
   from ``icikt.methods``.
+- Removed ``icikt.utility``, including ``missing_value_mask()``, formerly
+  ``setupMissingMatrix()``. The package namespace exported neither name.
+  Analyses still read markers from ``globalNA``. To build the same mask
+  directly, combine ``numpy.isnan(data)`` for NaN, ``numpy.isinf(data)``
+  for either infinity, and ``data == marker`` for each finite marker.
 
 Fixed
 ~~~~~

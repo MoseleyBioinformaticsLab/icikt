@@ -52,17 +52,17 @@ import pytest
 
 import icikt
 from icikt import _execution
-from icikt import methods
-from icikt import utility
+from icikt import _missing
+from icikt import _selection
 
 
 def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
     """An unavailable extension should explain how to rebuild it."""
-    monkeypatch.delitem(sys.modules, "icikt.methods")
+    monkeypatch.delitem(sys.modules, "icikt._kendall")
     monkeypatch.setitem(sys.modules, "icikt.c_kendall_dis", None)
 
     with pytest.raises(ImportError, match="python -m pip install") as error:
-        importlib.import_module("icikt.methods")
+        importlib.import_module("icikt._kendall")
 
     assert isinstance(error.value.__cause__, ModuleNotFoundError)
 
@@ -72,7 +72,7 @@ def test_default_missing_markers() -> None:
     for function, parameter in (
         (icikt.iciktArray, "globalNA"),
         (icikt.leftCensorTest, "globalNA"),
-        (utility.missing_value_mask, "markers"),
+        (_missing.missing_value_mask, "markers"),
     ):
         markers = inspect.signature(function).parameters[parameter].default
         assert isinstance(markers, tuple)
@@ -124,11 +124,11 @@ def test_invalid_marker_in_generator(marker: object) -> None:
 def test_missing_marker_generator() -> None:
     data = np.array([[np.nan, np.inf, -np.inf, 0, -99, 1]])
     markers = iter([np.nan, np.float32(-np.inf), np.int64(-99)])
-    mask = utility.missing_value_mask(data, markers)
+    mask = _missing.missing_value_mask(data, markers)
     np.testing.assert_array_equal(
         mask, [[True, True, True, False, True, False]]
     )
-    assert not utility.missing_value_mask(data, ()).any()
+    assert not _missing.missing_value_mask(data, ()).any()
 
 
 @pytest.mark.parametrize("dtype", [np.int64, np.uint64])
@@ -137,12 +137,45 @@ def test_exact_integer_markers(dtype: type[np.int64] | type[np.uint64]) -> None:
     data = np.array([[2**60, 2**60 + 1, 0, 1]], dtype=dtype)
     markers = [float(2**60), np.nan, np.inf, -np.inf, 0.5]
     np.testing.assert_array_equal(
-        utility.missing_value_mask(data, markers), [[True, False, False, False]]
+        _missing.missing_value_mask(data, markers),
+        [[True, False, False, False]],
     )
     np.testing.assert_array_equal(
-        utility.missing_value_mask(data, [np.nan, 2**60 + 1]),
+        _missing.missing_value_mask(data, [np.nan, 2**60 + 1]),
         [[False, True, False, False]],
     )
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        np.array([[0, 2**60 + 1], [2**60, 2**60 + 2], [2**60 + 1, 0]]),
+        np.array([[0, 2**64 - 1], [2**64 - 2, 1], [2**63, 0]], dtype=np.uint64),
+        np.array([[0, 1.5], [-np.inf, np.nextafter(1.5, 2)], [np.nan, 0]]),
+    ],
+    ids=["int64", "uint64", "float"],
+)
+def test_missing_as_nan_preserves_order(data: NDArray[np.number]) -> None:
+    """Converting to NaN must not merge observations or modify the input."""
+    original = data.copy()
+    mask = data == 0
+    converted = _missing.missing_as_nan(data, mask)
+
+    assert not np.shares_memory(converted, data)
+    np.testing.assert_array_equal(data, original)
+    missing = mask | np.isnan(original)
+    np.testing.assert_array_equal(np.isnan(converted), missing)
+    before, after = original[~missing], converted[~missing]
+    for compare in (np.less, np.equal):
+        np.testing.assert_array_equal(
+            compare.outer(after, after), compare.outer(before, before)
+        )
+
+
+def test_missing_as_nan_without_missing_values() -> None:
+    """Skip the copy when no entry needs replacing."""
+    data = np.array([[2**60, 1], [2**60 + 1, 2]])
+    assert _missing.missing_as_nan(data, np.zeros(data.shape, bool)) is data
 
 
 @pytest.mark.parametrize(
@@ -544,9 +577,9 @@ def test_selected_column_pairs(
     selection: float | np.int64 | np.uint64, expected: list[list[int]]
 ) -> None:
     """Preserve all-pairs order and append only the requested self-pair."""
-    pairs = methods._column_pairs(4, selection, include_diagonal=False)
+    pairs = _selection.column_pairs(4, selection, include_diagonal=False)
     np.testing.assert_array_equal(pairs, expected)
-    with_self = methods._column_pairs(4, selection, include_diagonal=True)
+    with_self = _selection.column_pairs(4, selection, include_diagonal=True)
     np.testing.assert_array_equal(with_self[:, :-1], expected)
     np.testing.assert_array_equal(with_self[:, -1], [int(selection) % 4] * 2)
 

@@ -38,55 +38,23 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 import functools
-import itertools
 from typing import Any, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats
 
 from icikt import _defaults
 from icikt import _execution
+from icikt import _kendall
+from icikt import _missing
+from icikt import _results
+from icikt import _selection
 from icikt import _validation
-from icikt import utility
-
-try:
-    import icikt.c_kendall_dis as _kendall
-except ImportError as exc:
-    msg = (
-        "Could not load the icikt.c_kendall_dis extension. Reinstall icikt "
-        "or rebuild it from the project root with 'python -m pip install -e .'."
-    )
-    raise ImportError(msg) from exc
-
 
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 _Boolean: TypeAlias = bool | np.bool_
-_Indices: TypeAlias = Sequence[int] | NDArray[np.integer[Any]]
-_ColumnSelection: TypeAlias = (
-    int | float | np.integer[Any] | np.floating[Any] | tuple[_Indices, _Indices]
-)
 _PairResult: TypeAlias = tuple[float, float, float]
-
-
-def _sorted_ranks(
-    values: NDArray[_Real],
-    missing_count: int,
-) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
-    """Return a stable sort order and one-based dense ranks in that order.
-
-    NumPy sorts NaNs last. Move them together to the front and give them
-    one rank, preserving the order within every tie group.
-    """
-    order = np.argsort(values, kind="stable")
-    if missing_count:
-        order = np.roll(order, missing_count)
-    ordered = values[order]
-    starts = np.r_[True, ordered[1:] != ordered[:-1]]
-    starts[1:missing_count] = False
-    return order, starts.cumsum(dtype=np.intp)
 
 
 def icikt(
@@ -132,128 +100,10 @@ def _compare_vectors(
     *,
     perspective: _validation.Perspective,
 ) -> _PairResult:
-    """Compare two validated samples using the requested perspective."""
-
-    def count_rank_ties(
-        ranks: NDArray[np.intp],
-    ) -> tuple[np.int64, np.float64, np.float64]:
-        """Return the tied pair count and two variance terms for dense ranks."""
-        count = np.bincount(ranks).astype("int64", copy=False)
-        count = count[count > 1]
-
-        return (
-            (count * (count - 1) // 2).sum(),
-            (count * (count - 1.0) * (count - 2)).sum(),
-            (count * (count - 1.0) * (2 * count + 5)).sum(),
-        )
-
-    def normal_test_result(z: np.float64) -> tuple[np.float64, float]:
-        """Return the z-score and its two-sided normal p-value."""
-        prob = 2 * stats.norm.sf(np.abs(z))
-
-        if z.ndim == 0:
-            z = z[()]
-
-        return z, prob
-
+    """Drop the features the perspective excludes, then compare the samples."""
     if perspective == "local":
-        keep = ~(np.isnan(x) & np.isnan(y))
-        x, y = x[keep], y[keep]
-
-    size = x.size
-    x_missing = np.count_nonzero(np.isnan(x))
-    y_missing = np.count_nonzero(np.isnan(y))
-    if size in (x_missing, y_missing):
-        return np.nan, np.nan, np.nan
-
-    order, y = _sorted_ranks(y, y_missing)
-    order, x = _sorted_ranks(x[order], x_missing)
-    y = y[order]
-
-    discordant = _kendall.kendall_dis(x, y)
-
-    group_boundaries = np.r_[True, (x[1:] != x[:-1]) | (y[1:] != y[:-1]), True]
-    group_sizes = np.diff(np.nonzero(group_boundaries)[0]).astype(
-        "int64", copy=False
-    )
-
-    joint_ties = (group_sizes * (group_sizes - 1) // 2).sum()
-    x_ties, x_tied_triples, x_tie_term = count_rank_ties(x)
-    y_ties, y_tied_triples, y_tie_term = count_rank_ties(y)
-
-    total_pairs = (size * (size - 1)) // 2
-
-    if total_pairs in (x_ties, y_ties):
-        return np.nan, np.nan, np.nan
-
-    score = total_pairs - x_ties - y_ties + joint_ties - 2 * discordant
-    tau = score / np.sqrt((total_pairs - x_ties) * (total_pairs - y_ties))
-    comparable_pairs = total_pairs - x_ties - y_ties + joint_ties
-    tau_max = comparable_pairs / np.sqrt(
-        (total_pairs - x_ties) * (total_pairs - y_ties)
-    )
-
-    tau = min(1.0, max(-1.0, tau))
-
-    if (x_ties == 0 and y_ties == 0) and (
-        size <= 33 or min(discordant, total_pairs - discordant) <= 1
-    ):
-        p_value = stats.kendalltau(x, y, method="exact").pvalue
-    else:
-        m = size * (size - 1.0)
-        variance = (
-            (m * (2 * size + 5) - x_tie_term - y_tie_term) / 18
-            + (2 * x_ties * y_ties) / m
-            + x_tied_triples * y_tied_triples / (9 * m * (size - 2))
-        )
-        z_score = score / np.sqrt(variance)
-        _, p_value = normal_test_result(z_score)
-
-    return tau, p_value, tau_max
-
-
-def _column_pairs(
-    size: int, selection: _ColumnSelection | None, include_diagonal: bool
-) -> NDArray[np.integer[Any]]:
-    """Return two rows of sample indices with one comparison per column."""
-    if isinstance(selection, tuple):
-        message = (
-            "includeOnly must contain two one-dimensional index sequences "
-            "of equal length"
-        )
-        try:
-            first, second = map(np.asarray, selection)
-        except ValueError as exc:
-            raise ValueError(message) from exc
-        if first.ndim != 1 or first.shape != second.shape:
-            raise ValueError(message)
-        for indices in (first, second):
-            if indices.size and not np.issubdtype(indices.dtype, np.integer):
-                raise TypeError("includeOnly requires integer column indices")
-            if np.any(indices >= size) or np.any(indices < -size):
-                raise IndexError(
-                    f"includeOnly index out of bounds for {size} columns"
-                )
-        return np.array((first, second), dtype=np.intp)
-
-    if selection is not None:
-        column = _validation.column_index(selection, size)
-        pairs = np.full(
-            (2, size if include_diagonal else size - 1), column, dtype=np.intp
-        )
-        pairs[0, :column] = np.arange(column)
-        pairs[1, column : size - 1] = np.arange(column + 1, size)
-        return pairs
-
-    pairs = np.empty((2, size * (size - 1) // 2), dtype=np.intp)
-    for index, pair in enumerate(itertools.combinations(range(size), 2)):
-        pairs[:, index] = pair
-
-    if include_diagonal:
-        diagonal = np.tile(np.arange(size), (2, 1))
-        pairs = np.concatenate((pairs, diagonal), axis=1)
-
-    return pairs
+        x, y = _missing.drop_jointly_missing(x, y)
+    return _kendall.tau_b(x, y)
 
 
 def iciktArray(  # noqa: N802, PLR0917
@@ -263,7 +113,7 @@ def iciktArray(  # noqa: N802, PLR0917
     scaleMax: _Boolean = _defaults.SCALE_MAX,  # noqa: N803
     diagGood: _Boolean = _defaults.RELATIVE_DIAGONAL,  # noqa: N803
     chunkSize: int = _defaults.CHUNK_SIZE,  # noqa: N803
-    includeOnly: _ColumnSelection | None = None,  # noqa: N803
+    includeOnly: _selection.ColumnSelection | None = None,  # noqa: N803
     nProcess: int | str = _defaults.WORKERS,  # noqa: N803
 ) -> tuple[
     NDArray[np.float64],
@@ -331,51 +181,33 @@ def iciktArray(  # noqa: N802, PLR0917
     chunk_size = _validation.positive_count(chunkSize, name="chunkSize")
     workers = _validation.worker_count(nProcess)
     size = dataArray.shape[1]
-    pair_indices = _column_pairs(
+    pairs = _selection.column_pairs(
         size, includeOnly, include_diagonal=not relative_diagonal
     )
 
-    data = dataArray
-    missing_mask = utility.missing_value_mask(data, globalNA)
-    if perspective == "local" and missing_mask.any():
-        if np.issubdtype(data.dtype, np.inexact):
-            data = data.copy()
-        else:
-            observed = ~missing_mask
-            _, ranks = np.unique(data[observed], return_inverse=True)
-            data = np.empty(data.shape, dtype=float)
-            data[observed] = ranks
-        data[missing_mask] = np.nan
-
-    correlations, p_values, tau_maxima = (
-        np.zeros([size, size]),
-        np.zeros([size, size]),
-        np.zeros([size, size]),
+    missing_mask = _missing.missing_value_mask(dataArray, globalNA)
+    data = (
+        _missing.missing_as_nan(dataArray, missing_mask)
+        if perspective == "local"
+        else dataArray
     )
-
     pair_results = _execution.map_pairs(
         data,
-        pair_indices.T,
+        pairs.T,
         compare=functools.partial(_compare_vectors, perspective=perspective),
         workers=workers,
         chunk_size=chunk_size,
     )
 
-    for (first, second), (tau, p_value, tau_max) in zip(
-        pair_indices.T, pair_results, strict=True
-    ):
-        correlations[first, second] = correlations[second, first] = tau
-        p_values[first, second] = p_values[second, first] = p_value
-        tau_maxima[first, second] = tau_maxima[second, first] = tau_max
-
-    if scale_max:
-        scale = np.nanmax(tau_maxima)
-        output = correlations / scale
-    else:
-        output = correlations
-
-    if relative_diagonal:
-        observed_counts = np.sum(~missing_mask, axis=0)
-        np.fill_diagonal(output, observed_counts / max(observed_counts))
-
+    correlations, p_values, tau_maxima = _results.pair_matrices(
+        size, pairs, pair_results
+    )
+    output = _results.output_correlations(
+        correlations,
+        tau_maxima,
+        scale_max=scale_max,
+        observed_counts=(
+            np.sum(~missing_mask, axis=0) if relative_diagonal else None
+        ),
+    )
     return output, correlations, p_values, tau_maxima

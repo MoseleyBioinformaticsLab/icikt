@@ -42,7 +42,7 @@ import numpy as np
 import pytest
 
 import icikt
-from icikt import utility
+from icikt import _missing
 
 
 @pytest.mark.parametrize("perspective", ["global", "local"])
@@ -73,7 +73,7 @@ def test_matrix(
     case = r_reference["matrices"]
     expected = case[perspective]
     data = np.array(case["data"], dtype=float)
-    keep = ~utility.missing_value_mask(data).T
+    keep = ~_missing.missing_value_mask(data).T
     np.testing.assert_array_equal(keep, expected["keep"])
 
     matrices = icikt.iciktArray(data, perspective=perspective, diagGood=False)
