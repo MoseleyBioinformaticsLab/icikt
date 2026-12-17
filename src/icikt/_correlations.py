@@ -175,8 +175,9 @@ def ici_kendalltau(
             ``"local"`` drops features missing from both samples in each
             pair. The default matches R's ``ici_kendalltau()``.
         scale_max: Divide all correlations by the largest non-NaN maximum
-            tau across the selected pairs. Changing the selection can
-            change the scale.
+            tau across the selected pairs. If every selected pair is
+            undefined, leave the correlations unscaled. Changing the
+            selection can change the scale.
         diag_good: Fill the diagonal from each sample's unmarked count
             divided by the largest such count, as described in
             :class:`ICIKendallTauResult`. If false, include

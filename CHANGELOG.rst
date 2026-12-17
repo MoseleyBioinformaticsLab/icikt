@@ -319,6 +319,14 @@ Added
   and a custom marker. Tests compare it with R under the default, custom,
   and disabled markers in both perspectives, and check each marker type
   on integer and floating-point inputs.
+- Specified the results for empty, single-feature, constant, and entirely
+  missing samples. The tests also cover pairs emptied by local filtering,
+  empty tables, and matrices without features, samples, or observed
+  values. Undefined statistics are NaN, and these tests fail on any
+  warning. The R fixture now includes an undefined selected pair and a
+  matrix without observed values. The exhaustive pair checks require
+  every defined pair to have a positive maximum tau, so scaling cannot
+  divide by zero.
 
 Changed
 ~~~~~~~
@@ -474,6 +482,23 @@ Fixed
 - Matched the ``ICIKendallTau`` 1.2.21 censoring counts on ``yeast_missing``
   in original, reversed, and shuffled column order. All 18,336 trials
   in ``snf2`` and all 20,424 trials in ``wt`` were successes.
+- Fixed NaN asymptotic p-values, with a ``RuntimeWarning``, for pairs of
+  two observations, including longer pairs that local filtering reduces
+  to two. A score of ±1 now has unit variance, giving a two-sided p-value
+  of about 0.317. The tie-group term of the variance, which is zero
+  without tie groups of three, is skipped. R's ``ici_kt()`` and base R's
+  ``cor.test()`` return NaN here. The default exact p-value of one is
+  unchanged.
+- ``ici_kendalltau()`` now accepts matrices without features or samples.
+  Previously they failed while allocating shared memory. Without samples,
+  every matrix is empty. Without features, every pair is NaN. When there
+  are no pairs to compare, as for one sample with a relative diagonal or
+  an empty ``include_only`` selection, no worker pool starts.
+- With ``scale_max=True``, ``ici_kendalltau()`` now scales by the largest
+  maximum tau among the compared pairs, as R does. Previously, when no
+  compared pair was defined, the skipped pairs' zeros became NaN.
+  Relative diagonals without any observed values are NaN, as before, but
+  no longer emit a ``RuntimeWarning``.
 
 1.7.1 (2026-12-09)
 ------------------

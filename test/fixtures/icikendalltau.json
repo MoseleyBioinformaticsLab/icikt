@@ -303,6 +303,57 @@
           ]
         }
       ]
+    },
+    "undefined": {
+      "data": [
+        [1, 1, 3],
+        [1, 2, 1],
+        [1, 3, 2]
+      ],
+      "selected": {
+        "cor": [
+          [0, null, 0],
+          [null, 0, 0],
+          [0, 0, 0]
+        ],
+        "raw": [
+          [0, null, 0],
+          [null, 0, 0],
+          [0, 0, 0]
+        ],
+        "pvalue": [
+          [0, null, 0],
+          [null, 0, 0],
+          [0, 0, 0]
+        ],
+        "taumax": [
+          [0, null, 0],
+          [null, 0, 0],
+          [0, 0, 0]
+        ]
+      },
+      "missing": {
+        "cor": [
+          [null, null, null],
+          [null, null, null],
+          [null, null, null]
+        ],
+        "raw": [
+          [null, null, null],
+          [null, null, null],
+          [null, null, null]
+        ],
+        "pvalue": [
+          [0, null, null],
+          [null, 0, null],
+          [null, null, 0]
+        ],
+        "taumax": [
+          [1, null, null],
+          [null, 1, null],
+          [null, null, 1]
+        ]
+      }
     }
   },
   "censoring": {

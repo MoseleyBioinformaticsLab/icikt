@@ -50,8 +50,9 @@ from numpy.typing import NDArray
 class ICIKtResult:
     """Statistics for one pair of samples, returned by :func:`ici_kt`.
 
-    All three values are NaN if either sample has no observed values or
-    has only one rank after features are dropped for the perspective.
+    All three values are NaN, without a warning, if either sample has no
+    observed values or only one rank after features are dropped for the
+    perspective. This includes empty and single-feature samples.
 
     Attributes:
         tau: Kendall's tau-b.
@@ -71,12 +72,13 @@ class ICIKendallTauResult:
     Every matrix has shape ``(n_samples, n_samples)`` in input column order
     and its own storage. Entries for pairs that were not compared are zero,
     as in R. Use ``compared`` to tell them apart from a measured zero. A
-    NaN marks a statistic that is undefined for a compared pair.
+    NaN marks a statistic that is undefined for a compared pair, as
+    described in :class:`ICIKtResult`.
 
     With a relative diagonal, the ``cor`` and ``raw`` diagonals hold each
-    sample's unmarked count divided by the largest such count. The
-    ``pvalue`` diagonal is zero, the ``tau_max`` diagonal is one, and the
-    ``compared`` diagonal is false.
+    sample's unmarked count divided by the largest such count, or NaN if
+    no sample has an unmarked value. The ``pvalue`` diagonal is zero, the
+    ``tau_max`` diagonal is one, and the ``compared`` diagonal is false.
 
     Attributes:
         samples: Labels of the rows and columns: a table's column labels
@@ -112,7 +114,7 @@ def matrix_result(
         results: Tau-b, p-value, and maximum tau for each comparison, in
             the same order.
         scale_max: Divide the output by the largest non-NaN maximum tau
-            before filling the diagonal.
+            among compared pairs, if any, before filling the diagonal.
         observed_counts: Number of observed features in each sample. Pass
             None to keep the diagonal of compared or skipped pairs.
 
@@ -131,9 +133,15 @@ def matrix_result(
         tau_max[first, second] = tau_max[second, first] = maximum
         compared[first, second] = compared[second, first] = True
 
-    cor = raw / np.nanmax(tau_max) if scale_max else raw.copy()
+    cor = raw.copy()
+    maxima = tau_max[compared]
+    if scale_max and not np.isnan(maxima).all():
+        cor /= np.nanmax(maxima)
     if observed_counts is not None:
-        relative = observed_counts / max(observed_counts)
+        largest = observed_counts.max(initial=0)
+        relative = (
+            observed_counts / largest if largest else np.full(size, np.nan)
+        )
         np.fill_diagonal(cor, relative)
         np.fill_diagonal(raw, relative)
         np.fill_diagonal(pvalue, 0)

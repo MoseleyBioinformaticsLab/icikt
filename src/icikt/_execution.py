@@ -90,9 +90,13 @@ def map_pairs(
     """
     if data.dtype.hasobject:
         raise TypeError("Cannot share a matrix containing Python objects")
+    if not len(pairs):
+        return []
 
     with contextlib.ExitStack() as resources:
-        segment = shared_memory.SharedMemory(create=True, size=data.nbytes)
+        segment = shared_memory.SharedMemory(
+            create=True, size=max(data.nbytes, 1)
+        )
         resources.callback(segment.unlink)
         resources.callback(segment.close)
         np.copyto(

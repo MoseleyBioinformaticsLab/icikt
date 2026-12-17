@@ -154,6 +154,20 @@ def test_missing_markers(r_reference: dict[str, Any]) -> None:
         _assert_matrices(result, expected)
 
 
+def test_undefined_pairs(r_reference: dict[str, Any]) -> None:
+    """Keep skipped pairs at zero when no compared pair sets the scale."""
+    case = r_reference["matrices"]["undefined"]
+    data = np.array(case["data"], dtype=float)
+
+    selected = icikt.ici_kendalltau(
+        data, include_only=([0], [1]), diag_good=False
+    )
+    missing = icikt.ici_kendalltau(np.full_like(data, np.nan))
+
+    _assert_matrices(selected, case["selected"])
+    _assert_matrices(missing, case["missing"])
+
+
 @pytest.mark.parametrize("scaling", ["scaled", "unscaled"])
 def test_relative_diagonal(r_reference: dict[str, Any], scaling: str) -> None:
     """Fill the diagonal from observed counts after scaling the pairs."""

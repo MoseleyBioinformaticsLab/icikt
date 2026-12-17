@@ -136,7 +136,8 @@ def _check_pair(
         counts.coefficients(), rel=1e-12, abs=1e-15, nan_ok=True
     ), (x, y, counts)
     if not math.isnan(tau):
-        assert abs(tau) <= maximum <= 1, (x, y, counts)
+        assert 0 < maximum <= 1, (x, y, counts)
+        assert abs(tau) <= maximum, (x, y, counts)
     return counts
 
 

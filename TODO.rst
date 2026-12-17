@@ -17,9 +17,6 @@ Add
 Fix
 ~~~
 
-- Specify consistent results and warnings for empty, singleton, constant,
-  and entirely tied inputs. Test two observations, zero variance, matrices
-  with no observed values, and pairs with no rows left after filtering.
 - Guard pair totals, tie products, variance terms, and normalization
   against overflow. Check increasing and reversed vectors beyond 65,536
   observations and require a maximum tau of one for 100,000 distinct
@@ -64,12 +61,12 @@ Add
 Fix
 ~~~
 
-- Scale by the largest valid maximum tau among computed pairs before
-  adding synthetic diagonals. Handle an undefined or zero scale and
-  keep raw results independent when scaling is disabled.
 - Match ``test_left_censorship()`` for per-class trial counts, successes
   strictly below sample medians, and the pooled one-sided binomial test.
   Cover complete groups, no missing values, and zero eligible trials.
+  SciPy 1.13 rejects zero trials while later versions return NaN, so do
+  not rely on ``binomtest(0, 0)``. Avoid NumPy's all-NaN median warning
+  for samples without observed values.
 
 Add
 ~~~

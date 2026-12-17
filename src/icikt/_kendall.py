@@ -177,11 +177,11 @@ def tau_b(
         ).pvalue
     else:
         m = size * (size - 1.0)
-        variance = (
-            (m * (2 * size + 5) - x_tie_term - y_tie_term) / 18
-            + (2 * x_ties * y_ties) / m
-            + x_tied_triples * y_tied_triples / (9 * m * (size - 2))
-        )
+        variance = (m * (2 * size + 5) - x_tie_term - y_tie_term) / 18 + (
+            2 * x_ties * y_ties
+        ) / m
+        if x_tied_triples and y_tied_triples:
+            variance += x_tied_triples * y_tied_triples / (9 * m * (size - 2))
         if continuity:
             score = np.sign(score) * (np.abs(score) - 1)
         z_score = score / np.sqrt(variance)

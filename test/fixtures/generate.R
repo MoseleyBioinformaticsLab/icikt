@@ -66,6 +66,17 @@ for (name in names(marker_sets)) {
 }
 matrices$markers <- markers
 
+# R warns about the constant sample and about having no maximum to scale by.
+constant <- cbind(a = c(1, 1, 1), b = c(1, 2, 3), c = c(3, 1, 2))
+missing <- matrix(NA_real_, 3, 3, dimnames = list(NULL, colnames(constant)))
+matrices$undefined <- suppressWarnings(list(
+  data = constant,
+  selected = ici_kendalltau(
+    constant, include_only = list("a", "b"), diag_good = FALSE
+  )[c("cor", "raw", "pvalue", "taumax")],
+  missing = ici_kendalltau(missing)[c("cor", "raw", "pvalue", "taumax")]
+))
+
 mixed <- cbind(
   a = c(NA, 2, 3, 4, 5),
   b = c(1, 0, 3, 4, 5),

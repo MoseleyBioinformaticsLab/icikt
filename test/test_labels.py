@@ -90,6 +90,26 @@ def test_table_matches_array(perspective: Literal["global", "local"]) -> None:
     pd.testing.assert_frame_equal(frame, original)
 
 
+@pytest.mark.parametrize(
+    "frame, samples",
+    [
+        (pd.DataFrame(columns=["a", "b"], dtype=float), ("a", "b")),
+        (pd.DataFrame(index=range(3), dtype=float), ()),
+    ],
+    ids=["no-features", "no-samples"],
+)
+def test_empty_table(frame: pd.DataFrame, samples: tuple[str, ...]) -> None:
+    """Keep the labels of an empty table and the results of its array."""
+    labeled = icikt.ici_kendalltau(frame)
+    unlabeled = icikt.ici_kendalltau(frame.to_numpy())
+
+    assert labeled.samples == samples
+    for actual, expected in zip(
+        _matrices(labeled), _matrices(unlabeled), strict=True
+    ):
+        np.testing.assert_array_equal(actual, expected)
+
+
 def test_selection_by_label() -> None:
     """Select a table's samples by label, even when labels are integers."""
     frame = pd.DataFrame(_VALUES, columns=[30, 20, 10, 0])
