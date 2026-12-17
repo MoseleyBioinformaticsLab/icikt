@@ -55,6 +55,33 @@ def test_integer_matrix() -> None:
     assert list(markers) == [0.0]
 
 
+@pytest.mark.parametrize("dtype", [np.float64, np.float32])
+def test_input_unchanged(dtype: type[np.floating]) -> None:
+    """Read strided, read-only views without writing NaNs into them."""
+    base = np.array(
+        [[1, 9, 0, 9, 8], [2, 9, 3, 9, 2], [3, 9, 4, 9, np.inf]], dtype=dtype
+    )
+    view = base[:, ::2]
+    view.flags.writeable = False
+    original = view.copy()
+    classes = np.array(["a", "a", "b"])
+
+    expected = icikt.test_left_censorship(
+        np.ascontiguousarray(view), sample_classes=classes
+    )
+    for _ in range(2):
+        result, counts = icikt.test_left_censorship(
+            view, sample_classes=classes
+        )
+        assert (result.n, result.k, result.pvalue) == (
+            expected[0].n,
+            expected[0].k,
+            expected[0].pvalue,
+        )
+        assert counts == expected[1] == [(1, 1, "a"), (0, 0, "b")]
+        np.testing.assert_array_equal(view, original)
+
+
 def test_left_censor(data_dir: pathlib.Path) -> None:
     """Check the pooled result against the exact upper binomial tail."""
     test_data = np.genfromtxt(

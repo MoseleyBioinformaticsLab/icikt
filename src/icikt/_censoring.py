@@ -89,8 +89,7 @@ def test_left_censorship(
 
     Args:
         data_matrix: Floating-point matrix with features in rows and
-            samples in columns. The function replaces missing markers
-            with NaN in place. Pass a copy to preserve the original values.
+            samples in columns. The matrix is unchanged.
         global_na: Iterable of integer or floating-point markers. Defaults
             to NaN, both signs of infinity, and zero. An empty iterable
             disables replacement. Existing NaNs are always missing.
@@ -117,8 +116,7 @@ def test_left_censorship(
     )
 
     missing_mask = _missing.missing_value_mask(data_matrix, global_na)
-    data = data_matrix
-    data[missing_mask] = float("nan")
+    data = np.where(missing_mask, np.nan, data_matrix)
 
     class_counts: list[_ClassCounts] = []
     for class_label, sample_indices in class_indices.items():

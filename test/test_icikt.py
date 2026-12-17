@@ -686,6 +686,42 @@ def _subtract_in_place(x: NDArray[np.float64], y: NDArray[np.float64]) -> float:
     return float(x.sum())
 
 
+@pytest.mark.parametrize("perspective", ["global", "local"])
+def test_matrix_input_unchanged(
+    perspective: Literal["global", "local"],
+) -> None:
+    """Compare columns of a strided read-only view in either order."""
+    base = np.asfortranarray(
+        [[0, 9, 1, 9, 2], [1, 9, 0, 9, 3], [2, 9, 3, 9, 0], [3, 9, 2, 9, 1]],
+        dtype=float,
+    )
+    view = base[:, ::2]
+    view.flags.writeable = False
+    original = view.copy()
+    selection = ([0, 1, 2, 1], [1, 0, 1, 2])
+
+    results = [
+        icikt.ici_kendalltau(
+            view, perspective=perspective, include_only=selection
+        )
+        for _ in range(2)
+    ]
+    np.testing.assert_array_equal(view, original)
+
+    local = perspective == "local"
+    columns = np.where(view == 0, np.nan, view) if local else view
+    for result in results:
+        for i, j in zip(*selection, strict=True):
+            expected = icikt.ici_kt(
+                columns[:, i], columns[:, j], perspective=perspective
+            )
+            assert (result.raw[i, j], result.pvalue[i, j]) == (
+                expected.tau,
+                expected.pvalue,
+            )
+        np.testing.assert_array_equal(results[0].cor, result.cor)
+
+
 def test_worker_preserves_shared_values() -> None:
     """Repeated and reversed pairs must see the original columns in order."""
     data = np.array([[1.0, 2.0, 3.0], [4.0, 6.0, 8.0]])

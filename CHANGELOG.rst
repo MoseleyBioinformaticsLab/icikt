@@ -139,6 +139,16 @@ Breaking changes
   ``numpy.isinf(data)`` for either infinity, and ``data == marker`` for
   each finite marker. For sample medians that ignore NaNs, use
   ``numpy.nanmedian(data, axis=0)``.
+- ``test_left_censorship()`` no longer replaces missing markers with NaN
+  in the caller's matrix, and it now accepts read-only arrays. Code that
+  relied on the replacement can build the same matrix explicitly.
+
+  .. code:: python
+
+     # With the default markers: NaN, both infinities, and zero
+     result, counts = icikt.test_left_censorship(data)
+     data = numpy.where(numpy.isinf(data) | (data == 0), numpy.nan, data)
+
 - Renamed the ``icikt.methods`` and ``icikt.left_censorship`` modules to
   private modules. Import the supported functions and result types from
   ``icikt``, which lists them in ``__all__``. The command-line entry point
@@ -245,6 +255,9 @@ Added
   also check that defaults fall within the annotated choices, that options
   are keyword-only, and that ``__all__`` matches the public names. mypy
   2.5 accepts typical calls and rejects misspelled options and fields.
+- Checked that both matrix analyses leave strided, read-only, and
+  Fortran-ordered inputs unchanged over repeated calls, and that
+  comparisons reusing a column in either order match ``ici_kt()``.
 - Added comparisons with R's relative diagonals, with and without scaling,
   to the offline ``ICIKendallTau`` fixture.
 - Measured the cost of SciPy's public ``kendalltau()`` for exact p-values.
