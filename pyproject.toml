@@ -79,7 +79,7 @@ include = ["icikt*"]
 icikt = ["py.typed"]
 
 [tool.setuptools.exclude-package-data]
-icikt = [".gitkeep", "*.c"]
+icikt = ["*.c"]
 
 [tool.setuptools.dynamic]
 version = { attr = "icikt.version.__version__" }
