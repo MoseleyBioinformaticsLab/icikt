@@ -365,3 +365,31 @@ def test_native_buffers() -> None:
         _discordance.count_discordant(x.astype(float), y)
     with pytest.raises(ValueError, match="contiguous"):
         _discordance.count_discordant(np.repeat(x, 2)[::2], y)
+
+
+def test_native_distribution() -> None:
+    """Match the Mahonian tails of every count for up to 40 features."""
+    counts = [1]
+    for size in range(41):
+        if size > 1:
+            counts = [
+                sum(counts[max(0, k - size + 1) : k + 1])
+                for k in range(len(counts) + size - 1)
+            ]
+        total = size * (size - 1) // 2
+        tails = list(itertools.accumulate(counts))
+        assert _discordance.discordant_cdf(size, -1) == 0
+        assert _discordance.discordant_cdf(size, total) == 1
+        for count in range(total):
+            assert _discordance.discordant_cdf(size, count) == pytest.approx(
+                tails[count] / math.factorial(size), rel=1e-14
+            ), (size, count)
+
+
+def test_native_distribution_limits() -> None:
+    """Underflow to zero, and reject sizes whose pair count is unusable."""
+    assert _discordance.discordant_cdf(200, 0) == 0
+    with pytest.raises(ValueError, match="negative"):
+        _discordance.discordant_cdf(-1, 0)
+    with pytest.raises(OverflowError):
+        _discordance.discordant_cdf(2**33, 0)

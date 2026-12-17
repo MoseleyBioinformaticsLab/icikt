@@ -20,11 +20,10 @@ Add
 Change
 ~~~~~~
 
-- Avoid the 0.4 ms that SciPy's public ``kendalltau()`` adds to each
-  exact p-value. Document that forced exact p-values take cubic time,
-  for example 1.6 s at 1,000 features and 46 s at 3,000. Then decide
-  whether a native ranking and tie pass is worth adding. Below 1,000
-  features, NumPy call overhead is about half of each comparison.
+- Decide whether a native ranking and tie pass is worth adding. Below
+  1,000 features, NumPy call overhead is about half of each comparison,
+  and the asymptotic p-value takes about 0.02 ms longer than the exact
+  one.
 
 3. R feature parity
 ^^^^^^^^^^^^^^^^^^^
@@ -105,7 +104,9 @@ Change
 - Compare threads with processes using the new extension. Measure startup,
   data transfer, memory per worker, and throughput before choosing the
   default. Preserve control over worker count and chunk size, including
-  the option to use all available cores.
+  the option to use all available cores. The default of one pair per
+  task costs about 0.2 ms per pair: four workers took 4.8 s for 19,900
+  pairs of 20 features, but 1.5 s with 100 pairs per task.
 - Check deterministic results and ordering across platforms, chunk sizes,
   concurrent calls, and worker counts. Verify cleanup after worker
   failures and interruption on each supported platform. Fail instead of
@@ -223,6 +224,9 @@ Change
 - Enforce ``recount3``'s 100 percent Python coverage threshold with branch
   and subprocess tracking. Verify native paths against the reference
   tests and run the full lint, test, benchmark, and documentation checks.
+  Coverage.py 7.18.0 sometimes prints its collector stack to the stdout
+  of a traced CLI subprocess, which failed ``test_tsv_output`` in two of
+  five runs.
 - Prepare reusable release jobs that verify the exact version on TestPyPI
   and promote the tested artifacts to PyPI with trusted publishing and
   attestations. Run the suite against each installed distribution with

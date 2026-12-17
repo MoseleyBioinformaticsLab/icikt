@@ -78,7 +78,6 @@ from typing import Any, TypeAlias
 import numpy as np
 from numpy.typing import NDArray
 from scipy import special
-from scipy import stats
 
 from icikt import _validation
 
@@ -163,10 +162,12 @@ def tau_b(
     of discordant pairs and tie groups limit samples to about three
     billion features.
 
-    The ``"auto"`` method uses the exact test for samples without ties
-    when at most 33 features remain or there is at most one concordant
-    or at most one discordant pair. Otherwise it uses a normal
-    approximation with a variance adjusted for ties.
+    The exact test sums the null distribution of the discordant count up
+    to the observed count or its mirror image, whichever is smaller. The
+    ``"auto"`` method uses it for samples without ties when at most 33
+    features remain or there is at most one concordant or at most one
+    discordant pair. Otherwise it uses a normal approximation with a
+    variance adjusted for ties.
 
     Args:
         x: One-dimensional vector of feature values for the first sample.
@@ -225,9 +226,13 @@ def tau_b(
         and untied
         and (size <= 33 or min(discordant, total_pairs - discordant) <= 1)
     ):
-        p_value = stats.kendalltau(
-            x, y, method="exact", alternative=alternative
-        ).pvalue
+        if alternative == "greater":
+            p_value = _extension.discordant_cdf(size, discordant)
+        elif alternative == "less":
+            p_value = _extension.discordant_cdf(size, total_pairs - discordant)
+        else:
+            fewer = min(discordant, total_pairs - discordant)
+            p_value = min(1.0, 2 * _extension.discordant_cdf(size, fewer))
     else:
         m = size * (size - 1.0)
         x_tie_term = (x_groups * (x_groups - 1.0) * (2 * x_groups + 5)).sum()

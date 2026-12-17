@@ -479,6 +479,21 @@ Changed
 - Removed explanatory comments from the Python sources and the Sphinx
   configuration. ``icikt.__all__`` is now sorted, so Ruff's sorting rule
   applies to it without a suppression.
+- Exact p-values no longer call ``scipy.stats.kendalltau()``. The
+  compiled extension sums the null distribution of the discordant count
+  up to the observed count or its mirror image, whichever is smaller,
+  in time proportional to the number of features times that bound and
+  memory proportional to the bound. A comparison using the exact test
+  took 0.081 ms instead of 0.60 ms at 10 features, 0.091 ms instead of
+  0.76 ms at 33, and 0.18 s instead of 1.47 s at 1,000. With 100 pairs
+  per task, a matrix of 200 samples with 20 features each took 1.5 s
+  instead of 4.7 s. P-values agree with SciPy's within a relative
+  1e-14 and with exact fractions within 2e-15 up to 60 features and
+  8e-15 at 300. Of 208,992 seeded results, only 6,039 exact p-values
+  changed, by at most 6e-15. With at most one concordant or discordant
+  pair, 171 to 178 features now give subnormal p-values instead of
+  zero. The ``method`` documentation of ``ici_kt()`` now states the
+  cost of the exact test.
 
 Removed
 ~~~~~~~

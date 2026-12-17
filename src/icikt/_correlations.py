@@ -80,8 +80,11 @@ def ici_kt(
         method: How to compute the p-value. ``"asymptotic"`` uses a normal
             approximation with a variance adjusted for ties, as R always does.
             ``"exact"`` uses the permutation distribution of the score.
-            It requires samples without ties and becomes slow for large
-            samples. ``"auto"`` uses the exact test for samples without
+            It requires samples without ties. Its time grows with the
+            cube of the number of features and its memory with the
+            square, up to about 0.2 s and 2 MB at 1,000 features or 6 s
+            and 18 MB at 3,000. Strong positive or negative correlation
+            takes less. ``"auto"`` uses the exact test for samples without
             ties when at most 33 features remain, at most one pair is
             concordant, or at most one is discordant. Otherwise it uses
             the asymptotic test. Two or more missing values in one sample

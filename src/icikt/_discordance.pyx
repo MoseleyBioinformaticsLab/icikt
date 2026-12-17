@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Count the discordant feature pairs of two samples from their ranks."""
+"""Count discordant feature pairs and give their null distribution."""
 
 cimport cython
 from numpy cimport int64_t, intp_t
@@ -110,3 +110,70 @@ def count_discordant(const intp_t[::1] x, const intp_t[::1] y):
             start = stop
 
     return discordant
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+@cython.initializedcheck(False)
+@cython.cdivision(True)
+def discordant_cdf(int64_t size, int64_t count):
+    """Return the chance of at most ``count`` discordant pairs.
+
+    Two independent samples without ties order their ``size`` features
+    in one of ``size!`` equally likely relative orders, and the discordant
+    pairs are the inversions of that order. Adding a feature to the end
+    adds 0 to ``j - 1`` inversions with equal chance, where ``j`` counts
+    the features so far. Each step therefore averages ``j`` shifted copies
+    of the previous distribution, as a window sum over its running sum.
+    The distribution is symmetric, so a ``count`` above half of the pairs
+    uses the complement of the opposite tail. Only the first ``k + 1``
+    probabilities are kept, where ``k`` is ``count`` or the opposite
+    tail's bound, and the first features cannot reach all of them. Time
+    is ``O(size k)`` and extra space ``O(k)``, so both grow with the cube
+    and square of ``size`` near the middle of the distribution.
+
+    Args:
+        size: Number of features.
+        count: Number of discordant pairs.
+
+    Returns:
+        The probability in double precision. Values below the smallest
+        positive double become zero.
+
+    Raises:
+        ValueError: If ``size`` is negative.
+        OverflowError: If the number of pairs exceeds the int64 range.
+    """
+    cdef:
+        int64_t total, reach, j, i
+        bint upper
+        double scale, cumulative = 0
+        double[::1] mass
+
+    if size < 0:
+        raise ValueError("size must not be negative")
+    total = (<object>size * (size - 1)) // 2
+    if count < 0:
+        return 0.0
+    if count >= total:
+        return 1.0
+    upper = count > total - count
+    if upper:
+        count = total - count - 1
+    mass = np.zeros(count + 1)
+    mass[0] = 1
+
+    with nogil:
+        for j in range(2, size + 1):
+            reach = count if j > count else min(count, j * (j - 1) // 2)
+            scale = 1.0 / j
+            for i in range(1, reach + 1):
+                mass[i] += mass[i - 1]
+            for i in range(reach, j - 1, -1):
+                mass[i] = (mass[i] - mass[i - j]) * scale
+            for i in range(min(reach, j - 1), -1, -1):
+                mass[i] *= scale
+        for i in range(count + 1):
+            cumulative += mass[i]
+
+    return 1 - cumulative if upper else cumulative
