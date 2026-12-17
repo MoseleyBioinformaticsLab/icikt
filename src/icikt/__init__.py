@@ -47,14 +47,11 @@ from icikt._results import ICIKendallTauResult
 from icikt._results import ICIKtResult
 from icikt.version import __version__
 
-__all__ = [  # noqa: RUF022 - Exports are grouped by API role.
-    "__version__",
-    # Correlations
-    "ici_kt",
-    "ici_kendalltau",
-    # Results
-    "ICIKtResult",
+__all__ = [
     "ICIKendallTauResult",
-    # Left censoring
+    "ICIKtResult",
+    "__version__",
+    "ici_kendalltau",
+    "ici_kt",
     "test_left_censorship",
 ]
