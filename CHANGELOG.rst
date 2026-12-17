@@ -494,6 +494,31 @@ Changed
   pair, 171 to 178 features now give subnormal p-values instead of
   zero. The ``method`` documentation of ``ici_kt()`` now states the
   cost of the exact test.
+- Each comparison now ranks both samples, sums their tie groups, and
+  counts discordant and jointly tied pairs in one native pass, which
+  replaces the private ``count_discordant()``. A counter per rank finds
+  the jointly tied pairs, so neither sort needs to be stable, and both
+  use NumPy's fastest sort. Asymptotic p-values use ``math.erfc()`` in
+  place of ``scipy.special.ndtr()``, so the Kendall module no longer
+  uses SciPy. Inputs that do not hold float64 values are converted once
+  per call. Floating-point values of at most double precision and
+  integers of magnitude at most ``2**53`` convert exactly. Larger
+  integers and extended precision values become dense ranks, which
+  keeps their order. A float32 matrix therefore takes twice the shared
+  memory.
+  ``tau_b()`` took 0.018 ms instead of 0.124 ms at 10 features with 20%
+  missing values, 0.090 ms instead of 0.255 ms at 1,000, and 0.84 ms
+  instead of 1.5 ms at 10,000. It is 1.25 to 1.4 times as fast from
+  100,000. ``ici_kt()`` is 3.9 times as fast at 10 features and 2.5
+  times at 1,000. With four workers and 100 pairs per task, a matrix of
+  1,000 features and 200 samples took 2.3 s instead of 3.3 s. With the
+  default of one pair per task it took 5.8 s instead of 5.1 s, because
+  task transfer dominates and slows down as tasks get shorter. Across
+  208,992 seeded results, tau, its maximum, error messages, and exact
+  p-values are unchanged. Asymptotic p-values moved by at most 5e-14.
+  Against a 200-bit reference for the same z, ``math.erfc()`` erred by
+  at most 1.8e-13 and ``ndtr()`` by 2.3e-13, both from rounding
+  ``z / sqrt(2)``.
 
 Removed
 ~~~~~~~

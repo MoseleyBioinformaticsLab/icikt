@@ -44,7 +44,6 @@ import math
 from typing import Any, Literal, NamedTuple
 
 import numpy as np
-from numpy.typing import NDArray
 import pytest
 
 import icikt
@@ -291,19 +290,36 @@ def test_rank_invariance(perspective: Literal["global", "local"]) -> None:
         )
 
 
-def _sorted_ranks(
-    x: Sequence[float], y: Sequence[float]
-) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
-    """Rank each sample from 1 with NaN lowest, then sort by x and y."""
-    x_ranks, y_ranks = (
-        np.unique(
-            np.where(np.isnan(values), -np.inf, values), return_inverse=True
-        )[1]
-        + 1
-        for values in (np.array(x, dtype=float), np.array(y, dtype=float))
+def _tie_sums(values: Sequence[float]) -> tuple[int, int]:
+    """Sum the variance terms over tie groups, with NaNs as one group."""
+    groups = collections.Counter(
+        None if math.isnan(value) else value for value in values
+    ).values()
+    return (
+        sum(t * (t - 1) * (2 * t + 5) for t in groups),
+        sum(t * (t - 1) * (t - 2) for t in groups),
     )
-    order = np.lexsort((y_ranks, x_ranks))
-    return x_ranks[order], y_ranks[order]
+
+
+def _check_native(x: Sequence[float], y: Sequence[float]) -> None:
+    """Match the native statistics with direct pair classification."""
+    counts = _count_pairs(x, y, "global")
+    x_term, x_triples = _tie_sums(x)
+    y_term, y_triples = _tie_sums(y)
+    expected = (
+        counts.discordant,
+        counts.x_ties,
+        counts.y_ties,
+        counts.joint_ties,
+        x_term,
+        y_term,
+        x_triples,
+        y_triples,
+    )
+    statistics = _discordance.pair_statistics(
+        np.array(x, dtype=float), np.array(y, dtype=float)
+    )
+    assert statistics == expected, (x, y)
 
 
 def test_native_short_vectors() -> None:
@@ -311,10 +327,7 @@ def test_native_short_vectors() -> None:
     for size in range(5):
         vectors = itertools.product((math.nan, 0, 1), repeat=size)
         for x, y in itertools.product(vectors, repeat=2):
-            assert (
-                _discordance.count_discordant(*_sorted_ranks(x, y))
-                == _count_pairs(x, y, "global").discordant
-            ), (x, y)
+            _check_native(x, y)
 
 
 @pytest.mark.parametrize("levels", [2, 10, None], ids=["2", "10", "untied"])
@@ -328,43 +341,28 @@ def test_native_random_vectors(levels: int | None) -> None:
             x, y = rng.integers(0, levels, (2, size)).astype(float)
         x[rng.random(size) < 0.2] = math.nan
         y[rng.random(size) < 0.2] = math.nan
-        assert (
-            _discordance.count_discordant(*_sorted_ranks(x, y))
-            == _count_pairs(x.tolist(), y.tolist(), "global").discordant
-        )
+        _check_native(x.tolist(), y.tolist())
 
 
-@pytest.mark.parametrize(
-    "x, y, message",
-    [
-        ([1, 2], [1], "same length"),
-        ([1], [1, 1], "same length"),
-        ([2, 1], [1, 1], "ascending"),
-        ([1, 2], [0, 1], "between 1"),
-        ([1, 2], [1, -1], "between 1"),
-        ([1, 2], [1, 3], "between 1"),
-    ],
-    ids=["short-y", "short-x", "unsorted", "zero", "negative", "too-large"],
-)
-def test_native_invalid_ranks(x: list[int], y: list[int], message: str) -> None:
-    """Reject ranks that would read past the input or loop indefinitely."""
-    with pytest.raises(ValueError, match=message):
-        _discordance.count_discordant(
-            np.array(x, dtype=np.intp), np.array(y, dtype=np.intp)
-        )
+def test_native_signed_zero() -> None:
+    """Negative and positive zero tie, as they compare equal."""
+    _check_native([0.0, -0.0, 1.0], [-0.0, 0.0, 2.0])
+
+
+def test_native_lengths() -> None:
+    with pytest.raises(ValueError, match="same length"):
+        _discordance.pair_statistics(np.zeros(2), np.zeros(1))
 
 
 def test_native_buffers() -> None:
-    """Accept read-only ranks but reject other dtypes and strided views."""
-    x = np.arange(1, 5, dtype=np.intp)
-    y = x[::-1].copy()
-    x.flags.writeable = y.flags.writeable = False
+    """Accept read-only and strided float64 views but reject other dtypes."""
+    data = np.arange(8.0).reshape(4, 2)
+    data.flags.writeable = False
+    x, y = data.T
 
-    assert _discordance.count_discordant(x, y) == 6
+    assert _discordance.pair_statistics(x, y[::-1]) == (6, 0, 0, 0, 0, 0, 0, 0)
     with pytest.raises(ValueError, match="dtype mismatch"):
-        _discordance.count_discordant(x.astype(float), y)
-    with pytest.raises(ValueError, match="contiguous"):
-        _discordance.count_discordant(np.repeat(x, 2)[::2], y)
+        _discordance.pair_statistics(x.astype(np.float32), y)
 
 
 def test_native_distribution() -> None:

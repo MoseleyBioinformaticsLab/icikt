@@ -177,9 +177,66 @@ def test_missing_as_nan_preserves_order(data: NDArray[np.number]) -> None:
 
 
 def test_missing_as_nan_without_missing_values() -> None:
-    """Skip the copy when no entry needs replacing."""
-    data = np.array([[2**60, 1], [2**60 + 1, 2]])
+    """Skip the copy when float64 data has no entry to replace."""
+    data = np.array([[0.5, 1], [2, np.nan]])
     assert _missing.missing_as_nan(data, np.zeros(data.shape, bool)) is data
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        np.array([2**60 + 2, 2**60, 2**60 + 1, 0]),
+        np.array([2**64 - 1, 2**64 - 2, 2**63, 1], dtype=np.uint64),
+        np.array([-(2**53), 0, 7, 2**53]),
+        np.array([1, np.nextafter(np.float32(1), 2), np.nan], np.float32),
+        np.array([0.5, 1.5, np.nan, 0.5], dtype=np.float16),
+        np.array([2, 1, np.nan, 3], dtype=">f8"),
+        1 + np.arange(4, dtype=np.longdouble) * np.finfo(np.longdouble).eps,
+        np.array([], dtype=np.int64),
+    ],
+    ids=[
+        "int64",
+        "uint64",
+        "exact-int64",
+        "float32",
+        "float16",
+        "big-endian",
+        "longdouble",
+        "empty",
+    ],
+)
+def test_as_float64_preserves_order(values: NDArray[np.number]) -> None:
+    """Convert to native float64 without merging or reordering values."""
+    original = values.copy()
+    converted = _missing.as_float64(values)
+
+    assert converted.dtype == np.float64
+    assert converted.dtype.isnative
+    np.testing.assert_array_equal(values, original)
+    missing = np.isnan(original)
+    np.testing.assert_array_equal(np.isnan(converted), missing)
+    before, after = original[~missing], converted[~missing]
+    for compare in (np.less, np.equal):
+        np.testing.assert_array_equal(
+            compare.outer(after, after), compare.outer(before, before)
+        )
+
+
+def test_as_float64_returns_float64_input() -> None:
+    values = np.array([0.5, np.nan])
+    assert _missing.as_float64(values) is values
+
+
+def test_integer_precision() -> None:
+    """Integers beyond float64 precision keep their order in comparisons."""
+    x = np.array([2**60 + 2, 2**60, 2**60 + 1, 0])
+    y = np.array([3, 1, 2, 0])
+
+    assert icikt.ici_kt(x, y) == icikt.ici_kt(y, y)
+    np.testing.assert_array_equal(
+        icikt.ici_kendalltau(np.c_[x, y], global_na=()).raw,
+        icikt.ici_kendalltau(np.c_[y, y], global_na=()).raw,
+    )
 
 
 @pytest.mark.parametrize(

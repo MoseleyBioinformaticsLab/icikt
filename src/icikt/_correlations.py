@@ -114,8 +114,8 @@ def ici_kt(
     continuity = _validation.inference_options(method, alternative, continuity)
     x_values, y_values = _validation.sample_vectors(x, y)
     tau, pvalue, tau_max = _compare_vectors(
-        x_values,
-        y_values,
+        _missing.as_float64(x_values),
+        _missing.as_float64(y_values),
         perspective=perspective,
         method=method,
         alternative=alternative,
@@ -127,8 +127,8 @@ def ici_kt(
 
 
 def _compare_vectors(
-    x: NDArray[_Real],
-    y: NDArray[_Real],
+    x: NDArray[np.float64],
+    y: NDArray[np.float64],
     *,
     perspective: _validation.Perspective,
     method: _validation.Method,

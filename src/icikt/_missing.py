@@ -38,7 +38,7 @@
 
 from __future__ import annotations
 
-from typing import Any, TypeAlias
+from typing import Any, Final, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -47,6 +47,8 @@ from icikt import _defaults
 from icikt import _validation
 
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
+
+_EXACT_INTEGER_LIMIT: Final = 2**53
 
 
 def missing_value_mask(
@@ -90,14 +92,36 @@ def missing_value_mask(
     return missing_mask
 
 
+def as_float64(data: NDArray[_Real]) -> NDArray[np.float64]:
+    """Return float64 values that keep every distinction between values.
+
+    Floating-point values of at most double precision and integers of
+    magnitude at most ``2**53`` convert exactly. Larger integers and
+    extended precision values become dense ranks instead, which keeps
+    their order. NaN stays NaN. The input is unchanged and is returned
+    itself if it already holds native float64 values.
+    """
+    kind = data.dtype.kind
+    if kind == "f" and data.dtype.itemsize <= 8:
+        return data.astype(np.float64, copy=False)
+    if kind in "iu" and (
+        not data.size
+        or max(-int(data.min()), int(data.max())) <= _EXACT_INTEGER_LIMIT
+    ):
+        return data.astype(np.float64)
+    observed = ~np.isnan(data)
+    converted = np.full(data.shape, np.nan)
+    converted[observed] = np.unique(data[observed], return_inverse=True)[1]
+    return converted
+
+
 def missing_as_nan(
     data: NDArray[_Real], missing_mask: NDArray[np.bool_]
-) -> NDArray[_Real]:
-    """Replace masked entries with NaN in a copy that preserves observed order.
+) -> NDArray[np.float64]:
+    """Return float64 values with NaN wherever the mask is true.
 
-    Floating-point observations keep their values. Integer observations
-    become dense ranks across the whole matrix, so conversion to floating
-    point cannot merge distinct values beyond its integer precision.
+    Values convert as in :func:`as_float64`, so the order of observed
+    values within each sample is preserved.
 
     Args:
         data: Matrix with features in rows and samples in columns.
@@ -105,19 +129,15 @@ def missing_as_nan(
             missing value.
 
     Returns:
-        A matrix with NaN wherever the mask is true, or ``data`` itself if
-        no entry is masked. The input matrix is unchanged.
+        A float64 matrix with NaN wherever the mask is true. This is
+        ``data`` itself if it holds native float64 values and no entry is
+        masked. The input matrix is unchanged.
     """
-    if not missing_mask.any():
-        return data
-    if np.issubdtype(data.dtype, np.inexact):
-        converted = data.copy()
-    else:
-        observed = ~missing_mask
-        _, ranks = np.unique(data[observed], return_inverse=True)
-        converted = np.empty(data.shape, dtype=float)
-        converted[observed] = ranks
-    converted[missing_mask] = np.nan
+    converted = as_float64(data)
+    if missing_mask.any():
+        if converted is data:
+            converted = data.copy()
+        converted[missing_mask] = np.nan
     return converted
 
 

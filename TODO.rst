@@ -14,18 +14,7 @@ Add
   Test that each feature names the extra to install when its dependencies
   are missing and that unrelated features still work.
 
-2. Cython rewrite
-^^^^^^^^^^^^^^^^^
-
-Change
-~~~~~~
-
-- Decide whether a native ranking and tie pass is worth adding. Below
-  1,000 features, NumPy call overhead is about half of each comparison,
-  and the asymptotic p-value takes about 0.02 ms longer than the exact
-  one.
-
-3. R feature parity
+2. R feature parity
 ^^^^^^^^^^^^^^^^^^^
 
 Fix
@@ -87,12 +76,16 @@ Add
   fixture and check 1,520 successes in 1,900 trials. Include regression
   tests for the verified censoring counts in both yeast sample classes.
 
-4. Matrix execution and diagnostics
+3. Matrix execution and diagnostics
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change
 ~~~~~~
 
+- Replace the default of one pair per task. Task transfer costs about
+  0.2 ms per pair and outweighs the comparisons: with four workers,
+  19,900 pairs took 5.8 s for 1,000 features but 2.3 s with 100 pairs
+  per task, and 4.8 s against 1.5 s for 20 features.
 - Provide a serial path that avoids a process pool and shared memory.
   Use it as the reference for parallel results and for small workloads.
 - Generate only requested comparisons and process them in bounded batches.
@@ -104,9 +97,7 @@ Change
 - Compare threads with processes using the new extension. Measure startup,
   data transfer, memory per worker, and throughput before choosing the
   default. Preserve control over worker count and chunk size, including
-  the option to use all available cores. The default of one pair per
-  task costs about 0.2 ms per pair: four workers took 4.8 s for 19,900
-  pairs of 20 features, but 1.5 s with 100 pairs per task.
+  the option to use all available cores.
 - Check deterministic results and ordering across platforms, chunk sizes,
   concurrent calls, and worker counts. Verify cleanup after worker
   failures and interruption on each supported platform. Fail instead of
@@ -125,7 +116,7 @@ Add
   progress controls. Test file output, memory pressure warnings, and
   platforms without memory counters. Keep library calls quiet by default.
 
-5. Command line and compatibility
+4. Command line and compatibility
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change
@@ -158,7 +149,7 @@ Add
   precision, and missing-value encoding. Define output naming, overwrite
   behavior, and cleanup after failed writes. Keep progress on stderr.
 
-6. Benchmarks and documentation
+5. Benchmarks and documentation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Add
@@ -212,7 +203,7 @@ Change
   relevant guide sections from the changelog. Restate unreleased entries
   that refer to 1.x names in terms of the 2.0 API.
 
-7. Release verification and publication
+6. Release verification and publication
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change

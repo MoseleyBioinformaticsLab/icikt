@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Count discordant feature pairs and give their null distribution."""
+"""Count tied and discordant feature pairs and give their null distribution."""
 
 cimport cython
 from numpy cimport int64_t, intp_t
@@ -42,74 +42,169 @@ from numpy cimport int64_t, intp_t
 import numpy as np
 
 
+cdef struct _Ties:
+    int64_t pairs
+    double term
+    double triples
+
+
+@cython.cdivision(True)
+cdef inline void _add_group(_Ties *ties, int64_t size) noexcept nogil:
+    """Add a group of ``size`` tied features to the tie statistics."""
+    ties.pairs += size * (size - 1) // 2
+    ties.term += <double>size * (size - 1) * (2 * size + 5)
+    ties.triples += <double>size * (size - 1) * (size - 2)
+
+
 @cython.boundscheck(False)
 @cython.wraparound(False)
 @cython.initializedcheck(False)
-def count_discordant(const intp_t[::1] x, const intp_t[::1] y):
-    """Count the feature pairs that the two samples order oppositely.
+cdef tuple _missing_first_order(const double[:] values):
+    """Return a sort order with the NaNs first, and the number of NaNs.
 
-    A pair is discordant when one feature has the smaller ``x`` rank and
-    the larger ``y`` rank. Pairs tied in ``x``, in ``y``, or in both are
-    not discordant.
-
-    The features arrive in ascending ``x`` order, so each run of equal
-    ``x`` ranks follows every feature with a smaller one. Each feature in
-    a run is compared with all earlier runs at once. A Fenwick tree over
-    ``y`` ranks counts the earlier features whose ``y`` rank is at most
-    the feature's own, and the remaining earlier features are discordant
-    with it. A run joins the tree only after all of its features have
-    been compared, so ``x`` ties are never counted. Equal ``y`` ranks fall
-    within the counted prefix, so ``y`` ties are not counted either. The
-    order within a run does not matter. Time is ``O(n log r)`` and extra
-    space ``O(r)`` for ``n`` features and largest ``y`` rank ``r``.
-
-    Args:
-        x: Ranks of the first sample in ascending order.
-        y: Ranks of the second sample for the same features, each between
-            1 and the number of features.
-
-    Returns:
-        The number of discordant pairs, exact for up to ``2**32`` features.
-
-    Raises:
-        ValueError: If the samples differ in length, ``x`` is not in
-            ascending order, or a ``y`` rank is out of range. Cython also
-            raises it for arrays that are not C-contiguous ``numpy.intp``.
+    Only the observed values are sorted, because NumPy's fastest sort
+    slows down for arrays containing NaN. Ties are in arbitrary order.
     """
     cdef:
-        Py_ssize_t size = x.shape[0], start = 0, stop, i
-        int64_t largest = 0, slot, earlier = 0, discordant = 0
-        int64_t[::1] tree
+        Py_ssize_t size = values.shape[0], missing = 0, i, j = 0, k = 0
+        double[::1] observed
+        intp_t[::1] positions, sorted_observed, order
+
+    for i in range(size):
+        missing += values[i] != values[i]
+    if not missing:
+        return np.argsort(np.asarray(values)), 0
+    observed = np.empty(size - missing)
+    positions = np.empty(size - missing, dtype=np.intp)
+    order = np.empty(size, dtype=np.intp)
+    for i in range(size):
+        if values[i] != values[i]:
+            order[j] = i
+            j += 1
+        else:
+            observed[k] = values[i]
+            positions[k] = i
+            k += 1
+    sorted_observed = np.argsort(observed)
+    with nogil:
+        for k in range(size - missing):
+            order[missing + k] = positions[sorted_observed[k]]
+    return order, missing
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+@cython.initializedcheck(False)
+def pair_statistics(const double[:] x, const double[:] y):
+    """Count the feature pairs that two samples tie or order oppositely.
+
+    NaN marks a missing value. The missing values of a sample tie with
+    each other below every observed value. The features are sorted by
+    ``y`` and numbered by runs of equal ``y``, then sorted by ``x``. In
+    that order, each run of equal ``x`` is compared with all earlier runs
+    at once. A Fenwick tree over the ``y`` ranks counts the earlier
+    features whose rank is at most the feature's own, and the remaining
+    earlier features are discordant with it. A run joins the tree only
+    after all of its features have been compared, so ``x`` ties are never
+    counted. Equal ``y`` ranks fall within the counted prefix, so ``y``
+    ties are not counted either. Within a run, a counter per ``y`` rank
+    finds the pairs tied in both samples, so neither sort needs to be
+    stable. The sort orders are gathered into contiguous arrays before
+    the tree is used, which keeps memory access sequential where
+    possible. Time is ``O(n log n)`` and extra space ``O(n)`` for ``n``
+    features.
+
+    Args:
+        x: Values of the first sample.
+        y: Values of the second sample for the same features.
+
+    Returns:
+        The numbers of discordant pairs and of pairs tied in ``x``, in
+        ``y``, and in both. Then the sums over tie groups of ``t``
+        features of ``t * (t - 1) * (2 * t + 5)`` for ``x`` and ``y`` and
+        of ``t * (t - 1) * (t - 2)`` for ``x`` and ``y``. The pair counts
+        are exact for up to about three billion features. The sums are
+        doubles.
+
+    Raises:
+        ValueError: If the samples differ in length. Cython also raises
+            it for arrays that do not hold native float64 values.
+    """
+    cdef:
+        Py_ssize_t size = x.shape[0], y_missing, x_missing, start = 0
+        Py_ssize_t stop, i, k
+        intp_t largest = 0, slot
+        int64_t earlier = 0, discordant = 0, joint = 0
+        _Ties x_ties = _Ties(0, 0, 0), y_ties = _Ties(0, 0, 0)
+        intp_t[::1] y_order, y_ranks, order, ranks
+        double[::1] x_by_y, values
+        int64_t[::1] tree, seen
 
     if y.shape[0] != size:
         raise ValueError("x and y must have the same length")
-    for i in range(size):
-        if i and x[i] < x[i - 1]:
-            raise ValueError("x must be in ascending order")
-        if not 1 <= y[i] <= size:
-            raise ValueError("y ranks must be between 1 and the length")
-        largest = max(largest, y[i])
-    tree = np.zeros(largest + 1, dtype=np.int64)
-
+    y_order, y_missing = _missing_first_order(y)
+    y_ranks = np.empty(size, dtype=np.intp)
+    x_by_y = np.empty(size)
     with nogil:
+        for k in range(size):
+            if k == 0 or k == y_missing or (
+                k > y_missing and y[y_order[k]] != y[y_order[k - 1]]
+            ):
+                _add_group(&y_ties, k - start)
+                start = k
+                largest += 1
+            y_ranks[k] = largest
+            x_by_y[k] = x[y_order[k]]
+        _add_group(&y_ties, size - start)
+
+    order, x_missing = _missing_first_order(x_by_y)
+    values = np.empty(size)
+    ranks = np.empty(size, dtype=np.intp)
+    tree = np.zeros(largest + 1, dtype=np.int64)
+    seen = np.zeros(largest + 1, dtype=np.int64)
+    with nogil:
+        for k in range(size):
+            values[k] = x_by_y[order[k]]
+            ranks[k] = y_ranks[order[k]]
+        start = 0
         while start < size:
-            stop = start
-            while stop < size and x[stop] == x[start]:
+            if start < x_missing:
+                stop = x_missing
+            else:
+                stop = start + 1
+                while stop < size and values[stop] == values[start]:
+                    stop += 1
+            if stop - start > 1:
+                _add_group(&x_ties, stop - start)
+                for i in range(start, stop):
+                    joint += seen[ranks[i]]
+                    seen[ranks[i]] += 1
+                for i in range(start, stop):
+                    seen[ranks[i]] = 0
+            for i in range(start, stop):
                 discordant += earlier
-                slot = y[stop]
+                slot = ranks[i]
                 while slot > 0:
                     discordant -= tree[slot]
                     slot &= slot - 1
-                stop += 1
             for i in range(start, stop):
-                slot = y[i]
+                slot = ranks[i]
                 while slot <= largest:
                     tree[slot] += 1
                     slot += slot & -slot
             earlier += stop - start
             start = stop
 
-    return discordant
+    return (
+        discordant,
+        x_ties.pairs,
+        y_ties.pairs,
+        joint,
+        x_ties.term,
+        y_ties.term,
+        x_ties.triples,
+        y_ties.triples,
+    )
 
 
 @cython.boundscheck(False)
