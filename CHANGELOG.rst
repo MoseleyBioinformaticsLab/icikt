@@ -241,6 +241,17 @@ Added
   the exact test. The defaults leave results unchanged. Pass
   ``method="asymptotic"`` to reproduce R's p-values. Error messages for
   invalid choices now list the accepted values.
+- Added support for labeled tables with one sample per column, such as
+  pandas and polars DataFrames, in ``ici_kendalltau()`` and
+  ``test_left_censorship()``. Any object with ``columns`` and ``to_numpy()``
+  works without adding a dependency. ``ici_kt()`` accepts labeled vectors
+  such as pandas Series and rejects two vectors whose feature labels
+  differ, for example after reordering. ``ici_kendalltau()`` results gain
+  ``samples``, which holds the column labels of a table or the column
+  positions of an array. For a table, ``include_only`` selects samples
+  by label even when the labels are integers. A missing label raises
+  ``KeyError``, and a table that repeats a sample label raises
+  ``ValueError``. Added pandas to the ``dev`` extra for these tests.
 - Checked exact p-values against every ordering of six ranks, and the
   five-observation example against both 7/30 and the asymptotic value
   of about 0.141645. Checked automatic selection at 33 and 34 features

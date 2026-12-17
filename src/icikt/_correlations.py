@@ -57,8 +57,8 @@ _Boolean: TypeAlias = bool | np.bool_
 
 
 def ici_kt(
-    x: NDArray[_Real],
-    y: NDArray[_Real],
+    x: NDArray[_Real] | _validation.LabeledVector,
+    y: NDArray[_Real] | _validation.LabeledVector,
     *,
     perspective: _validation.Perspective = _defaults.PAIR_PERSPECTIVE,
     method: _validation.Method = _defaults.METHOD,
@@ -71,8 +71,10 @@ def ici_kt(
     infinities. Equal values share a rank. Both input vectors are unchanged.
 
     Args:
-        x: One-dimensional vector of feature values for the first sample.
-        y: Vector of the same length in the same feature order.
+        x: Feature values for the first sample as a one-dimensional NumPy
+            array or a labeled vector such as a pandas Series.
+        y: Values of the same length in the same feature order. If both
+            samples are labeled, their feature labels must be identical.
         perspective: ``"local"`` drops features missing from both samples.
             ``"global"`` keeps them. The default matches R's ``ici_kt()``.
         method: How to compute the p-value. ``"asymptotic"`` uses a normal
@@ -95,21 +97,22 @@ def ici_kt(
         Kendall's tau-b, its p-value, and the upper bound on tau-b.
 
     Raises:
-        TypeError: If either sample is not a NumPy array with an integer
-            or floating-point dtype, or ``continuity`` is not a boolean.
+        TypeError: If either sample does not hold integer or floating-point
+            values, or ``continuity`` is not a boolean.
         ValueError: If the perspective, method, or alternative is invalid,
-            either array is not one-dimensional, or the vectors have
-            different lengths. Also if ``method`` is ``"exact"`` and
-            ``continuity`` is true or the remaining features have ties.
+            either sample is not one-dimensional, the samples have
+            different lengths, or their feature labels differ. Also if
+            ``method`` is ``"exact"`` and ``continuity`` is true or the
+            remaining features have ties.
     """
     _validation.validate_choice(
         perspective, _validation.Perspective, name="perspective"
     )
     continuity = _validation.inference_options(method, alternative, continuity)
-    _validation.validate_vectors(x, y)
+    x_values, y_values = _validation.sample_vectors(x, y)
     tau, pvalue, tau_max = _compare_vectors(
-        x,
-        y,
+        x_values,
+        y_values,
         perspective=perspective,
         method=method,
         alternative=alternative,
@@ -138,13 +141,15 @@ def _compare_vectors(
 
 
 def ici_kendalltau(
-    data_matrix: NDArray[_Real],
+    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
     *,
     global_na: _validation.Markers = _defaults.MISSING_MARKERS,
     perspective: _validation.Perspective = _defaults.MATRIX_PERSPECTIVE,
     scale_max: _Boolean = _defaults.SCALE_MAX,
     diag_good: _Boolean = _defaults.RELATIVE_DIAGONAL,
-    include_only: _selection.ColumnSelection | None = None,
+    include_only: (
+        _selection.ColumnSelection | _selection.LabelSelection | None
+    ) = None,
     method: _validation.Method = _defaults.METHOD,
     alternative: _validation.Alternative = _defaults.ALTERNATIVE,
     continuity: _Boolean = _defaults.CONTINUITY,
@@ -157,8 +162,10 @@ def ici_kendalltau(
     because it starts a process pool even with one worker.
 
     Args:
-        data_matrix: Integer or floating-point matrix of shape
-            ``(n_features, n_samples)``. Each column holds one sample.
+        data_matrix: Integer or floating-point values with one feature
+            per row and one sample per column, as a NumPy array or a table
+            with ``columns`` and ``to_numpy()``, such as a pandas or polars
+            DataFrame. A table's column labels must be unique.
         global_na: Iterable of integer or floating-point markers. Defaults
             to NaN, both signs of infinity, and zero. Pass an empty
             iterable to disable marker replacement.
@@ -178,7 +185,9 @@ def ici_kendalltau(
             that sample. Negative indices count from the end. A single
             index may also be a whole-valued float. A tuple of two
             equal-length sequences of integer indices selects pairs at
-            corresponding positions. By default compare all sample pairs.
+            corresponding positions. For a table, use sample labels in
+            place of indices. A tuple always holds two sequences. By
+            default compare all sample pairs.
         method: How to compute each p-value, as in :func:`ici_kt`.
         alternative: Alternative hypothesis, as in :func:`ici_kt`.
         continuity: Continuity correction, as in :func:`ici_kt`.
@@ -186,46 +195,53 @@ def ici_kendalltau(
         chunk_size: Positive number of sample pairs per worker task.
 
     Returns:
-        Output correlations, raw tau-b values, p-values, maximum tau
-        values, and the pairs that were compared.
+        Sample labels, output correlations, raw tau-b values, p-values,
+        maximum tau values, and the pairs that were compared.
 
     Raises:
         ValueError: If the perspective, method, or alternative is invalid,
             ``method`` is ``"exact"`` and ``continuity`` is true or a
-            compared pair has ties, the input is not
-            two-dimensional, a marker array is not one-dimensional,
+            compared pair has ties, the input is not two-dimensional, a
+            table repeats a sample label, a marker array is not
+            one-dimensional,
             the worker count or chunk size is nonpositive or an
             unrecognized string, a scalar index is fractional or
             nonfinite, or the ``include_only`` tuple does not contain two
             one-dimensional sequences of equal length.
-        TypeError: If the input is not a NumPy array with an integer or
-            floating-point dtype, the selection has an unsupported type,
+        TypeError: If the input does not hold integer or floating-point
+            values, the selection has an unsupported type,
             paired indices contain noninteger values,
             ``global_na`` is not an iterable of numeric scalars,
             ``scale_max``, ``diag_good``, or ``continuity`` is not a
             boolean, or the worker
             count or chunk size has an unsupported type.
         IndexError: If a column index falls outside the input columns.
+        KeyError: If a table has no sample with a selected label.
     """
     _validation.validate_choice(
         perspective, _validation.Perspective, name="perspective"
     )
     continuity = _validation.inference_options(method, alternative, continuity)
-    _validation.validate_matrix(data_matrix)
+    values, labels = _validation.sample_matrix(data_matrix)
     scale_max = _validation.boolean_option(scale_max, name="scale_max")
     relative_diagonal = _validation.boolean_option(diag_good, name="diag_good")
     workers = _validation.worker_count(workers, name="workers")
     chunk_size = _validation.positive_count(chunk_size, name="chunk_size")
-    size = data_matrix.shape[1]
+    size = values.shape[1]
+    selection = (
+        include_only
+        if labels is None or include_only is None
+        else _selection.label_positions(include_only, labels)
+    )
     pairs = _selection.column_pairs(
-        size, include_only, include_diagonal=not relative_diagonal
+        size, selection, include_diagonal=not relative_diagonal
     )
 
-    missing_mask = _missing.missing_value_mask(data_matrix, global_na)
+    missing_mask = _missing.missing_value_mask(values, global_na)
     data = (
-        _missing.missing_as_nan(data_matrix, missing_mask)
+        _missing.missing_as_nan(values, missing_mask)
         if perspective == "local"
-        else data_matrix
+        else values
     )
     pair_results = _execution.map_pairs(
         data,
@@ -242,7 +258,7 @@ def ici_kendalltau(
     )
 
     return _results.matrix_result(
-        size,
+        labels if labels is not None else tuple(range(size)),
         pairs,
         pair_results,
         scale_max=scale_max,

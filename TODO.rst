@@ -10,9 +10,6 @@ TODO
 Add
 ~~~
 
-- Support NumPy arrays and labeled data frames with features in rows and
-  samples in columns. Preserve labels and order, define positional
-  selection for unlabeled arrays, and handle ambiguous names explicitly.
 - Group optional runtime features under ``all`` as they are introduced.
   Test that each feature names the extra to install when its dependencies
   are missing and that unrelated features still work.

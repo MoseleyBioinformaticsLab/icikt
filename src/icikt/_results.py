@@ -38,7 +38,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Hashable, Iterable
 import dataclasses
 from typing import Any
 
@@ -79,6 +79,8 @@ class ICIKendallTauResult:
     ``compared`` diagonal is false.
 
     Attributes:
+        samples: Labels of the rows and columns: a table's column labels
+            or a NumPy array's column positions.
         cor: Output correlations, scaled if requested.
         raw: Kendall's tau-b.
         pvalue: P-values for the chosen method and alternative.
@@ -86,6 +88,7 @@ class ICIKendallTauResult:
         compared: Boolean matrix that is true for each compared pair.
     """
 
+    samples: tuple[Hashable, ...]
     cor: NDArray[np.float64]
     raw: NDArray[np.float64]
     pvalue: NDArray[np.float64]
@@ -94,7 +97,7 @@ class ICIKendallTauResult:
 
 
 def matrix_result(
-    size: int,
+    samples: tuple[Hashable, ...],
     pairs: NDArray[np.integer[Any]],
     results: Iterable[tuple[float, float, float]],
     *,
@@ -104,7 +107,7 @@ def matrix_result(
     """Place each pair's statistics symmetrically and derive the output.
 
     Args:
-        size: Number of samples.
+        samples: Sample labels in column order.
         pairs: Two rows of sample indices with one comparison per column.
         results: Tau-b, p-value, and maximum tau for each comparison, in
             the same order.
@@ -116,6 +119,7 @@ def matrix_result(
     Returns:
         The matrices in sample order.
     """
+    size = len(samples)
     raw, pvalue, tau_max = (np.zeros((size, size)) for _ in range(3))
     compared = np.zeros((size, size), dtype=bool)
 
@@ -136,5 +140,10 @@ def matrix_result(
         np.fill_diagonal(tau_max, 1)
 
     return ICIKendallTauResult(
-        cor=cor, raw=raw, pvalue=pvalue, tau_max=tau_max, compared=compared
+        samples=samples,
+        cor=cor,
+        raw=raw,
+        pvalue=pvalue,
+        tau_max=tau_max,
+        compared=compared,
     )

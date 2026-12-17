@@ -71,6 +71,7 @@ def _identity_result(size: int) -> icikt.ICIKendallTauResult:
     """Stand in for a matrix analysis without starting worker processes."""
     identity = np.eye(size)
     return icikt.ICIKendallTauResult(
+        samples=tuple(range(size)),
         cor=identity,
         raw=identity,
         pvalue=identity,

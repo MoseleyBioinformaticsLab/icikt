@@ -38,7 +38,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Hashable, Iterable, Sequence
 import itertools
 from typing import Any, TypeAlias
 
@@ -51,12 +51,55 @@ Indices: TypeAlias = Sequence[int] | NDArray[np.integer[Any]]
 ColumnSelection: TypeAlias = (
     int | float | np.integer[Any] | np.floating[Any] | tuple[Indices, Indices]
 )
+LabelSelection: TypeAlias = (
+    Hashable | tuple[Iterable[Hashable], Iterable[Hashable]]
+)
+
+
+def label_positions(
+    selection: LabelSelection, labels: tuple[Hashable, ...]
+) -> int | tuple[list[int], list[int]]:
+    """Translate the sample labels in a selection to column positions.
+
+    A tuple always holds two sequences of labels, so select a sample whose
+    label is itself a tuple through that form.
+    """
+    positions = {label: index for index, label in enumerate(labels)}
+
+    def position(label: Hashable) -> int:
+        try:
+            return positions[label]
+        except KeyError as exc:
+            raise KeyError(
+                f"include_only label {label!r} is not a sample label"
+            ) from exc
+        except TypeError as exc:
+            raise TypeError(
+                f"include_only label {label!r} is not hashable"
+            ) from exc
+
+    if not isinstance(selection, tuple):
+        return position(selection)
+    if len(selection) != 2 or not all(
+        isinstance(group, Iterable) and not isinstance(group, (str, bytes))
+        for group in selection
+    ):
+        raise ValueError(
+            "include_only must contain two sequences of sample labels"
+        )
+    first, second = (
+        [position(label) for label in group] for group in selection
+    )
+    return first, second
 
 
 def column_pairs(
-    size: int, selection: ColumnSelection | None, *, include_diagonal: bool
+    size: int, selection: object, *, include_diagonal: bool
 ) -> NDArray[np.integer[Any]]:
-    """Return two rows of sample indices with one comparison per column."""
+    """Return two rows of sample indices with one comparison per column.
+
+    Validate the selection, which callers may pass unchecked.
+    """
     if isinstance(selection, tuple):
         message = (
             "include_only must contain two one-dimensional index sequences "

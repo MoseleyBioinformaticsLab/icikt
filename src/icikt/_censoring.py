@@ -71,7 +71,7 @@ _ClassCounts: TypeAlias = tuple[_Count, _Count, Hashable]
 
 
 def test_left_censorship(
-    data_matrix: NDArray[np.floating[Any]],
+    data_matrix: NDArray[np.floating[Any]] | _validation.LabeledMatrix,
     *,
     global_na: _validation.Markers = _defaults.MISSING_MARKERS,  # noqa: PT028
     sample_classes: NDArray[np.generic] | None = None,  # noqa: PT028
@@ -88,8 +88,10 @@ def test_left_censorship(
     it is imported into a test module.
 
     Args:
-        data_matrix: Floating-point matrix with features in rows and
-            samples in columns. The matrix is unchanged.
+        data_matrix: Floating-point values with one feature per row and
+            one sample per column, as a NumPy array or a table with
+            ``columns`` and ``to_numpy()`` such as a pandas DataFrame. A
+            table's column labels must be unique. The input is unchanged.
         global_na: Iterable of integer or floating-point markers. Defaults
             to NaN, both signs of infinity, and zero. An empty iterable
             disables replacement. Existing NaNs are always missing.
@@ -103,20 +105,19 @@ def test_left_censorship(
         appearance in the columns.
 
     Raises:
-        TypeError: If the input is not a floating-point NumPy array,
+        TypeError: If the input does not hold floating-point values,
             ``global_na`` is not an iterable of numeric scalars, or
             ``sample_classes`` is not a NumPy array of hashable labels.
-        ValueError: If the input is not two-dimensional or a marker array
-            is not one-dimensional, or if ``sample_classes`` does not
+        ValueError: If the input is not two-dimensional, a table repeats
+            a sample label, a marker array is not one-dimensional, or
+            ``sample_classes`` does not
             provide one nonmissing label per column.
     """
-    _validation.validate_matrix(data_matrix, floating_only=True)
-    class_indices = _validation.sample_groups(
-        sample_classes, data_matrix.shape[1]
-    )
+    values, _ = _validation.sample_matrix(data_matrix, floating_only=True)
+    class_indices = _validation.sample_groups(sample_classes, values.shape[1])
 
-    missing_mask = _missing.missing_value_mask(data_matrix, global_na)
-    data = np.where(missing_mask, np.nan, data_matrix)
+    missing_mask = _missing.missing_value_mask(values, global_na)
+    data = np.where(missing_mask, np.nan, values)
 
     class_counts: list[_ClassCounts] = []
     for class_label, sample_indices in class_indices.items():

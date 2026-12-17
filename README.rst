@@ -108,7 +108,8 @@ an array of data for a variable. ``ici_kendalltau`` returns n x n arrays of
 output correlations (``cor``), raw tau-b values (``raw``), p-values
 (``pvalue``), maximum tau values (``tau_max``), and the compared pairs
 (``compared``). Each element corresponds to a pair of columns in the input
-array. The same
+array. A table such as a pandas DataFrame also works. Its column labels
+then appear in ``samples`` and select samples in ``include_only``. The same
 analysis can be run from the command-line interface given the file path for
 the data along with several optional parameters (more in docs/tutorial).
 

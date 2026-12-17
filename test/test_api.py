@@ -87,7 +87,9 @@ def test_function_annotations(function: typing.Callable[..., object]) -> None:
         if typing.get_origin(hints[name]) is typing.Literal:
             assert parameter.default in typing.get_args(hints[name]), name
         if name in ("x", "y", "data_matrix"):
-            assert _is_array(hints[name]), name
+            array, labeled = typing.get_args(hints[name])
+            assert _is_array(array), name
+            assert labeled.__name__.startswith("Labeled"), name
             assert parameter.kind is parameter.POSITIONAL_OR_KEYWORD, name
         else:
             assert parameter.kind is parameter.KEYWORD_ONLY, name
@@ -121,12 +123,15 @@ def test_return_annotations(
 
 @pytest.mark.parametrize("result", _RESULTS, ids=lambda r: r.__name__)
 def test_result_annotations(result: type) -> None:
-    """Annotate every field with a builtin float or a NumPy array."""
+    """Annotate every statistic with a builtin float or a NumPy array."""
     hints = typing.get_type_hints(result)
     fields = [field.name for field in dataclasses.fields(result)]
     assert list(hints) == fields
     for name in fields:
-        assert hints[name] is float or _is_array(hints[name]), name
+        if name == "samples":
+            assert typing.get_origin(hints[name]) is tuple
+        else:
+            assert hints[name] is float or _is_array(hints[name]), name
 
 
 def test_typed_marker() -> None:

@@ -36,9 +36,18 @@
 #
 """Validate inputs and analysis options shared by the API and CLI."""
 
+import collections
 from collections.abc import Hashable, Iterable
 import operator
-from typing import Any, get_args, Literal, SupportsIndex, TypeAlias
+from typing import (
+    Any,
+    get_args,
+    Literal,
+    Protocol,
+    runtime_checkable,
+    SupportsIndex,
+    TypeAlias,
+)
 
 import numpy as np
 from numpy.typing import NDArray
@@ -50,13 +59,42 @@ Marker: TypeAlias = int | float | np.integer[Any] | np.floating[Any]
 Markers: TypeAlias = Iterable[Marker]
 
 
+@runtime_checkable
+class LabeledMatrix(Protocol):
+    """Table with one labeled column per sample, such as a DataFrame."""
+
+    @property
+    def columns(self) -> Iterable[Hashable]:
+        """Sample labels in column order."""
+        ...
+
+    def to_numpy(self) -> NDArray[Any]:
+        """Return the values with features in rows."""
+        ...
+
+
+@runtime_checkable
+class LabeledVector(Protocol):
+    """Values with one label per feature, such as a pandas Series."""
+
+    @property
+    def index(self) -> Iterable[Hashable]:
+        """Feature labels in order."""
+        ...
+
+    def to_numpy(self) -> NDArray[Any]:
+        """Return the values in feature order."""
+        ...
+
+
 def _validate_numeric_array(
-    data: NDArray[Any], name: str, *, floating_only: bool = False
+    data: NDArray[Any], name: str, *, labeled: str, floating_only: bool = False
 ) -> None:
     """Check the storage type without coercing or copying observations."""
     if not isinstance(data, np.ndarray):
         raise TypeError(
-            f"{name} must be a NumPy array, got {type(data).__name__}"
+            f"{name} must be a NumPy array or a labeled {labeled}, "
+            f"got {type(data).__name__}"
         )
     if data.dtype.kind not in ("f" if floating_only else "iuf"):
         expected = (
@@ -67,10 +105,53 @@ def _validate_numeric_array(
         raise TypeError(f"{name} must have {expected} dtype, got {data.dtype}")
 
 
+def sample_vectors(
+    x: NDArray[Any] | LabeledVector, y: NDArray[Any] | LabeledVector
+) -> tuple[NDArray[Any], NDArray[Any]]:
+    """Return the values of two samples whose labeled features must match."""
+    x_values = x.to_numpy() if isinstance(x, LabeledVector) else x
+    y_values = y.to_numpy() if isinstance(y, LabeledVector) else y
+    validate_vectors(x_values, y_values)
+    if (
+        isinstance(x, LabeledVector)
+        and isinstance(y, LabeledVector)
+        and list(x.index) != list(y.index)
+    ):
+        raise ValueError(
+            "x and y must label the same features in the same order. Align "
+            "them first, for example with x, y = x.align(y)."
+        )
+    return x_values, y_values
+
+
+def sample_matrix(
+    data: NDArray[Any] | LabeledMatrix, *, floating_only: bool = False
+) -> tuple[NDArray[Any], tuple[Hashable, ...] | None]:
+    """Return the values of a matrix and the labels of a table's samples."""
+    if not isinstance(data, LabeledMatrix):
+        validate_matrix(data, floating_only=floating_only)
+        return data, None
+
+    labels = tuple(data.columns)
+    values = data.to_numpy()
+    validate_matrix(values, floating_only=floating_only)
+    repeated = [
+        label
+        for label, count in collections.Counter(labels).items()
+        if count > 1
+    ]
+    if repeated:
+        raise ValueError(
+            f"data_matrix repeats the sample labels {repeated!r}. "
+            "Give each sample a unique label."
+        )
+    return values, labels
+
+
 def validate_vectors(x: NDArray[Any], y: NDArray[Any]) -> None:
     """Require one real value per feature in each aligned sample."""
-    _validate_numeric_array(x, "x")
-    _validate_numeric_array(y, "y")
+    _validate_numeric_array(x, "x", labeled="vector")
+    _validate_numeric_array(y, "y", labeled="vector")
     if x.ndim != 1 or y.ndim != 1:
         raise ValueError(
             "x and y must be one-dimensional arrays, "
@@ -84,7 +165,9 @@ def validate_vectors(x: NDArray[Any], y: NDArray[Any]) -> None:
 
 def validate_matrix(data: NDArray[Any], *, floating_only: bool = False) -> None:
     """Require a numeric matrix with features in rows and samples in columns."""
-    _validate_numeric_array(data, "data_matrix", floating_only=floating_only)
+    _validate_numeric_array(
+        data, "data_matrix", labeled="table", floating_only=floating_only
+    )
     if data.ndim != 2:
         raise ValueError(
             "data_matrix must be a two-dimensional array with features in rows "
