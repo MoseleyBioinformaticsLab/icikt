@@ -34,8 +34,8 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-# _tie_counts() and the joint tie and variance terms of tau_b() are adapted
-# from scipy.stats.kendalltau(), which is distributed under this license:
+# The tie counts and variance terms of tau_b() are adapted from
+# scipy.stats.kendalltau(), which is distributed under this license:
 #
 # Copyright (c) 2001-2002 Enthought, Inc.  2003-2019, SciPy Developers.
 # All rights reserved.
@@ -77,6 +77,7 @@ from typing import Any, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy import special
 from scipy import stats
 
 from icikt import _validation
@@ -95,35 +96,54 @@ _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 
 
 def _sorted_ranks(
-    values: NDArray[_Real],
-    missing_count: int | np.integer[Any],
+    values: NDArray[_Real], *, stable: bool
 ) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
-    """Return a stable sort order and one-based dense ranks in that order.
+    """Return a sort order and one-based dense ranks in that order.
 
-    NumPy sorts NaNs last. Move them together to the front and give them
-    one rank, preserving the order within every tie group.
+    NaNs come first in input order and share one rank. Only the observed
+    values are sorted, because NumPy's fastest sort slows down for arrays
+    containing NaN. A stable sort keeps the input order within each tie.
     """
-    order = np.argsort(values, kind="stable")
+    kind = "stable" if stable else None
+    missing = np.isnan(values)
+    missing_count = np.count_nonzero(missing)
     if missing_count:
-        order = np.roll(order, missing_count)
-    ordered = values[order]
-    starts = np.r_[True, ordered[1:] != ordered[:-1]]
+        observed = np.flatnonzero(~missing)
+        order = np.concatenate(
+            (
+                np.flatnonzero(missing),
+                observed[np.argsort(values[observed], kind=kind)],
+            )
+        )
+    else:
+        order = np.argsort(values, kind=kind)
+    return order, _run_ranks(values[order], missing_count=missing_count)
+
+
+def _run_ranks(
+    *columns: NDArray[Any], missing_count: int | np.integer[Any] = 0
+) -> NDArray[np.intp]:
+    """Number the runs of equal rows from 1, with rows in lexicographic order.
+
+    The first ``missing_count`` rows form a single run.
+    """
+    starts = np.zeros(columns[0].size, dtype=bool)
+    starts[:1] = True
+    for column in columns:
+        starts[1:] |= column[1:] != column[:-1]
     starts[1:missing_count] = False
-    return order, starts.cumsum(dtype=np.intp)
+    return starts.cumsum(dtype=np.intp)
 
 
-def _tie_counts(
-    ranks: NDArray[np.intp],
-) -> tuple[int, np.float64, np.float64]:
-    """Return the tied pair count and two variance terms for dense ranks."""
-    count = np.bincount(ranks).astype("int64", copy=False)
-    count = count[count > 1]
+def _tie_groups(ranks: NDArray[np.intp]) -> NDArray[np.int64]:
+    """Return the sizes of the groups of two or more equal dense ranks."""
+    count = np.bincount(ranks)
+    return count[count > 1].astype(np.int64, copy=False)
 
-    return (
-        int((count * (count - 1) // 2).sum()),
-        (count * (count - 1.0) * (count - 2)).sum(),
-        (count * (count - 1.0) * (2 * count + 5)).sum(),
-    )
+
+def _tied_pairs(groups: NDArray[np.int64]) -> int:
+    """Count the pairs within tie groups as an exact integer."""
+    return int((groups * (groups - 1) // 2).sum())
 
 
 def tau_b(
@@ -170,20 +190,16 @@ def tau_b(
     if size in (x_missing, y_missing):
         return np.nan, np.nan, np.nan
 
-    order, y = _sorted_ranks(y, y_missing)
-    order, x = _sorted_ranks(x[order], x_missing)
+    order, y = _sorted_ranks(y, stable=False)
+    order, x = _sorted_ranks(x[order], stable=True)
     y = y[order]
 
     discordant = _extension.count_discordant(x, y)
-
-    group_boundaries = np.r_[True, (x[1:] != x[:-1]) | (y[1:] != y[:-1]), True]
-    group_sizes = np.diff(np.nonzero(group_boundaries)[0]).astype(
-        "int64", copy=False
-    )
-
-    joint_ties = int((group_sizes * (group_sizes - 1) // 2).sum())
-    x_ties, x_tied_triples, x_tie_term = _tie_counts(x)
-    y_ties, y_tied_triples, y_tie_term = _tie_counts(y)
+    x_groups = _tie_groups(x)
+    y_groups = _tie_groups(y)
+    x_ties = _tied_pairs(x_groups)
+    y_ties = _tied_pairs(y_groups)
+    joint_ties = _tied_pairs(_tie_groups(_run_ranks(x, y)))
 
     total_pairs = (size * (size - 1)) // 2
 
@@ -214,19 +230,23 @@ def tau_b(
         ).pvalue
     else:
         m = size * (size - 1.0)
+        x_tie_term = (x_groups * (x_groups - 1.0) * (2 * x_groups + 5)).sum()
+        y_tie_term = (y_groups * (y_groups - 1.0) * (2 * y_groups + 5)).sum()
         variance = (m * (2 * size + 5) - x_tie_term - y_tie_term) / 18 + (
             2 * x_ties * y_ties
         ) / m
+        x_tied_triples = (x_groups * (x_groups - 1.0) * (x_groups - 2)).sum()
+        y_tied_triples = (y_groups * (y_groups - 1.0) * (y_groups - 2)).sum()
         if x_tied_triples and y_tied_triples:
             variance += x_tied_triples * y_tied_triples / (9 * m * (size - 2))
         if continuity:
             score = np.sign(score) * (np.abs(score) - 1)
         z_score = score / np.sqrt(variance)
         if alternative == "less":
-            p_value = stats.norm.cdf(z_score)
+            p_value = special.ndtr(z_score)
         elif alternative == "greater":
-            p_value = stats.norm.sf(z_score)
+            p_value = special.ndtr(-z_score)
         else:
-            p_value = 2 * stats.norm.sf(np.abs(z_score))
+            p_value = 2 * special.ndtr(-np.abs(z_score))
 
     return tau, p_value, tau_max

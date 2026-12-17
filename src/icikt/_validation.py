@@ -47,6 +47,7 @@ from typing import (
     runtime_checkable,
     SupportsIndex,
     TypeAlias,
+    TypeGuard,
 )
 
 import numpy as np
@@ -105,16 +106,23 @@ def _validate_numeric_array(
         raise TypeError(f"{name} must have {expected} dtype, got {data.dtype}")
 
 
+def _is_labeled_vector(value: object) -> TypeGuard[LabeledVector]:
+    """Check arrays first because protocol checks are comparatively slow."""
+    return not isinstance(value, np.ndarray) and isinstance(
+        value, LabeledVector
+    )
+
+
 def sample_vectors(
     x: NDArray[Any] | LabeledVector, y: NDArray[Any] | LabeledVector
 ) -> tuple[NDArray[Any], NDArray[Any]]:
     """Return the values of two samples whose labeled features must match."""
-    x_values = x.to_numpy() if isinstance(x, LabeledVector) else x
-    y_values = y.to_numpy() if isinstance(y, LabeledVector) else y
+    x_values = x.to_numpy() if _is_labeled_vector(x) else x
+    y_values = y.to_numpy() if _is_labeled_vector(y) else y
     validate_vectors(x_values, y_values)
     if (
-        isinstance(x, LabeledVector)
-        and isinstance(y, LabeledVector)
+        _is_labeled_vector(x)
+        and _is_labeled_vector(y)
         and list(x.index) != list(y.index)
     ):
         raise ValueError(

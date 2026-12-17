@@ -465,6 +465,20 @@ Changed
   features the counter takes at most about as long as before, and up
   to 40% less. At 10 million untied features it is 1.4 to 2.8 times
   slower, which adds 7 to 14% to an ``ici_kt()`` call.
+- Sped up each pair comparison without changing any result. Ranking
+  now sorts only the observed values, because NumPy's fastest sort slows
+  down when NaNs are present. The first of its two sorts no longer needs
+  to be stable. P-values use ``scipy.special.ndtr()`` in place of
+  ``scipy.stats.norm``, fewer temporary arrays are created, and NumPy
+  inputs skip the protocol checks for labeled vectors. ``ici_kt()`` is
+  2.1 to 2.8 times as fast up to 100 features, about twice as fast at
+  1,000, 1.6 times at 10,000, and 17 to 27% faster from 100,000. With
+  four workers, a matrix of 1,000 features and 200 samples took 2.7 s
+  instead of 3.7 s, including about 1 s of pool startup. 208,992 seeded
+  results matched the previous revision bit for bit.
+- Removed explanatory comments from the Python sources and the Sphinx
+  configuration. ``icikt.__all__`` is now sorted, so Ruff's sorting rule
+  applies to it without a suppression.
 
 Removed
 ~~~~~~~
