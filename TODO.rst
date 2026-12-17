@@ -13,9 +13,6 @@ Add
 - Group optional runtime features under ``all`` as they are introduced.
   Test that each feature names the extra to install when its dependencies
   are missing and that unrelated features still work.
-- Evaluate feature- and sample-specific detection limits against real
-  datasets. Distinguish these proposed extensions from R's existing
-  ``global_na`` behavior and define precedence if they are needed.
 
 Fix
 ~~~
@@ -149,7 +146,9 @@ Change
   the option to use all available cores.
 - Check deterministic results and ordering across platforms, chunk sizes,
   concurrent calls, and worker counts. Verify cleanup after worker
-  failures and interruption on each supported platform.
+  failures and interruption on each supported platform. Fail instead of
+  waiting indefinitely when spawned workers cannot import the calling
+  script, as with a script read from standard input.
 
 Add
 ~~~
@@ -229,7 +228,9 @@ Add
   measurements. Recheck accuracy and memory after each optimization.
 - Use the Python tutorial to show how to assess evidence of left
   censoring, inspect rank patterns, choose a perspective, and interpret
-  scaling, completeness, diagonals, and p-values with the 2.0 API.
+  scaling, completeness, diagonals, and p-values with the 2.0 API. Show
+  how to apply known feature or sample detection limits by marking
+  values below them as NaN before the analysis.
 - Write a 1.x to 2.0 migration guide once the API and CLI are stable.
   Show before-and-after Python calls and commands. Explain how changes
   to defaults, missing values, result shapes, and output files affect

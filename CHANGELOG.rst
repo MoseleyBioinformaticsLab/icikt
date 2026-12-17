@@ -252,6 +252,14 @@ Added
   by label even when the labels are integers. A missing label raises
   ``KeyError``, and a table that repeats a sample label raises
   ``ValueError``. Added pandas to the ``dev`` extra for these tests.
+- Evaluated feature- and sample-specific detection limits on R's
+  ``yeast_missing`` and ``missing_dataset``. Per-sample limits already
+  agree with ICI, which ranks every missing value below the observed values
+  in its sample. Treating each gene's smallest observed count as its
+  limit changed yeast correlations by at most 0.0012. Neither dataset
+  records actual limits, so 2.0 adds no limit options. Mark values below
+  known limits as NaN before the analysis. NaN is always missing, so this
+  needs no precedence rules with ``global_na``.
 - Checked exact p-values against every ordering of six ranks, and the
   five-observation example against both 7/30 and the asymptotic value
   of about 0.141645. Checked automatic selection at 33 and 34 features
