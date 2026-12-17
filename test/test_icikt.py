@@ -34,6 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
+from collections.abc import Callable
 from concurrent import futures
 import dataclasses
 import importlib
@@ -55,6 +56,7 @@ import icikt
 from icikt import _execution
 from icikt import _missing
 from icikt import _selection
+from icikt import _validation
 
 
 def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -894,6 +896,80 @@ def test_noninteger_pair_indices() -> None:
 def test_pair_index_out_of_bounds(index: int) -> None:
     with pytest.raises(IndexError, match="include_only.*3 columns"):
         icikt.ici_kendalltau(np.ones((3, 3)), include_only=([index], [1]))
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [([0, 1], [2, 1]), ([0, 1], [2, -2])],
+    ids=["index", "negative"],
+)
+def test_self_pair_with_relative_diagonal(
+    selection: tuple[list[int], list[int]],
+) -> None:
+    """Refuse to compute a self-comparison that the diagonal would replace."""
+    data = np.array([[1, 3, 1], [2, 2, 3], [3, 1, 2]], dtype=float)
+    markers = iter([0.0])
+    with pytest.raises(ValueError, match="itself.*diag_good=False"):
+        icikt.ici_kendalltau(data, global_na=markers, include_only=selection)
+    assert list(markers) == [0.0]
+
+    result = icikt.ici_kendalltau(data, include_only=selection, diag_good=False)
+    np.testing.assert_array_equal(
+        result.compared, [[0, 0, 1], [0, 1, 0], [1, 0, 0]]
+    )
+    assert (result.raw[1, 1], result.pvalue[1, 1]) == pytest.approx((1, 1 / 3))
+
+
+@pytest.mark.parametrize(
+    ("call", "error"),
+    [
+        (
+            lambda: icikt.ici_kendalltau(
+                np.ones((3, 3)), include_only=([0], [1], [2])
+            ),
+            ValueError,
+        ),
+        (lambda: icikt.ici_kendalltau(np.ones((3, 3)), workers=1.5), TypeError),
+        (lambda: icikt.ici_kendalltau(np.ones((3, 3)), global_na=5), TypeError),
+        (
+            lambda: _selection.label_positions("c", ("a", "b")),
+            KeyError,
+        ),
+        (
+            lambda: _selection.label_positions((["a"], [["b"]]), ("a", "b")),
+            TypeError,
+        ),
+        (
+            lambda: _validation.column_index("1.5", 3, parse_text=True),
+            ValueError,
+        ),
+        (
+            lambda: _validation.worker_count("2.5", name="w", parse_text=True),
+            ValueError,
+        ),
+        (
+            lambda: _validation.missing_markers("0,x", parse_text=True),
+            ValueError,
+        ),
+    ],
+    ids=[
+        "pair-count",
+        "worker-type",
+        "markers",
+        "label",
+        "unhashable-label",
+        "cli-index",
+        "cli-workers",
+        "cli-markers",
+    ],
+)
+def test_wrapped_errors_keep_cause(
+    call: Callable[[], object], error: type[Exception]
+) -> None:
+    """Each clarified error chains the exception that triggered it."""
+    with pytest.raises(error) as raised:
+        call()
+    assert raised.value.__cause__ is not None
 
 
 def test_explicit_sample_pairs() -> None:

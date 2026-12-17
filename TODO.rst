@@ -17,8 +17,6 @@ Add
 Fix
 ~~~
 
-- Validate option combinations before filtering. Preserve the original
-  cause when wrapping exceptions.
 - Apply the configured missing values in both matrix perspectives.
   Cover NaN, both signs of infinity, zero, custom sentinels, and disabled
   replacement. Check that ``[0, -2, 4, 6]`` against ``[1, 2, 3, 4]`` gives

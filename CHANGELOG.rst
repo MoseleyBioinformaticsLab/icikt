@@ -149,6 +149,19 @@ Breaking changes
      result, counts = icikt.test_left_censorship(data)
      data = numpy.where(numpy.isinf(data) | (data == 0), numpy.nan, data)
 
+- ``ici_kendalltau()`` raises ``ValueError`` when explicit ``include_only``
+  pairs compare a sample with itself while ``diag_good=True``, counting
+  negative indices from the end. The relative diagonal used to replace
+  the computed value silently. To compute self-comparisons, pass
+  ``diag_good=False``. Otherwise remove them from the selection.
+
+  .. code:: python
+
+     # Self-comparison of sample 1 together with the pair (0, 2)
+     result = icikt.ici_kendalltau(
+         data, include_only=([0, 1], [2, 1]), diag_good=False
+     )
+
 - Renamed the ``icikt.methods`` and ``icikt.left_censorship`` modules to
   private modules. Import the supported functions and result types from
   ``icikt``, which lists them in ``__all__``. The command-line entry point
@@ -252,6 +265,9 @@ Added
   by label even when the labels are integers. A missing label raises
   ``KeyError``, and a table that repeats a sample label raises
   ``ValueError``. Added pandas to the ``dev`` extra for these tests.
+- Tested that each error raised to clarify another keeps the original
+  exception as its cause, including label lookups, worker counts, markers,
+  and the command-line parsers.
 - Evaluated feature- and sample-specific detection limits on R's
   ``yeast_missing`` and ``missing_dataset``. Per-sample limits already
   agree with ICI, which ranks every missing value below the observed values

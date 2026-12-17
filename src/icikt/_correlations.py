@@ -185,7 +185,8 @@ def ici_kendalltau(
             that sample. Negative indices count from the end. A single
             index may also be a whole-valued float. A tuple of two
             equal-length sequences of integer indices selects pairs at
-            corresponding positions. For a table, use sample labels in
+            corresponding positions, including self-comparisons when
+            ``diag_good`` is false. For a table, use sample labels in
             place of indices. A tuple always holds two sequences. By
             default compare all sample pairs.
         method: How to compute each p-value, as in :func:`ici_kt`.
@@ -203,18 +204,17 @@ def ici_kendalltau(
             ``method`` is ``"exact"`` and ``continuity`` is true or a
             compared pair has ties, the input is not two-dimensional, a
             table repeats a sample label, a marker array is not
-            one-dimensional,
-            the worker count or chunk size is nonpositive or an
-            unrecognized string, a scalar index is fractional or
-            nonfinite, or the ``include_only`` tuple does not contain two
-            one-dimensional sequences of equal length.
+            one-dimensional, the worker count or chunk size is nonpositive
+            or an unrecognized string, a scalar index is fractional or
+            nonfinite, the ``include_only`` tuple does not contain two
+            one-dimensional sequences of equal length, or it compares a
+            sample with itself while ``diag_good`` is true.
         TypeError: If the input does not hold integer or floating-point
-            values, the selection has an unsupported type,
-            paired indices contain noninteger values,
-            ``global_na`` is not an iterable of numeric scalars,
-            ``scale_max``, ``diag_good``, or ``continuity`` is not a
-            boolean, or the worker
-            count or chunk size has an unsupported type.
+            values, the selection has an unsupported type, paired indices
+            contain noninteger values, ``global_na`` is not an iterable of
+            numeric scalars, ``scale_max``, ``diag_good``, or
+            ``continuity`` is not a boolean, or the worker count or chunk
+            size has an unsupported type.
         IndexError: If a column index falls outside the input columns.
         KeyError: If a table has no sample with a selected label.
     """

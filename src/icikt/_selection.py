@@ -118,7 +118,15 @@ def column_pairs(
                 raise IndexError(
                     f"include_only index out of bounds for {size} columns"
                 )
-        return np.array((first, second), dtype=np.intp)
+        pairs = np.array((first, second), dtype=np.intp)
+        pairs[pairs < 0] += size
+        if not include_diagonal and np.any(pairs[0] == pairs[1]):
+            raise ValueError(
+                "include_only compares a sample with itself, but diag_good "
+                "replaces self-comparisons with relative counts. Pass "
+                "diag_good=False to compute them."
+            )
+        return pairs
 
     if selection is not None:
         column = _validation.column_index(selection, size)
