@@ -14,14 +14,6 @@ Add
   Test that each feature names the extra to install when its dependencies
   are missing and that unrelated features still work.
 
-Fix
-~~~
-
-- Guard pair totals, tie products, variance terms, and normalization
-  against overflow. Check increasing and reversed vectors beyond 65,536
-  observations and require a maximum tau of one for 100,000 distinct
-  values in identical order.
-
 2. Cython rewrite
 ^^^^^^^^^^^^^^^^^
 

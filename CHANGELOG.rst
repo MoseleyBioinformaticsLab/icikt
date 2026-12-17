@@ -327,6 +327,9 @@ Added
   matrix without observed values. The exhaustive pair checks require
   every defined pair to have a positive maximum tau, so scaling cannot
   divide by zero.
+- Checked increasing and reversed samples of 65,537 and 100,000 features,
+  which must give tau and maximum tau of exactly ±1 and one, and compared
+  tie groups whose count product exceeds int64 with exact arithmetic.
 
 Changed
 ~~~~~~~
@@ -499,6 +502,14 @@ Fixed
   compared pair was defined, the skipped pairs' zeros became NaN.
   Relative diagonals without any observed values are NaN, as before, but
   no longer emit a ``RuntimeWarning``.
+- Fixed wrong statistics for long samples. The tau-b normalization
+  multiplied pair totals in int64, which overflowed from 77,937 untied
+  features. Identical samples then got tau -1 with a NaN maximum, or a
+  maximum tau of 1.95 at 100,000 features. The product of tie counts in
+  the variance overflowed the same way and shifted p-values silently,
+  for example from 0.2059055 to 0.2058988 for two tie groups of 50,000
+  in each sample. Pair counts and their products are now exact integers.
+  Results for shorter samples are unchanged.
 
 1.7.1 (2026-12-09)
 ------------------

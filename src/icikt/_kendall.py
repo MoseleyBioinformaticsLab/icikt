@@ -38,6 +38,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any, TypeAlias
 
 import numpy as np
@@ -79,13 +80,13 @@ def _sorted_ranks(
 
 def _tie_counts(
     ranks: NDArray[np.intp],
-) -> tuple[np.int64, np.float64, np.float64]:
+) -> tuple[int, np.float64, np.float64]:
     """Return the tied pair count and two variance terms for dense ranks."""
     count = np.bincount(ranks).astype("int64", copy=False)
     count = count[count > 1]
 
     return (
-        (count * (count - 1) // 2).sum(),
+        int((count * (count - 1) // 2).sum()),
         (count * (count - 1.0) * (count - 2)).sum(),
         (count * (count - 1.0) * (2 * count + 5)).sum(),
     )
@@ -104,6 +105,9 @@ def tau_b(
     NaNs share a rank below every observed value. Every feature takes part,
     so remove any that the perspective excludes beforehand. Both input
     vectors are unchanged. Validate the inference options beforehand.
+    Pair counts and their products are exact integers. The int64 counts
+    of the native counter and tie groups limit samples to about three
+    billion features.
 
     The ``"auto"`` method uses the exact test for samples without ties
     when at most 33 features remain or there is at most one concordant
@@ -143,7 +147,7 @@ def tau_b(
         "int64", copy=False
     )
 
-    joint_ties = (group_sizes * (group_sizes - 1) // 2).sum()
+    joint_ties = int((group_sizes * (group_sizes - 1) // 2).sum())
     x_ties, x_tied_triples, x_tie_term = _tie_counts(x)
     y_ties, y_tied_triples, y_tie_term = _tie_counts(y)
 
@@ -153,11 +157,10 @@ def tau_b(
         return np.nan, np.nan, np.nan
 
     score = total_pairs - x_ties - y_ties + joint_ties - 2 * discordant
-    tau = score / np.sqrt((total_pairs - x_ties) * (total_pairs - y_ties))
+    normalization = math.sqrt((total_pairs - x_ties) * (total_pairs - y_ties))
+    tau = score / normalization
     comparable_pairs = total_pairs - x_ties - y_ties + joint_ties
-    tau_max = comparable_pairs / np.sqrt(
-        (total_pairs - x_ties) * (total_pairs - y_ties)
-    )
+    tau_max = comparable_pairs / normalization
 
     tau = min(1.0, max(-1.0, tau))
 

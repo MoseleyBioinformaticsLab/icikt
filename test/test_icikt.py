@@ -37,6 +37,7 @@
 from collections.abc import Callable
 from concurrent import futures
 import dataclasses
+from fractions import Fraction
 import importlib
 import inspect
 import itertools
@@ -311,6 +312,64 @@ def test_missing_rank_below_negative_infinity() -> None:
             (1, 1 / 60, 1)
         )
         np.testing.assert_array_equal(x, original)
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize("method", ["auto", "asymptotic"])
+@pytest.mark.parametrize("size", [65_537, 100_000])
+def test_large_monotone_vectors(
+    size: int, method: Literal["auto", "asymptotic"]
+) -> None:
+    """Products of pair totals beyond int64 keep tau and its bound exact."""
+    x = np.arange(size, dtype=float)
+
+    increasing = icikt.ici_kt(x, x, method=method)
+    reversed_ = icikt.ici_kt(x, x[::-1], method=method)
+
+    assert dataclasses.astuple(increasing) == (1, 0, 1)
+    assert dataclasses.astuple(reversed_) == (-1, 0, 1)
+
+
+@pytest.mark.filterwarnings("error")
+def test_large_tie_groups() -> None:
+    """Match exact arithmetic when tie-count products exceed int64.
+
+    The two samples form a 2x2 table, so each has two tie groups of 50,000.
+    """
+    cells = [25_100, 24_900, 24_900, 25_100]
+    x = np.repeat([0.0, 0, 1, 1], cells)
+    y = np.repeat([0.0, 1, 0, 1], cells)
+    size = x.size
+    m = size * (size - 1)
+    groups = [[50_000, 50_000]] * 2
+    x_ties, y_ties = (sum(math.comb(t, 2) for t in g) for g in groups)
+    x_terms, y_terms = (
+        sum(Fraction(t * (t - 1) * (2 * t + 5), 18) for t in g) for g in groups
+    )
+    x_triples, y_triples = (
+        sum(t * (t - 1) * (t - 2) for t in g) for g in groups
+    )
+    variance = (
+        Fraction(m * (2 * size + 5), 18)
+        - x_terms
+        - y_terms
+        + Fraction(2 * x_ties * y_ties, m)
+        + Fraction(x_triples * y_triples, 9 * m * (size - 2))
+    )
+    score = cells[0] * cells[3] - cells[1] * cells[2]
+    normalization = math.comb(size, 2) - x_ties
+    assert 2 * x_ties * y_ties > np.iinfo(np.int64).max
+
+    result = icikt.ici_kt(x, y, method="asymptotic")
+
+    assert dataclasses.astuple(result) == pytest.approx(
+        (
+            score / normalization,
+            math.erfc(score / math.sqrt(2 * variance)),
+            (cells[0] * cells[3] + cells[1] * cells[2]) / normalization,
+        ),
+        rel=1e-12,
+    )
 
 
 @pytest.mark.parametrize("perspective", ["global", "local"])
