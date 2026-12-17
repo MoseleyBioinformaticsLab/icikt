@@ -37,7 +37,6 @@
 """Validate inputs and analysis options shared by the API and CLI."""
 
 from collections.abc import Hashable, Iterable
-import logging
 import operator
 from typing import Any, get_args, Literal, SupportsIndex, TypeAlias
 
@@ -83,10 +82,10 @@ def validate_vectors(x: NDArray[Any], y: NDArray[Any]) -> None:
 
 def validate_matrix(data: NDArray[Any], *, floating_only: bool = False) -> None:
     """Require a numeric matrix with features in rows and samples in columns."""
-    _validate_numeric_array(data, "dataArray", floating_only=floating_only)
+    _validate_numeric_array(data, "data_matrix", floating_only=floating_only)
     if data.ndim != 2:
         raise ValueError(
-            "dataArray must be a two-dimensional array with features in rows "
+            "data_matrix must be a two-dimensional array with features in rows "
             f"and samples in columns, got shape {data.shape}"
         )
 
@@ -98,10 +97,10 @@ def sample_groups(
     if labels is None:
         return {"A": list(range(size))}
     if not isinstance(labels, np.ndarray):
-        raise TypeError("sampleClasses must be a one-dimensional NumPy array")
+        raise TypeError("sample_classes must be a one-dimensional NumPy array")
     if labels.shape != (size,):
         raise ValueError(
-            "sampleClasses must contain one label per column, "
+            "sample_classes must contain one label per column, "
             f"expected shape ({size},), got {labels.shape}"
         )
 
@@ -120,11 +119,13 @@ def sample_groups(
                 and np.isnat(label)
             )
         ):
-            raise ValueError(f"sampleClasses[{index}] is missing")
+            raise ValueError(f"sample_classes[{index}] is missing")
         try:
             groups.setdefault(label, []).append(index)
         except TypeError as exc:
-            raise TypeError(f"sampleClasses[{index}] must be hashable") from exc
+            raise TypeError(
+                f"sample_classes[{index}] must be hashable"
+            ) from exc
     return groups
 
 
@@ -138,7 +139,7 @@ def column_index(
     value: object,
     size: int,
     *,
-    name: str = "includeOnly",
+    name: str = "include_only",
     parse_text: bool = False,
 ) -> int:
     """Resolve one sample position using NumPy's negative indexing rules."""
@@ -180,12 +181,12 @@ def missing_markers(
                 f"Invalid --replace {values!r}. Use comma-separated numbers."
             ) from exc
 
-    message = "globalNA must be an iterable of numeric markers"
+    message = "global_na must be an iterable of numeric markers"
     if isinstance(values, (str, bytes, bytearray)):
         raise TypeError(message)
     if isinstance(values, np.ndarray) and values.ndim != 1:
         raise ValueError(
-            f"globalNA must be one-dimensional, got shape {values.shape}"
+            f"global_na must be one-dimensional, got shape {values.shape}"
         )
     try:
         iterator = iter(values)
@@ -198,7 +199,7 @@ def missing_markers(
             marker, (int, float, np.integer, np.floating)
         ):
             raise TypeError(
-                f"globalNA[{index}] must be an integer or floating-point "
+                f"global_na[{index}] must be an integer or floating-point "
                 f"scalar, got {type(marker).__name__}"
             )
         markers.append(marker)
@@ -233,20 +234,18 @@ def positive_count(value: SupportsIndex, *, name: str) -> int:
 
 
 def worker_count(
-    value: int | str, *, name: str = "nProcess"
+    value: int | str, *, name: str, parse_text: bool = False
 ) -> int | Literal["all"]:
-    """Parse worker counts, preserving the fallback for unknown strings."""
-    if isinstance(value, str):
-        if value == "all":
-            return "all"
-        try:
-            value = int(value)
-        except ValueError:
-            logging.warning(
-                "Invalid %s %r. Use a positive integer or 'all'. "
-                "Falling back to 1 process.",
-                name,
-                value,
-            )
-            return 1
-    return positive_count(value, name=name)
+    """Accept a positive count or ``"all"``, optionally parsing CLI text."""
+    if not isinstance(value, str):
+        return positive_count(value, name=name)
+    if value == "all":
+        return "all"
+    message = f"Invalid {name} {value!r}. Use a positive integer or 'all'."
+    if not parse_text:
+        raise ValueError(message)
+    try:
+        count = int(value)
+    except ValueError as exc:
+        raise ValueError(message) from exc
+    return positive_count(count, name=name)

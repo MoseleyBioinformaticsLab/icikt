@@ -124,8 +124,10 @@ def _check_pair(
     tied = counts.x_ties + counts.y_ties - counts.joint_ties
     assert comparable + tied == math.comb(counts.retained, 2), (x, y, counts)
 
-    tau, _, maximum = icikt.icikt(
-        np.array(x, dtype=float), np.array(y, dtype=float), perspective
+    tau, _, maximum = icikt.ici_kt(
+        np.array(x, dtype=float),
+        np.array(y, dtype=float),
+        perspective=perspective,
     )
     assert (tau, maximum) == pytest.approx(
         counts.coefficients(), rel=1e-12, abs=1e-15, nan_ok=True
@@ -219,11 +221,19 @@ def test_rank_invariance(perspective: Literal["global", "local"]) -> None:
         x, y = rng.choice([math.nan, -2, 0, 1, 3], size=(2, size))
         order = rng.permutation(size)
         expected = pytest.approx(
-            icikt.icikt(x.copy(), y.copy(), perspective),
+            icikt.ici_kt(x.copy(), y.copy(), perspective=perspective),
             rel=1e-12,
             abs=1e-15,
             nan_ok=True,
         )
-        assert icikt.icikt(y.copy(), x.copy(), perspective) == expected
-        assert icikt.icikt(x[order], y[order], perspective) == expected
-        assert icikt.icikt(x**3, 2 * y + 1, perspective) == expected
+        assert (
+            icikt.ici_kt(y.copy(), x.copy(), perspective=perspective)
+            == expected
+        )
+        assert (
+            icikt.ici_kt(x[order], y[order], perspective=perspective)
+            == expected
+        )
+        assert (
+            icikt.ici_kt(x**3, 2 * y + 1, perspective=perspective) == expected
+        )

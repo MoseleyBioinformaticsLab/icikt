@@ -104,9 +104,11 @@ Basic usage
 -----------
 
 To use the ``icikt`` package, input a 2d array with n columns each representing
-an array of data for a variable. The `iciktArray` will return two n x n 2d arrays for correlations and p-values.
-Each element will correspond to the result of a combination of two columns in the input array. iciktArray can also
-be called from the command-line interface given the file path for the data along with several optional parameters(more in docs/tutorial).
+an array of data for a variable. ``ici_kendalltau`` returns four n x n arrays:
+the output correlations, raw tau-b values, p-values, and maximum tau values.
+Each element corresponds to a pair of columns in the input array. The same
+analysis can be run from the command-line interface given the file path for
+the data along with several optional parameters (more in docs/tutorial).
 
 Running through command line :
 
@@ -121,15 +123,16 @@ Running through python script :
         import numpy as np
         import icikt
 
-        dataArray = np.genfromtxt('/path/to/file.tsv', delimiter="\t")
-        # or with random values
-        dataArray = np.random.randn(100, 2)
+        if __name__ == "__main__":
+            data = np.genfromtxt("/path/to/file.tsv", delimiter="\t")
+            # or with random values
+            data = np.random.randn(100, 2)
 
-        # running just 2 arrays with icikt
-        corr, pVal, tMax = icikt.icikt(dataArray[:,0], dataArray[:,1])
-        
-        # running all combinations with iciktArray
-        scaled, corrRaw, pVals, tauMax = icikt.iciktArray(dataArray)
+            # comparing two samples
+            tau, p_value, tau_max = icikt.ici_kt(data[:, 0], data[:, 1])
+
+            # comparing all pairs of samples in worker processes
+            scaled, raw, p_values, tau_maxima = icikt.ici_kendalltau(data)
 
         
 Citation

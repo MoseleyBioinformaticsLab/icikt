@@ -59,7 +59,7 @@ def column_pairs(
     """Return two rows of sample indices with one comparison per column."""
     if isinstance(selection, tuple):
         message = (
-            "includeOnly must contain two one-dimensional index sequences "
+            "include_only must contain two one-dimensional index sequences "
             "of equal length"
         )
         try:
@@ -70,10 +70,10 @@ def column_pairs(
             raise ValueError(message)
         for indices in (first, second):
             if indices.size and not np.issubdtype(indices.dtype, np.integer):
-                raise TypeError("includeOnly requires integer column indices")
+                raise TypeError("include_only requires integer column indices")
             if np.any(indices >= size) or np.any(indices < -size):
                 raise IndexError(
-                    f"includeOnly index out of bounds for {size} columns"
+                    f"include_only index out of bounds for {size} columns"
                 )
         return np.array((first, second), dtype=np.intp)
 

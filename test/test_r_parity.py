@@ -55,7 +55,7 @@ def test_vector(
     x = np.array(case["x"], dtype=float)
     y = np.array(case["y"], dtype=float)
 
-    result = icikt.icikt(x, y, perspective=perspective)
+    result = icikt.ici_kt(x, y, perspective=perspective)
 
     np.testing.assert_allclose(
         result,
@@ -76,7 +76,9 @@ def test_matrix(
     keep = ~_missing.missing_value_mask(data).T
     np.testing.assert_array_equal(keep, expected["keep"])
 
-    matrices = icikt.iciktArray(data, perspective=perspective, diagGood=False)
+    matrices = icikt.ici_kendalltau(
+        data, perspective=perspective, diag_good=False
+    )
 
     names = ("cor", "raw", "pvalue", "taumax")
     for name, actual in zip(names, matrices, strict=True):
@@ -92,7 +94,9 @@ def test_matrix(
 def test_left_censoring(r_reference: dict[str, Any]) -> None:
     """Both zero and NaN mark incomplete features in the same matrix."""
     case = r_reference["censoring"]
-    result, counts = icikt.leftCensorTest(np.array(case["data"], dtype=float))
+    result, counts = icikt.test_left_censorship(
+        np.array(case["data"], dtype=float)
+    )
 
     expected = [
         (row["trials"], row["success"], row["class"]) for row in case["counts"]

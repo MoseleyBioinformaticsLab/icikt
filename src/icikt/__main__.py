@@ -68,7 +68,7 @@ Options:
                                [default: {_DEFAULT_REPLACE}].
     --mode=<perspective>       Keep jointly missing features (global)
                                or drop them (local)
-                               [default: {_defaults.PERSPECTIVE}].
+                               [default: {_defaults.MATRIX_PERSPECTIVE}].
     --scale=<scaleMax>         Scale by the largest maximum tau
                                [default: {_defaults.SCALE_MAX}].
     --diag=<diagGood>          Show relative sample completeness
@@ -133,10 +133,10 @@ def main() -> None:
                 sys.exit(1)
 
         try:
-            results = icikt.leftCensorTest(
+            results = icikt.test_left_censorship(
                 data,
-                globalNA=markers,
-                sampleClasses=samples,
+                global_na=markers,
+                sample_classes=samples,
             )
             sys.stdout.write(f"{results}\n")
         except Exception as exc:
@@ -170,7 +170,7 @@ def main() -> None:
             )
             chunk_size = _validation.positive_count(chunk_size, name="--chunk")
             workers = _validation.worker_count(
-                args["--nprocess"], name="--nprocess"
+                args["--nprocess"], name="--nprocess", parse_text=True
             )
             selection = args["--include"]
             if selection is not None:
@@ -182,15 +182,15 @@ def main() -> None:
             sys.exit(1)
 
         try:
-            output, correlations, p_values, tau_maxima = icikt.iciktArray(
-                dataArray=data,
-                globalNA=markers,
+            output, correlations, p_values, tau_maxima = icikt.ici_kendalltau(
+                data,
+                global_na=markers,
                 perspective=args["--mode"],
-                scaleMax=scale_max,
-                diagGood=relative_diagonal,
-                chunkSize=chunk_size,
-                includeOnly=selection,
-                nProcess=workers,
+                scale_max=scale_max,
+                diag_good=relative_diagonal,
+                include_only=selection,
+                workers=workers,
+                chunk_size=chunk_size,
             )
 
             if args["--output"] is not None:

@@ -10,13 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Map ``icikt()``, ``iciktArray()``, ``leftCensorTest()``, camelCase
-  keywords, tuple unpacking, and existing CLI invocations to the 2.0 API.
-  Decide which names and calling conventions to retain as aliases.
-  Remove the corresponding Ruff exceptions as legacy signatures retire.
-- Resolve the default perspective explicitly. R's ``ici_kt()`` defaults
-  to local and ``ici_kendalltau()`` to global. Python 1.7.1 defaults to
-  global for both. Make both analyses reproducible with explicit options.
 - Define how callers select R's asymptotic test and Python's automatic
   choice of exact or asymptotic inference. Specify the default and how
   ties, small samples, and continuity correction affect each method.
@@ -209,6 +202,8 @@ Change
   ``docopt`` dependency. Share one entry point between ``icikt`` and
   ``python -m icikt``. Follow ``recount3``'s conventions for subcommands,
   help, version reporting, and validation. Keep imports free of side effects.
+  Replace the ``iciktArray`` and ``leftCensor`` commands with subcommands
+  for the 2.0 analyses, without aliases.
 
 Fix
 ~~~
@@ -229,14 +224,6 @@ Add
 - Provide machine-readable matrix and long output with stable labels,
   precision, and missing-value encoding. Define output naming, overwrite
   behavior, and cleanup after failed writes. Keep progress on stderr.
-
-Deprecate
-~~~~~~~~~
-
-- Deprecate only the legacy API and CLI forms selected for retirement
-  once their replacements are available. Give the replacement and planned
-  removal version in the changelog. Test compatibility and warnings for
-  each deprecated alias.
 
 7. Benchmarks and documentation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -287,7 +274,8 @@ Change
   pages using ``recount3``'s theme, Napoleon, autodoc, and intersphinx.
   Check links, signatures, and examples against the installed package.
 - Verify the migration examples against 1.7.1 and 2.0. Link to the
-  relevant guide sections from the changelog.
+  relevant guide sections from the changelog. Restate unreleased entries
+  that refer to 1.x names in terms of the 2.0 API.
 
 8. Release verification and publication
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

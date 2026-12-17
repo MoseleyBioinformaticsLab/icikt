@@ -4,6 +4,109 @@ Changelog
 Unreleased
 ----------
 
+Breaking changes
+~~~~~~~~~~~~~~~~
+
+- Removed ``icikt()``, ``iciktArray()``, and ``leftCensorTest()`` in
+  favor of ``ici_kt()``, ``ici_kendalltau()``, and ``test_left_censorship()``.
+  Pass options by name and rename the keywords: ``globalNA`` to ``global_na``,
+  ``scaleMax`` to ``scale_max``, ``diagGood`` to ``diag_good``,
+  ``chunkSize`` to ``chunk_size``, ``includeOnly`` to ``include_only``,
+  ``nProcess`` to ``workers``, and ``sampleClasses`` to ``sample_classes``.
+  ``workers`` accepts a positive integer or ``"all"`` but not integer
+  strings. ``ici_kt(x, y)`` drops jointly missing features, so pass
+  ``perspective="global"`` to reproduce ``icikt(x, y)``.
+
+  .. code:: python
+
+     # 1.x
+     tau, p_value, tau_max = icikt.icikt(x, y)
+     out, raw, p_values, maxima = icikt.iciktArray(
+         data, [0], scaleMax=False, nProcess="2"
+     )
+     test, counts = icikt.leftCensorTest(data, sampleClasses=classes)
+
+     # 2.0
+     tau, p_value, tau_max = icikt.ici_kt(x, y, perspective="global")
+     out, raw, p_values, maxima = icikt.ici_kendalltau(
+         data, global_na=[0], scale_max=False, workers=2
+     )
+     test, counts = icikt.test_left_censorship(data, sample_classes=classes)
+
+- Moved dependency declarations from ``requirements.txt`` to ``pyproject.toml``.
+  Raised the minimum versions of NumPy to 2.0, SciPy to 1.13, and Cython
+  to 3.0.10. To install from a checkout, run ``python -m pip install .``
+  in place of ``pip install -r requirements.txt``.
+- Removed import-time compilation and the empty ``icikt.kendall_dis``
+  fallback. If the compiled extension cannot load, icikt now raises an
+  ``ImportError`` with rebuild instructions. From a source checkout, run
+  ``python -m pip install -e .`` before importing icikt.
+- Fixed ``leftCensorTest()`` applying each class label to the preceding
+  column and wrapping the first label to the last column. Rerun grouped
+  analyses with labels in column order. Remove any manual shift used to
+  compensate for this bug. Per-class counts now follow the order in which
+  classes first appear. The default single-class analysis is unchanged.
+- Fixed spurious correlations when either sample consists entirely of
+  NaNs. Both perspectives now return NaN for tau-b, its p-value, and
+  maximum tau without warning. Checked both argument orders against
+  ``ICIKendallTau`` 1.2.21 and added regression tests for vectors and
+  matrix columns.
+- Fixed ``--include`` and NumPy scalar indices silently selecting every
+  pair. Use ``--include=1`` or ``includeOnly=1`` to compare the second
+  sample with the others. Negative indices count from the end. Omit
+  the option to compare all samples. Invalid indices now fail before
+  filtering or starting workers. Single-column selections generate
+  only the requested pairs in the same order as a full comparison.
+- Fixed false ties between missing values and large observations in
+  ``icikt()``. NaNs now share a rank below every observation, even when
+  subtracting 0.1 from the minimum would round back to the minimum.
+  Ranking preserves distinct large integers, adjacent floats, and
+  infinities. It leaves input vectors unchanged and accepts read-only
+  and strided views.
+- Fixed floating-point markers matching multiple adjacent large integers.
+  Markers are now compared with signed and unsigned integer matrices
+  without converting observations to floating point.
+- Fixed ``icikt()`` and ``iciktArray()`` silently treating misspelled
+  perspectives as global. Both functions now use the same validation
+  as the CLI's ``--mode`` option and raise ``ValueError`` before filtering
+  or starting workers. Pass ``perspective="global"`` to keep jointly
+  missing features or ``perspective="local"`` to drop them. Matrix calls
+  validate the perspective once for all selected pairs.
+- Moved array checks out of the pair calculation. ``icikt()`` and
+  ``iciktArray()`` now raise ``TypeError`` for inputs other than integer
+  or floating-point NumPy arrays. For binary data, use
+  ``values.astype(int)`` and pass ``globalNA=()`` to ``iciktArray()`` if
+  zero is an observation. ``leftCensorTest()`` requires floating-point
+  arrays to store NaNs. Pass ``data.astype(float)`` for integer data.
+- Fixed ``iciktArray()`` silently enabling scaling or relative diagonals
+  when passed the string ``"False"``. Both options now require Python or
+  NumPy boolean scalars. Other types raise ``TypeError`` before filtering
+  or starting workers. Use ``scaleMax=False`` and ``diagGood=False`` in
+  Python. The shared validator still accepts the case-sensitive strings
+  ``True`` and ``False`` for the CLI's ``--scale`` and ``--diag`` options.
+  The API reference distinguishes ``bool`` from ``numpy.bool_`` in both
+  parameter annotations.
+- Fixed ``iciktArray()`` and ``leftCensorTest()`` accepting booleans,
+  nested lists, and other invalid missing markers. Both validate the
+  entire ``globalNA`` iterable before masking and identify invalid entries
+  by position. Use ``globalNA=[0]`` to mark zero or ``globalNA=()`` to
+  disable replacement. The shared validator also parses ``--replace``
+  for both CLI commands, preserving ``--replace=None`` and ``--replace=``.
+- Validated one nonmissing class label per sample before replacing
+  missing values. Pass a one-dimensional NumPy array to ``sampleClasses``
+  or one headerless CSV row or column of numeric labels to ``--samples``.
+  The CLI now identifies the class file when labels fail validation.
+- ``icikt iciktArray --nprocess`` now rejects values other than positive
+  integers and ``all`` and exits with status 1. It previously warned and
+  used one worker.
+- Removed ``icikt.utility.setupMissingMatrix()`` and renamed
+  ``icikt.left_censorship.calcMatrixMedians()`` to
+  ``calculate_matrix_medians(data, use)``. The package namespace exported
+  neither helper. Analyses still read markers from ``global_na``. To build
+  the same mask directly, combine ``numpy.isnan(data)`` for NaN,
+  ``numpy.isinf(data)`` for either infinity, and ``data == marker`` for
+  each finite marker.
+
 Added
 ~~~~~
 
@@ -61,14 +164,19 @@ Added
   preparation costs for full and selected comparisons. Checked how input
   edits affect cached data and verified that results remain usable after
   cache release and worker shutdown. The public API is unchanged.
+- Added ``ici_kt()``, ``ici_kendalltau()``, and ``test_left_censorship()``
+  with the names and keywords of the corresponding functions in R's
+  ``ICIKendallTau``. Options after the data are keyword-only. As in R,
+  ``ici_kt()`` defaults to the local perspective and ``ici_kendalltau()``
+  to the global perspective. ``ici_kendalltau()`` sets the worker count
+  with ``workers`` and raises ``ValueError`` for any worker string other
+  than ``"all"``. Pytest does not collect ``test_left_censorship()``
+  when it is imported into a test module. The CLI runs these functions
+  with unchanged defaults.
 
 Changed
 ~~~~~~~
 
-- Moved dependency declarations from ``requirements.txt`` to ``pyproject.toml``.
-  Raised the minimum versions of NumPy to 2.0, SciPy to 1.13, and Cython
-  to 3.0.10. To install from a checkout, run ``python -m pip install .``
-  in place of ``pip install -r requirements.txt``.
 - Updated package metadata with authors, maintainer, project links, and
   classifiers for CPython 3.10 through 3.15. Declared icikt's license as
   ``LicenseRef-Modified-Clear-BSD`` and retained the full license text,
@@ -137,12 +245,6 @@ Changed
   and rank private copies of the selected columns. Added tests for
   concurrent calls, shared input preservation, setup errors, and
   interruption during computation.
-- Renamed two module helpers and their parameters. In ``icikt.utility``,
-  ``setupMissingMatrix`` became ``missing_value_mask(data, markers)``. In
-  ``icikt.left_censorship``, ``calcMatrixMedians`` became
-  ``calculate_matrix_medians(data, use)``. Limited Ruff exceptions to the
-  existing camelCase names and positional arguments in the signatures
-  of ``iciktArray()`` and ``leftCensorTest()``.
 - Expanded the shared CI and release test matrix to Python 3.10 through
   3.15 on Linux and 3.10 and 3.15 on macOS and Windows. Added a Linux
   3.10 run with NumPy 2.0.0 and SciPy 1.13.0 alongside the runs with
@@ -182,21 +284,14 @@ Changed
 Removed
 ~~~~~~~
 
-- Removed import-time compilation and the empty ``icikt.kendall_dis``
-  fallback. If the compiled extension cannot load, icikt now raises an
-  ``ImportError`` with rebuild instructions. From a source checkout, run
-  ``python -m pip install -e .`` before importing icikt.
 - Removed commented-out code from the p-value calculation and an unused
   ``addUniformNoise`` draft. Clarified the comments on
   rounding and ties and wrapped the worker-count warning.
 - Removed the module-level ``_shared_buffer`` and the worker helpers
   ``initialize_global_data()``, ``get_global_data()``, and ``icikt_mp_wrapper()``
   from ``icikt.methods``.
-- Removed ``icikt.utility``, including ``missing_value_mask()``, formerly
-  ``setupMissingMatrix()``. The package namespace exported neither name.
-  Analyses still read markers from ``globalNA``. To build the same mask
-  directly, combine ``numpy.isnan(data)`` for NaN, ``numpy.isinf(data)``
-  for either infinity, and ``data == marker`` for each finite marker.
+- Removed the Ruff exceptions for camelCase names and boolean positional
+  arguments, which only the 1.x signatures needed.
 
 Fixed
 ~~~~~
@@ -220,29 +315,6 @@ Fixed
   same matrix. The function now releases shared memory if copying the
   input fails and raises ``TypeError`` before sharing arrays containing
   Python object references.
-- Fixed spurious correlations when either sample consists entirely of
-  NaNs. Both perspectives now return NaN for tau-b, its p-value, and
-  maximum tau without warning. Checked both argument orders against
-  ``ICIKendallTau`` 1.2.21 and added regression tests for vectors and
-  matrix columns.
-- Fixed false ties between missing values and large observations in
-  ``icikt()``. NaNs now share a rank below every observation, even when
-  subtracting 0.1 from the minimum would round back to the minimum.
-  Ranking preserves distinct large integers, adjacent floats, and
-  infinities. It leaves input vectors unchanged and accepts read-only
-  and strided views.
-- Fixed ``icikt()`` and ``iciktArray()`` silently treating misspelled
-  perspectives as global. Both functions now use the same validation
-  as the CLI's ``--mode`` option and raise ``ValueError`` before filtering
-  or starting workers. Pass ``perspective="global"`` to keep jointly
-  missing features or ``perspective="local"`` to drop them. Matrix calls
-  validate the perspective once for all selected pairs.
-- Moved array checks out of the pair calculation. ``icikt()`` and
-  ``iciktArray()`` now raise ``TypeError`` for inputs other than integer
-  or floating-point NumPy arrays. For binary data, use
-  ``values.astype(int)`` and pass ``globalNA=()`` to ``iciktArray()`` if
-  zero is an observation. ``leftCensorTest()`` requires floating-point
-  arrays to store NaNs. Pass ``data.astype(float)`` for integer data.
 - Fixed indexing errors in ``iciktArray()`` and ``leftCensorTest()``
   for inputs with missing or extra axes. Both now raise ``ValueError``
   with the input shape before filtering. The CLI preserves the feature
@@ -252,45 +324,10 @@ Fixed
   ``nProcess`` before selecting pairs or filtering data. Nonpositive
   counts raise ``ValueError``. Booleans and floats raise ``TypeError``.
   The CLI reports the offending ``--chunk`` or ``--nprocess`` value and
-  exits with status 1 for nonpositive counts. Worker counts still
-  accept integer strings and ``"all"``. Other strings still trigger a
-  warning and select one worker.
-- Fixed ``iciktArray()`` silently enabling scaling or relative diagonals
-  when passed the string ``"False"``. Both options now require Python or
-  NumPy boolean scalars. Other types raise ``TypeError`` before filtering
-  or starting workers. Use ``scaleMax=False`` and ``diagGood=False`` in
-  Python. The shared validator still accepts the case-sensitive strings
-  ``True`` and ``False`` for the CLI's ``--scale`` and ``--diag`` options.
-  The API reference distinguishes ``bool`` from ``numpy.bool_`` in both
-  parameter annotations.
-- Fixed ``iciktArray()`` and ``leftCensorTest()`` accepting booleans,
-  nested lists, and other invalid missing markers. Both validate the
-  entire ``globalNA`` iterable before masking and identify invalid entries
-  by position. Use ``globalNA=[0]`` to mark zero or ``globalNA=()`` to
-  disable replacement. The shared validator also parses ``--replace``
-  for both CLI commands, preserving ``--replace=None`` and ``--replace=``.
-- Fixed floating-point markers matching multiple adjacent large integers.
-  ``missing_value_mask()`` now compares markers against signed and unsigned
-  integer matrices without converting observations to floating point.
-- Fixed ``--include`` and NumPy scalar indices silently selecting every
-  pair. Use ``--include=1`` or ``includeOnly=1`` to compare the second
-  sample with the others. Negative indices count from the end. Omit
-  the option to compare all samples. Invalid indices now fail before
-  filtering or starting workers. Single-column selections generate
-  only the requested pairs in the same order as a full comparison.
-- **Grouped censoring results may change.** Fixed ``leftCensorTest()``
-  applying each class label to the preceding column and wrapping the
-  first label to the last column. Rerun grouped analyses with labels
-  in column order. Remove any manual shift used to compensate for this
-  bug. Per-class counts now follow the order in which classes first
-  appear. The default single-class analysis is unchanged.
+  exits with status 1 for nonpositive counts.
 - Matched the ``ICIKendallTau`` 1.2.21 censoring counts on ``yeast_missing``
   in original, reversed, and shuffled column order. All 18,336 trials
   in ``snf2`` and all 20,424 trials in ``wt`` were successes.
-- Validated one nonmissing class label per sample before replacing
-  missing values. Pass a one-dimensional NumPy array to ``sampleClasses``
-  or one headerless CSV row or column of numeric labels to ``--samples``.
-  The CLI now identifies the class file when labels fail validation.
 
 1.7.1 (2026-12-09)
 ------------------

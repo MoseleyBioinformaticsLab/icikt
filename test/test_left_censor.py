@@ -36,6 +36,8 @@
 #
 import math
 import pathlib
+import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -47,7 +49,9 @@ def test_integer_matrix() -> None:
     """Reject integer storage before attempting to insert NaNs."""
     markers = iter([0.0])
     with pytest.raises(TypeError, match="floating-point dtype"):
-        icikt.leftCensorTest(np.array([[0, 1], [2, 3]]), globalNA=markers)
+        icikt.test_left_censorship(
+            np.array([[0, 1], [2, 3]]), global_na=markers
+        )
     assert list(markers) == [0.0]
 
 
@@ -56,7 +60,7 @@ def test_left_censor(data_dir: pathlib.Path) -> None:
     test_data = np.genfromtxt(
         data_dir / "example_left_missing.csv", delimiter=",", skip_header=1
     )
-    result, class_counts = icikt.leftCensorTest(test_data)
+    result, class_counts = icikt.test_left_censorship(test_data)
 
     assert class_counts == [(1900, 1520, "A")]
     assert (result.n, result.k) == (1900, 1520)
@@ -71,8 +75,8 @@ def test_left_censor_class_counts(order: list[int]) -> None:
     """A missing case value must never trigger a trial in the controls."""
     data = np.array([[1, 0, 8, 7], [2, 3, 2, 3], [3, 4, 3, 4]], dtype=float)
     classes = np.array(["case", "case", "control", "control"])
-    result, counts = icikt.leftCensorTest(
-        data[:, order], sampleClasses=classes[order]
+    result, counts = icikt.test_left_censorship(
+        data[:, order], sample_classes=classes[order]
     )
 
     expected = [(1, 1, "case"), (0, 0, "control")]
@@ -88,14 +92,20 @@ def test_invalid_class_shape(shape: tuple[int, ...]) -> None:
     data = np.zeros((3, 4))
     markers = iter([0.0])
     with pytest.raises(
-        ValueError, match="sampleClasses.*one label per column"
+        ValueError, match="sample_classes.*one label per column"
     ) as error:
-        icikt.leftCensorTest(
-            data, globalNA=markers, sampleClasses=np.ones(shape)
+        icikt.test_left_censorship(
+            data, global_na=markers, sample_classes=np.ones(shape)
         )
     assert str(shape) in str(error.value)
     assert list(markers) == [0.0]
     assert not data.any()
+
+
+def test_class_list() -> None:
+    """Reject class labels that are not stored in a NumPy array."""
+    with pytest.raises(TypeError, match="sample_classes.*NumPy array"):
+        icikt.test_left_censorship(np.ones((3, 2)), sample_classes=["a", "b"])
 
 
 @pytest.mark.parametrize(
@@ -103,14 +113,39 @@ def test_invalid_class_shape(shape: tuple[int, ...]) -> None:
 )
 def test_missing_class_label(label: object) -> None:
     classes = np.array(["case", label], dtype=object)
-    with pytest.raises(ValueError, match=r"sampleClasses\[1\].*missing"):
-        icikt.leftCensorTest(np.ones((3, 2)), sampleClasses=classes)
+    with pytest.raises(ValueError, match=r"sample_classes\[1\].*missing"):
+        icikt.test_left_censorship(np.ones((3, 2)), sample_classes=classes)
 
 
 def test_unhashable_class_label() -> None:
     classes = np.array(["case", ["control"]], dtype=object)
     with pytest.raises(
-        TypeError, match=r"sampleClasses\[1\].*hashable"
+        TypeError, match=r"sample_classes\[1\].*hashable"
     ) as error:
-        icikt.leftCensorTest(np.ones((3, 2)), sampleClasses=classes)
+        icikt.test_left_censorship(np.ones((3, 2)), sample_classes=classes)
     assert isinstance(error.value.__cause__, TypeError)
+
+
+def test_not_collected_by_pytest(tmp_path: pathlib.Path) -> None:
+    """Importing the analysis into a test module must not add a test."""
+    module = tmp_path / "test_import.py"
+    module.write_text(
+        "from icikt import test_left_censorship\n", encoding="utf-8"
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "--collect-only",
+            "-p",
+            "no:cacheprovider",
+            str(module),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    assert (
+        result.returncode == pytest.ExitCode.NO_TESTS_COLLECTED
+    ), result.stdout

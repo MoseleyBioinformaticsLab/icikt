@@ -39,7 +39,7 @@
 from __future__ import annotations
 
 import functools
-from typing import Any, TypeAlias
+from typing import Any, Literal, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -55,12 +55,19 @@ from icikt import _validation
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 _Boolean: TypeAlias = bool | np.bool_
 _PairResult: TypeAlias = tuple[float, float, float]
+_MatrixResult: TypeAlias = tuple[
+    NDArray[np.float64],
+    NDArray[np.float64],
+    NDArray[np.float64],
+    NDArray[np.float64],
+]
 
 
-def icikt(
+def ici_kt(
     x: NDArray[_Real],
     y: NDArray[_Real],
-    perspective: _validation.Perspective = _defaults.PERSPECTIVE,
+    *,
+    perspective: _validation.Perspective = _defaults.PAIR_PERSPECTIVE,
 ) -> _PairResult:
     """Calculate Kendall's tau-b between two samples with aligned features.
 
@@ -70,8 +77,8 @@ def icikt(
     Args:
         x: One-dimensional vector of feature values for the first sample.
         y: Vector of the same length in the same feature order.
-        perspective: ``"global"`` keeps features missing from both samples.
-            ``"local"`` drops jointly missing features.
+        perspective: ``"local"`` drops features missing from both samples.
+            ``"global"`` keeps them. The default matches R's ``ici_kt()``.
 
     Returns:
         A tuple of Kendall's tau-b, its two-sided p-value, and the upper
@@ -106,51 +113,46 @@ def _compare_vectors(
     return _kendall.tau_b(x, y)
 
 
-def iciktArray(  # noqa: N802, PLR0917
-    dataArray: NDArray[_Real],  # noqa: N803
-    globalNA: _validation.Markers = _defaults.MISSING_MARKERS,  # noqa: N803
-    perspective: _validation.Perspective = _defaults.PERSPECTIVE,
-    scaleMax: _Boolean = _defaults.SCALE_MAX,  # noqa: N803
-    diagGood: _Boolean = _defaults.RELATIVE_DIAGONAL,  # noqa: N803
-    chunkSize: int = _defaults.CHUNK_SIZE,  # noqa: N803
-    includeOnly: _selection.ColumnSelection | None = None,  # noqa: N803
-    nProcess: int | str = _defaults.WORKERS,  # noqa: N803
-) -> tuple[
-    NDArray[np.float64],
-    NDArray[np.float64],
-    NDArray[np.float64],
-    NDArray[np.float64],
-]:
+def ici_kendalltau(
+    data_matrix: NDArray[_Real],
+    *,
+    global_na: _validation.Markers = _defaults.MISSING_MARKERS,
+    perspective: _validation.Perspective = _defaults.MATRIX_PERSPECTIVE,
+    scale_max: _Boolean = _defaults.SCALE_MAX,
+    diag_good: _Boolean = _defaults.RELATIVE_DIAGONAL,
+    include_only: _selection.ColumnSelection | None = None,
+    workers: int | Literal["all"] = _defaults.WORKERS,
+    chunk_size: int = _defaults.CHUNK_SIZE,
+) -> _MatrixResult:
     """Calculate pairwise correlations between columns of a sample matrix.
 
     In scripts, call this function under ``if __name__ == "__main__"``
     because it starts a process pool even with one worker.
 
     Args:
-        dataArray: Integer or floating-point matrix of shape
+        data_matrix: Integer or floating-point matrix of shape
             ``(n_features, n_samples)``. Each column holds one sample.
-        globalNA: Iterable of integer or floating-point markers. Defaults
+        global_na: Iterable of integer or floating-point markers. Defaults
             to NaN, both signs of infinity, and zero. Pass an empty
             iterable to disable marker replacement.
         perspective: ``"global"`` uses the marker mask only for diagonal
             counts and passes the original values to each comparison.
             ``"local"`` converts marked values to NaN and drops features
-            missing from both samples in each pair.
-        scaleMax: Divide all correlations by the largest non-NaN maximum
+            missing from both samples in each pair. The default matches
+            R's ``ici_kendalltau()``.
+        scale_max: Divide all correlations by the largest non-NaN maximum
             tau across the selected pairs. Changing the selection can
             change the scale.
-        diagGood: Set the output diagonal to each sample's unmarked count
+        diag_good: Set the output diagonal to each sample's unmarked count
             divided by the largest such count. If false, include
             self-comparisons in the default selection.
-        chunkSize: Positive integer number of sample pairs per worker task.
-        includeOnly: A zero-based column index selects pairs involving
+        include_only: A zero-based column index selects pairs involving
             that sample. Negative indices count from the end. A single
             index may also be a whole-valued float. A tuple of two
             equal-length sequences of integer indices selects pairs at
             corresponding positions. By default compare all sample pairs.
-        nProcess: Positive worker count or ``"all"`` for all available CPUs.
-            Integer strings are accepted. Unrecognized strings issue a
-            warning and select one worker.
+        workers: Positive worker count or ``"all"`` for all available CPUs.
+        chunk_size: Positive number of sample pairs per worker task.
 
     Returns:
         Four symmetric matrices of shape ``(n_samples, n_samples)`` in input
@@ -163,33 +165,34 @@ def iciktArray(  # noqa: N802, PLR0917
     Raises:
         ValueError: If the perspective is invalid, the input is not
             two-dimensional, a marker array is not one-dimensional,
-            a worker count or chunk size is nonpositive, a scalar index
-            is fractional or nonfinite, or the ``includeOnly`` tuple does
-            not contain two one-dimensional sequences of equal length.
+            the worker count or chunk size is nonpositive or an
+            unrecognized string, a scalar index is fractional or
+            nonfinite, or the ``include_only`` tuple does not contain two
+            one-dimensional sequences of equal length.
         TypeError: If the input is not a NumPy array with an integer or
             floating-point dtype, the selection has an unsupported type,
             paired indices contain noninteger values,
-            ``globalNA`` is not an iterable of numeric scalars,
-            ``scaleMax`` or ``diagGood`` is not a boolean, or the worker
+            ``global_na`` is not an iterable of numeric scalars,
+            ``scale_max`` or ``diag_good`` is not a boolean, or the worker
             count or chunk size has an unsupported type.
         IndexError: If a column index falls outside the input columns.
     """
     _validation.validate_perspective(perspective)
-    _validation.validate_matrix(dataArray)
-    scale_max = _validation.boolean_option(scaleMax, name="scaleMax")
-    relative_diagonal = _validation.boolean_option(diagGood, name="diagGood")
-    chunk_size = _validation.positive_count(chunkSize, name="chunkSize")
-    workers = _validation.worker_count(nProcess)
-    size = dataArray.shape[1]
+    _validation.validate_matrix(data_matrix)
+    scale_max = _validation.boolean_option(scale_max, name="scale_max")
+    relative_diagonal = _validation.boolean_option(diag_good, name="diag_good")
+    workers = _validation.worker_count(workers, name="workers")
+    chunk_size = _validation.positive_count(chunk_size, name="chunk_size")
+    size = data_matrix.shape[1]
     pairs = _selection.column_pairs(
-        size, includeOnly, include_diagonal=not relative_diagonal
+        size, include_only, include_diagonal=not relative_diagonal
     )
 
-    missing_mask = _missing.missing_value_mask(dataArray, globalNA)
+    missing_mask = _missing.missing_value_mask(data_matrix, global_na)
     data = (
-        _missing.missing_as_nan(dataArray, missing_mask)
+        _missing.missing_as_nan(data_matrix, missing_mask)
         if perspective == "local"
-        else dataArray
+        else data_matrix
     )
     pair_results = _execution.map_pairs(
         data,

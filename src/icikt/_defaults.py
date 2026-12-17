@@ -40,7 +40,8 @@ import math
 from typing import Final
 
 MISSING_MARKERS: Final = (math.nan, math.inf, 0)
-PERSPECTIVE: Final = "global"
+PAIR_PERSPECTIVE: Final = "local"
+MATRIX_PERSPECTIVE: Final = "global"
 SCALE_MAX: Final = True
 RELATIVE_DIAGONAL: Final = True
 CHUNK_SIZE: Final = 1

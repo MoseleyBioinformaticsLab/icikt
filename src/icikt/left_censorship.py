@@ -70,10 +70,11 @@ _Count: TypeAlias = int | np.intp
 _ClassCounts: TypeAlias = tuple[_Count, _Count, Hashable]
 
 
-def leftCensorTest(  # noqa: N802
-    dataArray: NDArray[np.floating[Any]],  # noqa: N803
-    globalNA: _validation.Markers = _defaults.MISSING_MARKERS,  # noqa: N803
-    sampleClasses: NDArray[np.generic] | None = None,  # noqa: N803
+def test_left_censorship(
+    data_matrix: NDArray[np.floating[Any]],
+    *,
+    global_na: _validation.Markers = _defaults.MISSING_MARKERS,  # noqa: PT028
+    sample_classes: NDArray[np.generic] | None = None,  # noqa: PT028
 ) -> tuple[_BinomialResult, list[_ClassCounts]]:
     """Test whether incomplete features tend to have low observed values.
 
@@ -83,14 +84,17 @@ def leftCensorTest(  # noqa: N802
     The one-sided binomial test pools trials across classes and tests
     whether the probability of success exceeds 0.5.
 
+    Despite its name, pytest does not collect this function as a test when
+    it is imported into a test module.
+
     Args:
-        dataArray: Floating-point matrix with features in rows and samples
-            in columns. The function replaces missing markers with NaN
-            in place. Pass a copy to preserve the original values.
-        globalNA: Iterable of integer or floating-point markers. Defaults
+        data_matrix: Floating-point matrix with features in rows and
+            samples in columns. The function replaces missing markers
+            with NaN in place. Pass a copy to preserve the original values.
+        global_na: Iterable of integer or floating-point markers. Defaults
             to NaN, both signs of infinity, and zero. An empty iterable
             disables replacement. Existing NaNs are always missing.
-        sampleClasses: One-dimensional NumPy array of nonmissing,
+        sample_classes: One-dimensional NumPy array of nonmissing,
             hashable class labels in column order. By default all
             samples belong to class ``"A"``.
 
@@ -101,17 +105,19 @@ def leftCensorTest(  # noqa: N802
 
     Raises:
         TypeError: If the input is not a floating-point NumPy array,
-            ``globalNA`` is not an iterable of numeric scalars, or
-            ``sampleClasses`` is not a NumPy array of hashable labels.
+            ``global_na`` is not an iterable of numeric scalars, or
+            ``sample_classes`` is not a NumPy array of hashable labels.
         ValueError: If the input is not two-dimensional or a marker array
-            is not one-dimensional, or if ``sampleClasses`` does not
+            is not one-dimensional, or if ``sample_classes`` does not
             provide one nonmissing label per column.
     """
-    _validation.validate_matrix(dataArray, floating_only=True)
-    class_indices = _validation.sample_groups(sampleClasses, dataArray.shape[1])
+    _validation.validate_matrix(data_matrix, floating_only=True)
+    class_indices = _validation.sample_groups(
+        sample_classes, data_matrix.shape[1]
+    )
 
-    missing_mask = _missing.missing_value_mask(dataArray, globalNA)
-    data = dataArray
+    missing_mask = _missing.missing_value_mask(data_matrix, global_na)
+    data = data_matrix
     data[missing_mask] = float("nan")
 
     class_counts: list[_ClassCounts] = []
@@ -143,6 +149,9 @@ def leftCensorTest(  # noqa: N802
     )
 
     return binomial_result, class_counts
+
+
+test_left_censorship.__test__ = False
 
 
 def calculate_matrix_medians(

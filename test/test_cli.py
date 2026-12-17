@@ -91,32 +91,34 @@ def test_matrix_axes(
     path.write_text(contents, encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["icikt", "iciktArray", str(path)])
     with mock.patch.object(
-        icikt, "iciktArray", return_value=(np.eye(1),) * 4
+        icikt, "ici_kendalltau", return_value=(np.eye(1),) * 4
     ) as run:
         cli.main()
-    np.testing.assert_array_equal(run.call_args.kwargs["dataArray"], expected)
+    np.testing.assert_array_equal(run.call_args.args[0], expected)
 
 
 def test_matrix_defaults(
     sample_csv: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Omitting CLI options must select the same analysis as a Python call."""
-    parameters = inspect.signature(icikt.iciktArray).parameters
+    parameters = inspect.signature(icikt.ici_kendalltau).parameters
     monkeypatch.setattr(sys, "argv", ["icikt", "iciktArray", str(sample_csv)])
     with mock.patch.object(
-        icikt, "iciktArray", return_value=(np.eye(2),) * 4
+        icikt, "ici_kendalltau", return_value=(np.eye(2),) * 4
     ) as run:
         cli.main()
 
     options = run.call_args.kwargs
-    np.testing.assert_equal(options["globalNA"], parameters["globalNA"].default)
+    np.testing.assert_equal(
+        options["global_na"], parameters["global_na"].default
+    )
     for name in (
         "perspective",
-        "scaleMax",
-        "diagGood",
-        "chunkSize",
-        "includeOnly",
-        "nProcess",
+        "scale_max",
+        "diag_good",
+        "include_only",
+        "workers",
+        "chunk_size",
     ):
         assert options[name] == parameters[name].default
 
@@ -300,12 +302,18 @@ def test_invalid_sample_file(
 
 
 @pytest.mark.parametrize(
-    "option, value", [("--nprocess", "0"), ("--chunk", "-1")]
+    "option, value",
+    [
+        ("--nprocess", "0"),
+        ("--nprocess", "invalid"),
+        ("--nprocess", "2.5"),
+        ("--chunk", "-1"),
+    ],
 )
-def test_nonpositive_count(
+def test_invalid_count(
     sample_csv: pathlib.Path, option: str, value: str
 ) -> None:
-    """Identify the rejected count instead of reporting a pool failure."""
+    """Reject the count before starting workers instead of falling back."""
     stderr = _cli_error("iciktArray", str(sample_csv), f"{option}={value}")
     assert option in stderr
     assert value in stderr
@@ -322,7 +330,7 @@ def test_missing_data_file(command: str, tmp_path: pathlib.Path) -> None:
 
 @pytest.mark.parametrize(
     "command, function",
-    [("iciktArray", "iciktArray"), ("leftCensor", "leftCensorTest")],
+    [("iciktArray", "ici_kendalltau"), ("leftCensor", "test_left_censorship")],
 )
 def test_analysis_failure(
     sample_csv: pathlib.Path,

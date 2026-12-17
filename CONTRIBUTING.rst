@@ -91,8 +91,7 @@ and return values in public docstrings.
 
 Ruff targets Python 3.10 and selects all stable rules compatible with
 Google-style docstrings. The exceptions in ``pyproject.toml`` let Black
-control trailing commas and preserve existing positional arguments.
-The package root can re-export individual names. Tests allow pytest
+control trailing commas. The package root can re-export individual names. Tests allow pytest
 assertions, fixture arguments, and long data literals. Sphinx configuration
 can use its standard setting names and omit a module docstring.
 
@@ -161,8 +160,10 @@ check the affected pages.
    python -m sphinx -b html docs docs/_build/html
 
 Describe all changes under ``Unreleased`` in ``CHANGELOG.rst``.
-Use the applicable Keep a Changelog categories and explain any effect on
-existing analyses. Include a migration example for breaking changes.
+List changes that require users to update code, commands, or environments,
+or that change existing results, under ``Breaking changes`` with a migration
+example. Use the applicable Keep a Changelog categories for the rest and
+explain any effect on existing analyses.
 Remove completed items from ``TODO.rst``. Start new items with an imperative
 verb and place them in execution order under the target version.
 

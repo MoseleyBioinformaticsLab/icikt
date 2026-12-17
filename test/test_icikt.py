@@ -37,7 +37,6 @@
 from concurrent import futures
 import importlib
 import inspect
-import logging
 import math
 import multiprocessing
 from multiprocessing import shared_memory
@@ -70,8 +69,8 @@ def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_default_missing_markers() -> None:
     """Default markers must be immutable across calls and analyses."""
     for function, parameter in (
-        (icikt.iciktArray, "globalNA"),
-        (icikt.leftCensorTest, "globalNA"),
+        (icikt.ici_kendalltau, "global_na"),
+        (icikt.test_left_censorship, "global_na"),
         (_missing.missing_value_mask, "markers"),
     ):
         markers = inspect.signature(function).parameters[parameter].default
@@ -93,9 +92,9 @@ def test_default_missing_markers() -> None:
 def test_invalid_marker_collection(
     markers: object, error: type[Exception]
 ) -> None:
-    for analyze in (icikt.iciktArray, icikt.leftCensorTest):
-        with pytest.raises(error, match="globalNA"):
-            analyze(np.ones((3, 2)), globalNA=markers)
+    for analyze in (icikt.ici_kendalltau, icikt.test_left_censorship):
+        with pytest.raises(error, match="global_na"):
+            analyze(np.ones((3, 2)), global_na=markers)
 
 
 @pytest.mark.parametrize(
@@ -115,9 +114,9 @@ def test_invalid_marker_in_generator(marker: object) -> None:
     """Report the offending position before modifying data or starting work."""
     data = np.array([[0.0, 1], [2, 3], [4, 5]])
     original = data.copy()
-    for analyze in (icikt.iciktArray, icikt.leftCensorTest):
-        with pytest.raises(TypeError, match=r"globalNA\[1\]"):
-            analyze(data, globalNA=iter([0, marker]))
+    for analyze in (icikt.ici_kendalltau, icikt.test_left_censorship):
+        with pytest.raises(TypeError, match=r"global_na\[1\]"):
+            analyze(data, global_na=iter([0, marker]))
         np.testing.assert_array_equal(data, original)
 
 
@@ -191,7 +190,30 @@ def test_jointly_missing_feature(
     x = np.array([np.nan, 1, 2, 3])
     y = np.array([np.nan, 3, 2, 1])
 
-    assert icikt.icikt(x, y, perspective=perspective) == pytest.approx(expected)
+    assert icikt.ici_kt(x, y, perspective=perspective) == pytest.approx(
+        expected
+    )
+
+
+def test_default_perspectives() -> None:
+    """Pairs default to local and matrices to global, as in R."""
+    x = np.array([np.nan, 1, 2, 3])
+    y = np.array([np.nan, 3, 2, 1])
+
+    assert icikt.ici_kt(x, y) == pytest.approx((-1, 1 / 3, 1))
+    _, raw, p_values, maxima = icikt.ici_kendalltau(np.c_[x, y], global_na=())
+    assert (raw[0, 1], p_values[0, 1], maxima[0, 1]) == pytest.approx((0, 1, 1))
+
+
+def test_keyword_only_options() -> None:
+    """Options after the data must be named so they cannot be misordered."""
+    data = np.array([[1.0, 3], [2, 2], [3, 1]])
+    with pytest.raises(TypeError, match="positional"):
+        icikt.ici_kt(data[:, 0], data[:, 1], "global")
+    with pytest.raises(TypeError, match="positional"):
+        icikt.ici_kendalltau(data, ())
+    with pytest.raises(TypeError, match="positional"):
+        icikt.test_left_censorship(data, ())
 
 
 @pytest.mark.parametrize(
@@ -203,11 +225,11 @@ def test_invalid_perspective(perspective: object) -> None:
     """An invalid perspective must never silently select global analysis."""
     data = np.array([[np.nan, np.nan], [1, 3], [2, 2], [3, 1]])
     with pytest.raises(ValueError, match="perspective") as pair_error:
-        icikt.icikt(*data.T, perspective=perspective)
+        icikt.ici_kt(*data.T, perspective=perspective)
 
     markers = iter([0.0])
     with pytest.raises(ValueError, match="perspective") as matrix_error:
-        icikt.iciktArray(data, globalNA=markers, perspective=perspective)
+        icikt.ici_kendalltau(data, global_na=markers, perspective=perspective)
 
     assert str(pair_error.value) == str(matrix_error.value)
     assert repr(perspective) in str(pair_error.value)
@@ -222,7 +244,9 @@ def test_missing_rank_after_translation(
     x = np.array([np.nan, 1, 2, 3]) + 2**52
     y = np.arange(1, 5, dtype=np.int64) + 2**60
 
-    assert icikt.icikt(x, y, perspective) == pytest.approx((1, 1 / 12, 1))
+    assert icikt.ici_kt(x, y, perspective=perspective) == pytest.approx(
+        (1, 1 / 12, 1)
+    )
 
 
 @pytest.mark.parametrize("perspective", ["global", "local"])
@@ -232,7 +256,9 @@ def test_read_only_vectors(perspective: Literal["global", "local"]) -> None:
     data.flags.writeable = False
     x, y = data.T
 
-    assert icikt.icikt(x, y, perspective) == pytest.approx((1, 1 / 3, 1))
+    assert icikt.ici_kt(x, y, perspective=perspective) == pytest.approx(
+        (1, 1 / 3, 1)
+    )
 
 
 def test_missing_rank_below_negative_infinity() -> None:
@@ -243,7 +269,7 @@ def test_missing_rank_below_negative_infinity() -> None:
     y = np.arange(x.size)
 
     for _ in range(2):
-        assert icikt.icikt(x, y) == pytest.approx((1, 1 / 60, 1))
+        assert icikt.ici_kt(x, y) == pytest.approx((1, 1 / 60, 1))
         np.testing.assert_array_equal(x, original)
 
 
@@ -257,7 +283,7 @@ def test_unequal_vector_lengths(
     y = np.full(y_size, np.nan)
 
     with pytest.raises(ValueError, match=f"same length.*{x_size} and {y_size}"):
-        icikt.icikt(x, y, perspective=perspective)
+        icikt.ici_kt(x, y, perspective=perspective)
 
 
 @pytest.mark.parametrize("perspective", ["global", "local"])
@@ -273,13 +299,15 @@ def test_nonvector_inputs(
 ) -> None:
     """Reject scalars and matrices even when the element counts match."""
     with pytest.raises(ValueError, match="one-dimensional"):
-        icikt.icikt(np.ones(x_shape), np.ones(y_shape), perspective=perspective)
+        icikt.ici_kt(
+            np.ones(x_shape), np.ones(y_shape), perspective=perspective
+        )
 
 
 @pytest.mark.parametrize("perspective", ["global", "local"])
 def test_empty_vectors(perspective: Literal["global", "local"]) -> None:
     """Two empty vectors leave all three statistics undefined."""
-    result = icikt.icikt(np.array([]), np.array([]), perspective=perspective)
+    result = icikt.ici_kt(np.array([]), np.array([]), perspective=perspective)
     assert np.isnan(result).all()
 
 
@@ -293,7 +321,7 @@ def test_entirely_missing_vector(
     missing = np.full(4, np.nan)
 
     for x, y in ((observed, missing), (missing, observed), (missing, missing)):
-        result = icikt.icikt(x, y, perspective=perspective)
+        result = icikt.ici_kt(x, y, perspective=perspective)
         np.testing.assert_array_equal(result, [np.nan, np.nan, np.nan])
 
 
@@ -302,21 +330,21 @@ def test_constant_vector() -> None:
     varying = np.arange(3)
     constant = np.ones(3)
 
-    assert np.isnan(icikt.icikt(constant, varying)).all()
-    assert np.isnan(icikt.icikt(varying, constant)).all()
+    assert np.isnan(icikt.ici_kt(constant, varying)).all()
+    assert np.isnan(icikt.ici_kt(varying, constant)).all()
 
 
 def test_icikt_exact_p_value() -> None:
     x = np.array([1, 2, 3, 4, 5], dtype=float)
     y = np.array([1, 3, 2, 5, 4], dtype=float)
 
-    assert icikt.icikt(x, y) == pytest.approx((0.6, 7 / 30, 1.0))
+    assert icikt.ici_kt(x, y) == pytest.approx((0.6, 7 / 30, 1.0))
 
 
 def test_global_matrix_with_missing_ties() -> None:
     """Two concordant pairs and one tie give score 2 and variance 8/3."""
     data = np.array([[np.nan, 1], [np.nan, 2], [-2, 3]])
-    output, raw, p_values, maxima = icikt.iciktArray(data)
+    output, raw, p_values, maxima = icikt.ici_kendalltau(data)
 
     off_diagonal = np.array([[0, 1], [1, 0]])
     np.testing.assert_allclose(raw, off_diagonal * np.sqrt(2 / 3))
@@ -330,14 +358,14 @@ def test_global_matrix_with_missing_ties() -> None:
 def test_numpy_boolean_options() -> None:
     """Keep raw off-diagonal values and set relative counts independently."""
     data = np.array([[np.nan, 1], [np.nan, 2], [-2, 3]])
-    output, *_ = icikt.iciktArray(
-        data, scaleMax=np.bool_(False), diagGood=np.bool_(True)
+    output, *_ = icikt.ici_kendalltau(
+        data, scale_max=np.bool_(False), diag_good=np.bool_(True)
     )
     tau = np.sqrt(2 / 3)
     np.testing.assert_allclose(output, [[1 / 3, tau], [tau, 1]])
 
 
-@pytest.mark.parametrize("option", ["scaleMax", "diagGood"])
+@pytest.mark.parametrize("option", ["scale_max", "diag_good"])
 @pytest.mark.parametrize(
     "value",
     ["False", "True", 0, 1, None, np.array(False), np.array([True, False])],
@@ -356,8 +384,8 @@ def test_invalid_boolean_option(option: str, value: object) -> None:
     markers = iter([0.0])
     with mock.patch.object(_execution, "map_pairs") as execute:
         with pytest.raises(TypeError, match=rf"{option}.*boolean"):
-            icikt.iciktArray(
-                np.ones((3, 2)), globalNA=markers, **{option: value}
+            icikt.ici_kendalltau(
+                np.ones((3, 2)), global_na=markers, **{option: value}
             )
     assert list(markers) == [0.0]
     execute.assert_not_called()
@@ -366,7 +394,7 @@ def test_invalid_boolean_option(option: str, value: object) -> None:
 def test_entirely_missing_column() -> None:
     """Undefined pairs leave comparisons between observed samples intact."""
     data = np.array([[1, np.nan, 3], [2, np.nan, 2], [3, np.nan, 1]])
-    output, raw, p_values, maxima = icikt.iciktArray(data)
+    output, raw, p_values, maxima = icikt.ici_kendalltau(data)
 
     for matrix in (output, raw, p_values, maxima):
         np.testing.assert_array_equal(matrix[1], [np.nan, 0, np.nan])
@@ -375,7 +403,7 @@ def test_entirely_missing_column() -> None:
     assert observed == pytest.approx((-1, -1, 1 / 3, 1))
 
 
-@pytest.mark.parametrize("option", ["nProcess", "chunkSize"])
+@pytest.mark.parametrize("option", ["workers", "chunk_size"])
 @pytest.mark.parametrize(
     "value, error",
     [
@@ -395,21 +423,24 @@ def test_invalid_execution_count(
     markers = iter([0.0])
     with mock.patch.object(_execution, "map_pairs") as execute:
         with pytest.raises(error, match=rf"{option}.*positive integer"):
-            icikt.iciktArray(
-                np.ones((3, 2)), globalNA=markers, **{option: value}
+            icikt.ici_kendalltau(
+                np.ones((3, 2)), global_na=markers, **{option: value}
             )
     assert list(markers) == [0.0]
     execute.assert_not_called()
 
 
-@pytest.mark.parametrize("workers", ["0", "-2"])
-def test_nonpositive_worker_string(workers: str) -> None:
-    with pytest.raises(ValueError, match="nProcess.*positive integer"):
-        icikt.iciktArray(np.ones((3, 2)), nProcess=workers)
+@pytest.mark.parametrize("workers", ["0", "2", "invalid", "ALL"])
+def test_invalid_worker_string(workers: str) -> None:
+    """Accept no worker string except "all" and never fall back silently."""
+    with mock.patch.object(_execution, "map_pairs") as execute:
+        with pytest.raises(ValueError, match="workers.*positive integer"):
+            icikt.ici_kendalltau(np.ones((3, 2)), workers=workers)
+    execute.assert_not_called()
 
 
 @pytest.mark.parametrize(
-    "workers, expected", [("all", 4), ("2", 2), (np.uint64(3), 3)]
+    "workers, expected", [("all", 4), (2, 2), (np.uint64(3), 3)]
 )
 def test_pool_counts(workers: int | str, expected: int) -> None:
     """Pass resolved integer counts to the pool without launching every CPU."""
@@ -419,26 +450,12 @@ def test_pool_counts(workers: int | str, expected: int) -> None:
     ):
         pool = context.return_value.Pool.return_value.__enter__.return_value
         pool.map.return_value = [(1.0, 1.0, 1.0)]
-        icikt.iciktArray(
-            np.ones((3, 2)), nProcess=workers, chunkSize=np.int64(2)
+        icikt.ici_kendalltau(
+            np.ones((3, 2)), workers=workers, chunk_size=np.int64(2)
         )
 
     context.return_value.Pool.assert_called_once_with(expected)
     assert pool.map.call_args.kwargs["chunksize"] == 2
-
-
-def test_invalid_worker_count_warning(caplog: pytest.LogCaptureFixture) -> None:
-    """An unrecognized worker count warns and falls back to one process."""
-    data = np.array([[1, 3], [2, 2], [3, 1]])
-    _, raw, _, _ = icikt.iciktArray(data, nProcess="invalid")
-
-    assert any(
-        record.levelno == logging.WARNING
-        and "nProcess" in record.message
-        and "1 process" in record.message
-        for record in caplog.records
-    )
-    np.testing.assert_array_equal(raw, [[0, -1], [-1, 0]])
 
 
 def test_concurrent_matrix_calls() -> None:
@@ -446,9 +463,9 @@ def test_concurrent_matrix_calls() -> None:
     data = np.array([[1, 1, 3], [2, 2, 2], [3, 3, 1]])
     other = data[:, ::-1]
     with futures.ThreadPoolExecutor(max_workers=2) as executor:
-        first = executor.submit(icikt.iciktArray, data)
+        first = executor.submit(icikt.ici_kendalltau, data)
         second = executor.submit(
-            icikt.iciktArray, other, nProcess=2, chunkSize=2
+            icikt.ici_kendalltau, other, workers=2, chunk_size=2
         )
         first_raw = first.result()[1]
         second_raw = second.result()[1]
@@ -482,10 +499,10 @@ def test_worker_preserves_shared_values() -> None:
 @pytest.mark.parametrize("shape", [(), (3,), (3, 2, 1)])
 def test_invalid_matrix_shape(shape: tuple[int, ...]) -> None:
     """Reject missing or extra axes before consuming missing markers."""
-    for analyze in (icikt.iciktArray, icikt.leftCensorTest):
+    for analyze in (icikt.ici_kendalltau, icikt.test_left_censorship):
         markers = iter([0.0])
         with pytest.raises(ValueError, match="two-dimensional") as error:
-            analyze(np.zeros(shape), globalNA=markers)
+            analyze(np.zeros(shape), global_na=markers)
         assert str(shape) in str(error.value)
         assert list(markers) == [0.0]
 
@@ -499,22 +516,24 @@ def test_unsupported_dtype(dtype: str) -> None:
     data = np.zeros((3, 2), dtype=dtype)
     valid = np.arange(3)
     with pytest.raises(TypeError, match="x must have") as error:
-        icikt.icikt(data[:, 0], valid)
+        icikt.ici_kt(data[:, 0], valid)
     assert str(data.dtype) in str(error.value)
     with pytest.raises(TypeError, match="y must have"):
-        icikt.icikt(valid, data[:, 1], perspective="local")
-    for analyze in (icikt.iciktArray, icikt.leftCensorTest):
-        with pytest.raises(TypeError, match="dataArray must have") as error:
-            analyze(data, globalNA=[])
+        icikt.ici_kt(valid, data[:, 1], perspective="local")
+    for analyze in (icikt.ici_kendalltau, icikt.test_left_censorship):
+        with pytest.raises(TypeError, match="data_matrix must have") as error:
+            analyze(data, global_na=[])
         assert str(data.dtype) in str(error.value)
 
 
 def test_nonarray_inputs() -> None:
     """Report the offending argument before reading NumPy attributes."""
     with pytest.raises(TypeError, match="x must be a NumPy array"):
-        icikt.icikt([1, 2], np.arange(2))
-    for analyze in (icikt.iciktArray, icikt.leftCensorTest):
-        with pytest.raises(TypeError, match="dataArray must be a NumPy array"):
+        icikt.ici_kt([1, 2], np.arange(2))
+    for analyze in (icikt.ici_kendalltau, icikt.test_left_censorship):
+        with pytest.raises(
+            TypeError, match="data_matrix must be a NumPy array"
+        ):
             analyze([[1, 2], [2, 1]])
 
 
@@ -526,7 +545,7 @@ def test_pool_rejects_embedded_object_references() -> None:
             _execution.map_pairs(
                 data,
                 np.array([[0, 1]]),
-                compare=icikt.icikt,
+                compare=icikt.ici_kt,
                 workers=1,
                 chunk_size=1,
             )
@@ -541,7 +560,7 @@ def test_shared_memory_cleanup_on_copy_failure() -> None:
     )
     with mock.patch.object(shared_memory, "SharedMemory", return_value=segment):
         with pytest.raises(BufferError, match="copy failed"):
-            icikt.iciktArray(np.ones((3, 2)))
+            icikt.ici_kendalltau(np.ones((3, 2)))
 
     segment.close.assert_called_once_with()
     segment.unlink.assert_called_once_with()
@@ -558,7 +577,7 @@ def test_shared_memory_cleanup_on_interrupt() -> None:
         pool = context.return_value.Pool.return_value.__enter__.return_value
         pool.map.side_effect = KeyboardInterrupt
         with pytest.raises(KeyboardInterrupt):
-            icikt.iciktArray(data)
+            icikt.ici_kendalltau(data)
 
     segment.close.assert_called_once_with()
     segment.unlink.assert_called_once_with()
@@ -604,9 +623,9 @@ def test_invalid_column_selection(
 ) -> None:
     """Invalid selections must never fall back to comparing every column."""
     markers = iter([0.0])
-    with pytest.raises(error, match="includeOnly"):
-        icikt.iciktArray(
-            np.ones((3, 3)), globalNA=markers, includeOnly=selection
+    with pytest.raises(error, match="include_only"):
+        icikt.ici_kendalltau(
+            np.ones((3, 3)), global_na=markers, include_only=selection
         )
     assert list(markers) == [0.0]
 
@@ -623,28 +642,28 @@ def test_invalid_column_selection(
 )
 def test_invalid_pair_shape(selection: tuple[object, ...]) -> None:
     """Malformed pair selections must raise a catchable validation error."""
-    with pytest.raises(ValueError, match="includeOnly"):
-        icikt.iciktArray(np.ones((3, 3)), includeOnly=selection)
+    with pytest.raises(ValueError, match="include_only"):
+        icikt.ici_kendalltau(np.ones((3, 3)), include_only=selection)
 
 
 def test_noninteger_pair_indices() -> None:
-    with pytest.raises(TypeError, match="includeOnly"):
-        icikt.iciktArray(np.ones((3, 3)), includeOnly=([0], [1.5]))
+    with pytest.raises(TypeError, match="include_only"):
+        icikt.ici_kendalltau(np.ones((3, 3)), include_only=([0], [1.5]))
 
 
 @pytest.mark.parametrize("index", [-4, 3])
 def test_pair_index_out_of_bounds(index: int) -> None:
-    with pytest.raises(IndexError, match="includeOnly.*3 columns"):
-        icikt.iciktArray(np.ones((3, 3)), includeOnly=([index], [1]))
+    with pytest.raises(IndexError, match="include_only.*3 columns"):
+        icikt.ici_kendalltau(np.ones((3, 3)), include_only=([index], [1]))
 
 
 def test_explicit_sample_pairs() -> None:
     """Match indices by position and leave unrequested pairs alone."""
     data = np.array([[1, 3, 1], [2, 2, 3], [3, 1, 2]])
-    output, raw, p_values, maxima = icikt.iciktArray(
+    output, raw, p_values, maxima = icikt.ici_kendalltau(
         data,
-        includeOnly=([1, 0], np.array([0, 2], dtype=np.uint64)),
-        diagGood=False,
+        include_only=([1, 0], np.array([0, 2], dtype=np.uint64)),
+        diag_good=False,
     )
     expected = np.array([[0, -1, 1 / 3], [-1, 0, 0], [1 / 3, 0, 0]])
     np.testing.assert_allclose(raw, expected)
@@ -664,8 +683,8 @@ def test_icikt_array_local_missing_markers(
     )
     original = array.copy()
 
-    _, correlations, _, _ = icikt.iciktArray(
-        array, globalNA=[0.0], perspective="local", scaleMax=False
+    _, correlations, _, _ = icikt.ici_kendalltau(
+        array, global_na=[0.0], perspective="local", scale_max=False
     )
 
     assert correlations[0, 1] == pytest.approx(np.sqrt(2 / 3))
@@ -675,12 +694,12 @@ def test_icikt_array_local_missing_markers(
 def test_icikt_array_local_all_rows_jointly_missing() -> None:
     array = np.array([[0, 0, 1], [0, 0, 2]], dtype=float)
 
-    _, correlations, p_values, tau_maxima = icikt.iciktArray(
+    _, correlations, p_values, tau_maxima = icikt.ici_kendalltau(
         array,
-        globalNA=[0.0],
+        global_na=[0.0],
         perspective="local",
-        scaleMax=False,
-        includeOnly=([0], [1]),
+        scale_max=False,
+        include_only=([0], [1]),
     )
 
     assert np.isnan(

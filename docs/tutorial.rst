@@ -54,13 +54,15 @@ Generate a numpy array from your data file:
 
 .. code:: python
 
-        dataArray = np.genfromtxt('path/to/file.tsv', delimiter='\t')
+        data = np.genfromtxt('path/to/file.tsv', delimiter='\t')
 
-Call iciktArray on your dataArray, saving outputs to separate variables:
+Call ici_kendalltau on your data, saving outputs to separate variables.
+In a script, run it under ``if __name__ == "__main__":`` because it starts
+worker processes:
 
 .. code:: python
 
-        out, corr, pVal, tMax = icikt.iciktArray(dataArray)
+        out, corr, pVal, tMax = icikt.ici_kendalltau(data)
         print(out,corr,pVal,tMax,sep='\n\n')
         
         # saving outputs to files
