@@ -36,6 +36,7 @@
 #
 """Check cases adapted from ICIKendallTau's Kendall and censoring tests."""
 
+import dataclasses
 from typing import Any, Literal
 
 import numpy as np
@@ -55,7 +56,7 @@ def test_vector(
     x = np.array(case["x"], dtype=float)
     y = np.array(case["y"], dtype=float)
 
-    result = icikt.ici_kt(x, y, perspective=perspective)
+    result = dataclasses.astuple(icikt.ici_kt(x, y, perspective=perspective))
 
     np.testing.assert_allclose(
         result,
@@ -77,14 +78,37 @@ def test_asymptotic_inference(r_reference: dict[str, Any], case: str) -> None:
     y = np.array(reference["y"], dtype=float)
 
     for expected in reference["pvalues"]:
-        _, p_value, _ = icikt.ici_kt(
+        result = icikt.ici_kt(
             x,
             y,
             method="asymptotic",
             alternative=expected["alternative"],
             continuity=expected["continuity"],
         )
-        assert p_value == pytest.approx(expected["pvalue"], rel=1e-12), expected
+        assert result.pvalue == pytest.approx(
+            expected["pvalue"], rel=1e-12
+        ), expected
+
+
+def _assert_matrices(
+    result: icikt.ICIKendallTauResult, expected: dict[str, Any]
+) -> None:
+    """Compare each matrix with R's, including the position of every NaN."""
+    fields = {
+        "cor": "cor",
+        "raw": "raw",
+        "pvalue": "pvalue",
+        "taumax": "tau_max",
+    }
+    for name, field in fields.items():
+        actual = getattr(result, field)
+        target = np.array(expected[name], dtype=float)
+        np.testing.assert_array_equal(
+            np.isnan(actual), np.isnan(target), err_msg=name
+        )
+        np.testing.assert_allclose(
+            actual, target, rtol=1e-12, atol=1e-15, err_msg=name
+        )
 
 
 @pytest.mark.parametrize("perspective", ["global", "local"])
@@ -98,19 +122,24 @@ def test_matrix(
     keep = ~_missing.missing_value_mask(data).T
     np.testing.assert_array_equal(keep, expected["keep"])
 
-    matrices = icikt.ici_kendalltau(
+    result = icikt.ici_kendalltau(
         data, perspective=perspective, diag_good=False
     )
 
-    names = ("cor", "raw", "pvalue", "taumax")
-    for name, actual in zip(names, matrices, strict=True):
-        target = np.array(expected[name], dtype=float)
-        np.testing.assert_array_equal(
-            np.isnan(actual), np.isnan(target), err_msg=name
-        )
-        np.testing.assert_allclose(
-            actual, target, rtol=1e-12, atol=1e-15, err_msg=name
-        )
+    _assert_matrices(result, expected)
+    assert result.compared.all()
+
+
+@pytest.mark.parametrize("scaling", ["scaled", "unscaled"])
+def test_relative_diagonal(r_reference: dict[str, Any], scaling: str) -> None:
+    """Fill the diagonal from observed counts after scaling the pairs."""
+    case = r_reference["matrices"]
+    data = np.array(case["data"], dtype=float)
+
+    result = icikt.ici_kendalltau(data, scale_max=scaling == "scaled")
+
+    _assert_matrices(result, case["relative"][scaling])
+    np.testing.assert_array_equal(result.compared, 1 - np.eye(3))
 
 
 def test_left_censoring(r_reference: dict[str, Any]) -> None:

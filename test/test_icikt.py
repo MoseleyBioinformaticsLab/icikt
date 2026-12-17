@@ -35,6 +35,7 @@
 # POSSIBILITY OF SUCH DAMAGE.
 #
 from concurrent import futures
+import dataclasses
 import importlib
 import inspect
 import itertools
@@ -191,9 +192,9 @@ def test_jointly_missing_feature(
     x = np.array([np.nan, 1, 2, 3])
     y = np.array([np.nan, 3, 2, 1])
 
-    assert icikt.ici_kt(x, y, perspective=perspective) == pytest.approx(
-        expected
-    )
+    assert dataclasses.astuple(
+        icikt.ici_kt(x, y, perspective=perspective)
+    ) == pytest.approx(expected)
 
 
 def test_default_perspectives() -> None:
@@ -201,9 +202,43 @@ def test_default_perspectives() -> None:
     x = np.array([np.nan, 1, 2, 3])
     y = np.array([np.nan, 3, 2, 1])
 
-    assert icikt.ici_kt(x, y) == pytest.approx((-1, 1 / 3, 1))
-    _, raw, p_values, maxima = icikt.ici_kendalltau(np.c_[x, y], global_na=())
-    assert (raw[0, 1], p_values[0, 1], maxima[0, 1]) == pytest.approx((0, 1, 1))
+    assert dataclasses.astuple(icikt.ici_kt(x, y)) == pytest.approx(
+        (-1, 1 / 3, 1)
+    )
+    result = icikt.ici_kendalltau(np.c_[x, y], global_na=())
+    assert (
+        result.raw[0, 1],
+        result.pvalue[0, 1],
+        result.tau_max[0, 1],
+    ) == pytest.approx((0, 1, 1))
+
+
+def test_pair_result() -> None:
+    """Report builtin floats by name in a result that cannot be rebound."""
+    x = np.array([1, 2, 3, 4, 5], dtype=float)
+    result = icikt.ici_kt(x, np.array([1, 3, 2, 5, 4], dtype=float))
+
+    assert [type(value) for value in dataclasses.astuple(result)] == [float] * 3
+    assert repr(result) == (
+        f"ICIKtResult(tau=0.6, pvalue={result.pvalue!r}, tau_max=1.0)"
+    )
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        result.tau = 0
+
+
+def test_matrix_result_storage() -> None:
+    """Unscaled output must not share storage with any other matrix."""
+    data = np.array([[1, 3, 0], [2, 2, 3], [3, 1, 2]], dtype=float)
+    result = icikt.ici_kendalltau(data, scale_max=False)
+
+    matrices = [
+        getattr(result, field.name) for field in dataclasses.fields(result)
+    ]
+    for first, second in itertools.combinations(matrices, 2):
+        assert not np.shares_memory(first, second)
+    assert result.compared.dtype == bool
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        result.cor = result.raw
 
 
 def test_keyword_only_options() -> None:
@@ -245,9 +280,9 @@ def test_missing_rank_after_translation(
     x = np.array([np.nan, 1, 2, 3]) + 2**52
     y = np.arange(1, 5, dtype=np.int64) + 2**60
 
-    assert icikt.ici_kt(x, y, perspective=perspective) == pytest.approx(
-        (1, 1 / 12, 1)
-    )
+    assert dataclasses.astuple(
+        icikt.ici_kt(x, y, perspective=perspective)
+    ) == pytest.approx((1, 1 / 12, 1))
 
 
 @pytest.mark.parametrize("perspective", ["global", "local"])
@@ -257,9 +292,9 @@ def test_read_only_vectors(perspective: Literal["global", "local"]) -> None:
     data.flags.writeable = False
     x, y = data.T
 
-    assert icikt.ici_kt(x, y, perspective=perspective) == pytest.approx(
-        (1, 1 / 3, 1)
-    )
+    assert dataclasses.astuple(
+        icikt.ici_kt(x, y, perspective=perspective)
+    ) == pytest.approx((1, 1 / 3, 1))
 
 
 def test_missing_rank_below_negative_infinity() -> None:
@@ -270,7 +305,9 @@ def test_missing_rank_below_negative_infinity() -> None:
     y = np.arange(x.size)
 
     for _ in range(2):
-        assert icikt.ici_kt(x, y) == pytest.approx((1, 1 / 60, 1))
+        assert dataclasses.astuple(icikt.ici_kt(x, y)) == pytest.approx(
+            (1, 1 / 60, 1)
+        )
         np.testing.assert_array_equal(x, original)
 
 
@@ -308,7 +345,9 @@ def test_nonvector_inputs(
 @pytest.mark.parametrize("perspective", ["global", "local"])
 def test_empty_vectors(perspective: Literal["global", "local"]) -> None:
     """Two empty vectors leave all three statistics undefined."""
-    result = icikt.ici_kt(np.array([]), np.array([]), perspective=perspective)
+    result = dataclasses.astuple(
+        icikt.ici_kt(np.array([]), np.array([]), perspective=perspective)
+    )
     assert np.isnan(result).all()
 
 
@@ -322,7 +361,9 @@ def test_entirely_missing_vector(
     missing = np.full(4, np.nan)
 
     for x, y in ((observed, missing), (missing, observed), (missing, missing)):
-        result = icikt.ici_kt(x, y, perspective=perspective)
+        result = dataclasses.astuple(
+            icikt.ici_kt(x, y, perspective=perspective)
+        )
         np.testing.assert_array_equal(result, [np.nan, np.nan, np.nan])
 
 
@@ -331,8 +372,8 @@ def test_constant_vector() -> None:
     varying = np.arange(3)
     constant = np.ones(3)
 
-    assert np.isnan(icikt.ici_kt(constant, varying)).all()
-    assert np.isnan(icikt.ici_kt(varying, constant)).all()
+    assert np.isnan(dataclasses.astuple(icikt.ici_kt(constant, varying))).all()
+    assert np.isnan(dataclasses.astuple(icikt.ici_kt(varying, constant))).all()
 
 
 @pytest.mark.parametrize("method", ["auto", "exact"])
@@ -340,7 +381,9 @@ def test_icikt_exact_p_value(method: Literal["auto", "exact"]) -> None:
     x = np.array([1, 2, 3, 4, 5], dtype=float)
     y = np.array([1, 3, 2, 5, 4], dtype=float)
 
-    assert icikt.ici_kt(x, y, method=method) == pytest.approx((0.6, 7 / 30, 1))
+    assert dataclasses.astuple(
+        icikt.ici_kt(x, y, method=method)
+    ) == pytest.approx((0.6, 7 / 30, 1))
 
 
 def test_icikt_asymptotic_p_value() -> None:
@@ -348,9 +391,9 @@ def test_icikt_asymptotic_p_value() -> None:
     x = np.array([1, 2, 3, 4, 5], dtype=float)
     y = np.array([1, 3, 2, 5, 4], dtype=float)
 
-    assert icikt.ici_kt(x, y, method="asymptotic") == pytest.approx(
-        (0.6, math.erfc(0.6 * math.sqrt(3)), 1)
-    )
+    assert dataclasses.astuple(
+        icikt.ici_kt(x, y, method="asymptotic")
+    ) == pytest.approx((0.6, math.erfc(0.6 * math.sqrt(3)), 1))
 
 
 @pytest.mark.parametrize(
@@ -366,7 +409,7 @@ def test_automatic_method_by_size(
 
     automatic = icikt.ici_kt(x, y)
     assert automatic == icikt.ici_kt(x, y, method=method)
-    assert automatic[1] != icikt.ici_kt(x, y, method=other)[1]
+    assert automatic.pvalue != icikt.ici_kt(x, y, method=other).pvalue
 
 
 @pytest.mark.parametrize("direction", [1, -1], ids=["increasing", "reversed"])
@@ -385,7 +428,7 @@ def test_automatic_method_for_nearly_perfect_order(
 
     automatic = icikt.ici_kt(x, y)
     assert automatic == icikt.ici_kt(x, y, method=method)
-    assert automatic[1] != icikt.ici_kt(x, y, method=other)[1]
+    assert automatic.pvalue != icikt.ici_kt(x, y, method=other).pvalue
 
 
 @pytest.mark.parametrize(
@@ -422,13 +465,13 @@ def test_continuity_correction() -> None:
     x = np.array([1, 2, 3, 4, 5], dtype=float)
     y = np.array([1, 3, 2, 5, 4], dtype=float)
     assert icikt.ici_kt(x, y, continuity=True) == icikt.ici_kt(x, y)
-    assert icikt.ici_kt(
-        x, y, method="asymptotic", continuity=True
+    assert dataclasses.astuple(
+        icikt.ici_kt(x, y, method="asymptotic", continuity=True)
     ) == pytest.approx((0.6, math.erfc(0.5 * math.sqrt(3)), 1))
 
     balanced = np.array([2, 4, 1, 3], dtype=float)
-    assert icikt.ici_kt(
-        x[:4], balanced, method="asymptotic", continuity=True
+    assert dataclasses.astuple(
+        icikt.ici_kt(x[:4], balanced, method="asymptotic", continuity=True)
     ) == (0, 1, 1)
 
 
@@ -442,13 +485,13 @@ def test_matrix_inference_options() -> None:
         "continuity": True,
     }
 
-    _, _, p_values, _ = icikt.ici_kendalltau(data, global_na=(), **options)
+    p_values = icikt.ici_kendalltau(data, global_na=(), **options).pvalue
     for i, j in itertools.combinations(range(3), 2):
         expected = icikt.ici_kt(
             data[:, i], data[:, j], perspective="global", **options
         )
-        assert p_values[i, j] == p_values[j, i] == expected[1]
-    assert p_values[0, 1] != icikt.ici_kt(*data[:, :2].T)[1]
+        assert p_values[i, j] == p_values[j, i] == expected.pvalue
+    assert p_values[0, 1] != icikt.ici_kt(*data[:, :2].T).pvalue
 
 
 @pytest.mark.parametrize(
@@ -488,25 +531,30 @@ def test_invalid_inference_options(
 def test_global_matrix_with_missing_ties() -> None:
     """Two concordant pairs and one tie give score 2 and variance 8/3."""
     data = np.array([[np.nan, 1], [np.nan, 2], [-2, 3]])
-    output, raw, p_values, maxima = icikt.ici_kendalltau(data)
+    result = icikt.ici_kendalltau(data)
 
     off_diagonal = np.array([[0, 1], [1, 0]])
-    np.testing.assert_allclose(raw, off_diagonal * np.sqrt(2 / 3))
-    np.testing.assert_allclose(maxima, off_diagonal * np.sqrt(2 / 3))
+    relative = np.diag([1 / 3, 1])
+    tau = np.sqrt(2 / 3)
+    np.testing.assert_allclose(result.raw, off_diagonal * tau + relative)
+    np.testing.assert_allclose(result.tau_max, off_diagonal * tau + np.eye(2))
     np.testing.assert_allclose(
-        p_values, off_diagonal * math.erfc(math.sqrt(3) / 2)
+        result.pvalue, off_diagonal * math.erfc(math.sqrt(3) / 2)
     )
-    np.testing.assert_allclose(output, [[1 / 3, 1], [1, 1]])
+    np.testing.assert_allclose(result.cor, off_diagonal + relative)
+    np.testing.assert_array_equal(result.compared, off_diagonal)
 
 
 def test_numpy_boolean_options() -> None:
-    """Keep raw off-diagonal values and set relative counts independently."""
+    """Keep raw off-diagonal values and set relative counts in both copies."""
     data = np.array([[np.nan, 1], [np.nan, 2], [-2, 3]])
-    output, *_ = icikt.ici_kendalltau(
+    result = icikt.ici_kendalltau(
         data, scale_max=np.bool_(False), diag_good=np.bool_(True)
     )
     tau = np.sqrt(2 / 3)
-    np.testing.assert_allclose(output, [[1 / 3, tau], [tau, 1]])
+    np.testing.assert_allclose(result.cor, [[1 / 3, tau], [tau, 1]])
+    np.testing.assert_array_equal(result.raw, result.cor)
+    assert not np.shares_memory(result.raw, result.cor)
 
 
 @pytest.mark.parametrize("option", ["scale_max", "diag_good"])
@@ -538,13 +586,24 @@ def test_invalid_boolean_option(option: str, value: object) -> None:
 def test_entirely_missing_column() -> None:
     """Undefined pairs leave comparisons between observed samples intact."""
     data = np.array([[1, np.nan, 3], [2, np.nan, 2], [3, np.nan, 1]])
-    output, raw, p_values, maxima = icikt.ici_kendalltau(data)
+    result = icikt.ici_kendalltau(data)
 
-    for matrix in (output, raw, p_values, maxima):
-        np.testing.assert_array_equal(matrix[1], [np.nan, 0, np.nan])
-        np.testing.assert_array_equal(matrix[:, 1], [np.nan, 0, np.nan])
-    observed = (output[0, 2], raw[0, 2], p_values[0, 2], maxima[0, 2])
+    for matrix, diagonal in (
+        (result.cor, 0),
+        (result.raw, 0),
+        (result.pvalue, 0),
+        (result.tau_max, 1),
+    ):
+        np.testing.assert_array_equal(matrix[1], [np.nan, diagonal, np.nan])
+        np.testing.assert_array_equal(matrix[:, 1], [np.nan, diagonal, np.nan])
+    observed = (
+        result.cor[0, 2],
+        result.raw[0, 2],
+        result.pvalue[0, 2],
+        result.tau_max[0, 2],
+    )
     assert observed == pytest.approx((-1, -1, 1 / 3, 1))
+    np.testing.assert_array_equal(result.compared, 1 - np.eye(3))
 
 
 @pytest.mark.parametrize("option", ["workers", "chunk_size"])
@@ -611,11 +670,11 @@ def test_concurrent_matrix_calls() -> None:
         second = executor.submit(
             icikt.ici_kendalltau, other, workers=2, chunk_size=2
         )
-        first_raw = first.result()[1]
-        second_raw = second.result()[1]
+        first_raw = first.result().raw
+        second_raw = second.result().raw
 
     np.testing.assert_array_equal(
-        first_raw, [[0, 1, -1], [1, 0, -1], [-1, -1, 0]]
+        first_raw, [[1, 1, -1], [1, 1, -1], [-1, -1, 1]]
     )
     np.testing.assert_array_equal(second_raw, first_raw[::-1, ::-1])
 
@@ -804,18 +863,20 @@ def test_pair_index_out_of_bounds(index: int) -> None:
 def test_explicit_sample_pairs() -> None:
     """Match indices by position and leave unrequested pairs alone."""
     data = np.array([[1, 3, 1], [2, 2, 3], [3, 1, 2]])
-    output, raw, p_values, maxima = icikt.ici_kendalltau(
+    result = icikt.ici_kendalltau(
         data,
         include_only=([1, 0], np.array([0, 2], dtype=np.uint64)),
         diag_good=False,
     )
     expected = np.array([[0, -1, 1 / 3], [-1, 0, 0], [1 / 3, 0, 0]])
-    np.testing.assert_allclose(raw, expected)
-    np.testing.assert_allclose(output, expected)
+    compared = [[0, 1, 1], [1, 0, 0], [1, 0, 0]]
+    np.testing.assert_allclose(result.raw, expected)
+    np.testing.assert_allclose(result.cor, expected)
     np.testing.assert_allclose(
-        p_values, [[0, 1 / 3, 1], [1 / 3, 0, 0], [1, 0, 0]]
+        result.pvalue, [[0, 1 / 3, 1], [1 / 3, 0, 0], [1, 0, 0]]
     )
-    np.testing.assert_array_equal(maxima, [[0, 1, 1], [1, 0, 0], [1, 0, 0]])
+    np.testing.assert_array_equal(result.tau_max, compared)
+    np.testing.assert_array_equal(result.compared, compared)
 
 
 @pytest.mark.parametrize("dtype, offset", [(float, 0), (np.int64, 2**60)])
@@ -827,18 +888,18 @@ def test_icikt_array_local_missing_markers(
     )
     original = array.copy()
 
-    _, correlations, _, _ = icikt.ici_kendalltau(
+    result = icikt.ici_kendalltau(
         array, global_na=[0.0], perspective="local", scale_max=False
     )
 
-    assert correlations[0, 1] == pytest.approx(np.sqrt(2 / 3))
+    assert result.raw[0, 1] == pytest.approx(np.sqrt(2 / 3))
     np.testing.assert_array_equal(array, original)
 
 
 def test_icikt_array_local_all_rows_jointly_missing() -> None:
     array = np.array([[0, 0, 1], [0, 0, 2]], dtype=float)
 
-    _, correlations, p_values, tau_maxima = icikt.ici_kendalltau(
+    result = icikt.ici_kendalltau(
         array,
         global_na=[0.0],
         perspective="local",
@@ -847,5 +908,6 @@ def test_icikt_array_local_all_rows_jointly_missing() -> None:
     )
 
     assert np.isnan(
-        [correlations[0, 1], p_values[0, 1], tau_maxima[0, 1]]
+        [result.raw[0, 1], result.pvalue[0, 1], result.tau_max[0, 1]]
     ).all()
+    assert result.compared[0, 1]

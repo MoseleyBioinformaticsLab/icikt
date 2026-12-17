@@ -24,6 +24,15 @@ for (perspective in c("global", "local")) {
   result <- ici_kendalltau(samples, perspective = perspective, diag_good = FALSE)
   matrices[[perspective]] <- result[c("cor", "raw", "pvalue", "taumax", "keep")]
 }
+matrices$relative <- list(
+  scaled = ici_kendalltau(samples),
+  unscaled = ici_kendalltau(samples, scale_max = FALSE)
+)
+for (scaling in names(matrices$relative)) {
+  matrices$relative[[scaling]] <- matrices$relative[[scaling]][
+    c("cor", "raw", "pvalue", "taumax")
+  ]
+}
 
 mixed <- cbind(
   a = c(NA, 2, 3, 4, 5),

@@ -67,6 +67,18 @@ def _cli_error(*args: str) -> str:
     return result.stderr
 
 
+def _identity_result(size: int) -> icikt.ICIKendallTauResult:
+    """Stand in for a matrix analysis without starting worker processes."""
+    identity = np.eye(size)
+    return icikt.ICIKendallTauResult(
+        cor=identity,
+        raw=identity,
+        pvalue=identity,
+        tau_max=identity,
+        compared=identity.astype(bool),
+    )
+
+
 def test_cli_version() -> None:
     """The installed command prints only the package version."""
     result = _run_cli("--version")
@@ -91,7 +103,7 @@ def test_matrix_axes(
     path.write_text(contents, encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["icikt", "iciktArray", str(path)])
     with mock.patch.object(
-        icikt, "ici_kendalltau", return_value=(np.eye(1),) * 4
+        icikt, "ici_kendalltau", return_value=_identity_result(1)
     ) as run:
         cli.main()
     np.testing.assert_array_equal(run.call_args.args[0], expected)
@@ -104,7 +116,7 @@ def test_matrix_defaults(
     parameters = inspect.signature(icikt.ici_kendalltau).parameters
     monkeypatch.setattr(sys, "argv", ["icikt", "iciktArray", str(sample_csv)])
     with mock.patch.object(
-        icikt, "ici_kendalltau", return_value=(np.eye(2),) * 4
+        icikt, "ici_kendalltau", return_value=_identity_result(2)
     ) as run:
         cli.main()
 
@@ -128,7 +140,7 @@ def test_matrix_defaults(
     [
         pytest.param(
             ("--data-format=csv",),
-            (np.eye(2), np.zeros((2, 2)), 1 - np.eye(2), 1 - np.eye(2)),
+            (np.eye(2), np.eye(2), 1 - np.eye(2), np.ones((2, 2))),
             id="global",
         ),
         pytest.param(
@@ -186,9 +198,9 @@ def test_tsv_output(tmp_path: pathlib.Path, options: tuple[str, ...]) -> None:
     raw = np.array([[0, -1, 1 / 3], [-1, 0, -1 / 3], [1 / 3, -1 / 3, 0]])
     expected = {
         "outArray.csv": raw + np.eye(3),
-        "corrArray.csv": raw,
+        "corrArray.csv": raw + np.eye(3),
         "pValArray.csv": np.array([[0, 1 / 3, 1], [1 / 3, 0, 1], [1, 1, 0]]),
-        "tMaxArray.csv": np.ones((3, 3)) - np.eye(3),
+        "tMaxArray.csv": np.ones((3, 3)),
     }
     for suffix, matrix in expected.items():
         if options:

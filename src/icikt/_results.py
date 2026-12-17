@@ -34,72 +34,107 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Arrange pair statistics in the matrices returned for a sample matrix."""
+"""Named results for single pairs and matrices of sample comparisons."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable
+import dataclasses
 from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
 
-def pair_matrices(
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class ICIKtResult:
+    """Statistics for one pair of samples, returned by :func:`ici_kt`.
+
+    All three values are NaN if either sample has no observed values or
+    has only one rank after features are dropped for the perspective.
+
+    Attributes:
+        tau: Kendall's tau-b.
+        pvalue: P-value for the chosen method and alternative.
+        tau_max: Upper bound on tau-b given the ties.
+    """
+
+    tau: float
+    pvalue: float
+    tau_max: float
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class ICIKendallTauResult:
+    """Symmetric sample-by-sample matrices from :func:`ici_kendalltau`.
+
+    Every matrix has shape ``(n_samples, n_samples)`` in input column order
+    and its own storage. Entries for pairs that were not compared are zero,
+    as in R. Use ``compared`` to tell them apart from a measured zero. A
+    NaN marks a statistic that is undefined for a compared pair.
+
+    With a relative diagonal, the ``cor`` and ``raw`` diagonals hold each
+    sample's unmarked count divided by the largest such count. The
+    ``pvalue`` diagonal is zero, the ``tau_max`` diagonal is one, and the
+    ``compared`` diagonal is false.
+
+    Attributes:
+        cor: Output correlations, scaled if requested.
+        raw: Kendall's tau-b.
+        pvalue: P-values for the chosen method and alternative.
+        tau_max: Upper bounds on tau-b given the ties, ``taumax`` in R.
+        compared: Boolean matrix that is true for each compared pair.
+    """
+
+    cor: NDArray[np.float64]
+    raw: NDArray[np.float64]
+    pvalue: NDArray[np.float64]
+    tau_max: NDArray[np.float64]
+    compared: NDArray[np.bool_]
+
+
+def matrix_result(
     size: int,
     pairs: NDArray[np.integer[Any]],
     results: Iterable[tuple[float, float, float]],
-) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
-    """Place each pair's statistics symmetrically in square matrices.
+    *,
+    scale_max: bool,
+    observed_counts: NDArray[np.integer[Any]] | None,
+) -> ICIKendallTauResult:
+    """Place each pair's statistics symmetrically and derive the output.
 
     Args:
         size: Number of samples.
         pairs: Two rows of sample indices with one comparison per column.
         results: Tau-b, p-value, and maximum tau for each comparison, in
             the same order.
+        scale_max: Divide the output by the largest non-NaN maximum tau
+            before filling the diagonal.
+        observed_counts: Number of observed features in each sample. Pass
+            None to keep the diagonal of compared or skipped pairs.
 
     Returns:
-        Matrices of raw tau-b, p-values, and maximum tau in sample order.
-        Entries for pairs that were not compared are zero.
+        The matrices in sample order.
     """
-    correlations, p_values, tau_maxima = (
-        np.zeros((size, size)),
-        np.zeros((size, size)),
-        np.zeros((size, size)),
-    )
+    raw, pvalue, tau_max = (np.zeros((size, size)) for _ in range(3))
+    compared = np.zeros((size, size), dtype=bool)
 
-    for (first, second), (tau, p_value, tau_max) in zip(
+    for (first, second), (tau, p_value, maximum) in zip(
         pairs.T, results, strict=True
     ):
-        correlations[first, second] = correlations[second, first] = tau
-        p_values[first, second] = p_values[second, first] = p_value
-        tau_maxima[first, second] = tau_maxima[second, first] = tau_max
+        raw[first, second] = raw[second, first] = tau
+        pvalue[first, second] = pvalue[second, first] = p_value
+        tau_max[first, second] = tau_max[second, first] = maximum
+        compared[first, second] = compared[second, first] = True
 
-    return correlations, p_values, tau_maxima
-
-
-def output_correlations(
-    correlations: NDArray[np.float64],
-    tau_maxima: NDArray[np.float64],
-    *,
-    scale_max: bool,
-    observed_counts: NDArray[np.integer[Any]] | None,
-) -> NDArray[np.float64]:
-    """Return the correlations to report after optional scaling.
-
-    Args:
-        correlations: Square matrix of raw tau-b values.
-        tau_maxima: Maximum tau for the same pairs.
-        scale_max: Divide by the largest non-NaN maximum tau.
-        observed_counts: Number of observed features in each sample. Each
-            count divided by the largest replaces the diagonal. Pass None
-            to leave the diagonal unchanged.
-
-    Returns:
-        A new matrix if scaling is enabled. Otherwise ``correlations``
-        itself, so that a relative diagonal also changes the raw values.
-    """
-    output = correlations / np.nanmax(tau_maxima) if scale_max else correlations
+    cor = raw / np.nanmax(tau_max) if scale_max else raw.copy()
     if observed_counts is not None:
-        np.fill_diagonal(output, observed_counts / max(observed_counts))
-    return output
+        relative = observed_counts / max(observed_counts)
+        np.fill_diagonal(cor, relative)
+        np.fill_diagonal(raw, relative)
+        np.fill_diagonal(pvalue, 0)
+        np.fill_diagonal(tau_max, 1)
+
+    return ICIKendallTauResult(
+        cor=cor, raw=raw, pvalue=pvalue, tau_max=tau_max, compared=compared
+    )

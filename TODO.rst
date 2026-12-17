@@ -10,9 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Define named, typed results for single pairs, matrices, and long tables.
-  Distinguish a skipped comparison, an undefined statistic, and a measured
-  zero, including when reproducing R's zero-filled partial matrices.
 - Publish the supported names through ``__all__``, grouped by API role.
   Ship ``py.typed`` and check annotations on array inputs, options, and
   return types through runtime introspection and the API documentation.
@@ -95,9 +92,6 @@ Fix
 - Scale by the largest valid maximum tau among computed pairs before
   adding synthetic diagonals. Handle an undefined or zero scale and
   keep raw results independent when scaling is disabled.
-- Match both diagonal modes. Test actual self-comparisons and the
-  relative observed counts used for synthetic raw and scaled diagonals,
-  with p-value zero, maximum tau one, and per-sample completeness.
 - Match ``test_left_censorship()`` for per-class trial counts, successes
   strictly below sample medians, and the pooled one-sided binomial test.
   Cover complete groups, no missing values, and zero eligible trials.
@@ -117,10 +111,11 @@ Add
   fractions over all features, including the diagonal. Check agreement
   with global ICI results where defined and test the different denominator
   after local filtering.
-- Complete ``ici_kendalltau()`` parity for raw and scaled correlations,
-  p-values, maximum tau, completeness, the sample-by-feature ``keep``
-  mask, and elapsed time. Offer symmetric matrices and a long table
-  with sample identifiers and one record per comparison.
+- Complete ``ici_kendalltau()`` parity for completeness, including
+  per-sample values on the relative diagonal, the sample-by-feature
+  ``keep`` mask, and elapsed time. Offer a long table as a typed result
+  with sample identifiers and one record per comparison. Mark skipped
+  and undefined comparisons as the matrices do.
 - Support ``cor_matrix_2_long_df()`` and ``long_df_2_cor_matrix()``
   workflows. Round-trip full and triangular inputs, preserve asymmetric
   values and labels, and allow rectangular output. Define how to handle

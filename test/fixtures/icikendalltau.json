@@ -78,6 +78,52 @@
         [false, true, true, true, true, true],
         [false, false, false, false, false, false]
       ]
+    },
+    "relative": {
+      "scaled": {
+        "cor": [
+          [0.8, 0.538461538461538, null],
+          [0.538461538461538, 1, null],
+          [null, null, 0]
+        ],
+        "raw": [
+          [0.8, 0.518874521662771, null],
+          [0.518874521662771, 1, null],
+          [null, null, 0]
+        ],
+        "pvalue": [
+          [0, 0.165407166237908, null],
+          [0.165407166237908, 0, null],
+          [null, null, 0]
+        ],
+        "taumax": [
+          [1, 0.963624111659432, null],
+          [0.963624111659432, 1, null],
+          [null, null, 1]
+        ]
+      },
+      "unscaled": {
+        "cor": [
+          [0.8, 0.518874521662771, null],
+          [0.518874521662771, 1, null],
+          [null, null, 0]
+        ],
+        "raw": [
+          [0.8, 0.518874521662771, null],
+          [0.518874521662771, 1, null],
+          [null, null, 0]
+        ],
+        "pvalue": [
+          [0, 0.165407166237908, null],
+          [0.165407166237908, 0, null],
+          [null, null, 0]
+        ],
+        "taumax": [
+          [1, 0.963624111659432, null],
+          [0.963624111659432, 1, null],
+          [null, null, 1]
+        ]
+      }
     }
   },
   "censoring": {

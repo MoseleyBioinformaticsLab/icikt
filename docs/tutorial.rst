@@ -56,17 +56,17 @@ Generate a numpy array from your data file:
 
         data = np.genfromtxt('path/to/file.tsv', delimiter='\t')
 
-Call ici_kendalltau on your data, saving outputs to separate variables.
+Call ici_kendalltau on your data. The result holds one matrix per statistic.
 In a script, run it under ``if __name__ == "__main__":`` because it starts
 worker processes:
 
 .. code:: python
 
-        out, corr, pVal, tMax = icikt.ici_kendalltau(data)
-        print(out,corr,pVal,tMax,sep='\n\n')
-        
+        result = icikt.ici_kendalltau(data)
+        print(result.cor, result.raw, result.pvalue, result.tau_max, sep='\n\n')
+
         # saving outputs to files
-        np.savetxt('outArray.csv', out, delimiter=',')
-        np.savetxt('corrArray.csv', corr, delimiter=',')
-        np.savetxt('pValArray.csv', pVal, delimiter=',')
-        np.savetxt('tMaxArray.csv', tMax, delimiter=',')
+        np.savetxt('outArray.csv', result.cor, delimiter=',')
+        np.savetxt('corrArray.csv', result.raw, delimiter=',')
+        np.savetxt('pValArray.csv', result.pvalue, delimiter=',')
+        np.savetxt('tMaxArray.csv', result.tau_max, delimiter=',')

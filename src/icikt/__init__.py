@@ -36,6 +36,8 @@
 #
 """Compute information-content-informed Kendall correlations between samples."""
 
+from icikt._results import ICIKendallTauResult as ICIKendallTauResult
+from icikt._results import ICIKtResult as ICIKtResult
 from icikt.left_censorship import test_left_censorship as test_left_censorship
 from icikt.methods import ici_kendalltau as ici_kendalltau
 from icikt.methods import ici_kt as ici_kt

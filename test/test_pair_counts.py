@@ -38,6 +38,7 @@
 
 import collections
 from collections.abc import Sequence
+import dataclasses
 import itertools
 import math
 from typing import Any, Literal, NamedTuple
@@ -125,11 +126,12 @@ def _check_pair(
     tied = counts.x_ties + counts.y_ties - counts.joint_ties
     assert comparable + tied == math.comb(counts.retained, 2), (x, y, counts)
 
-    tau, _, maximum = icikt.ici_kt(
+    result = icikt.ici_kt(
         np.array(x, dtype=float),
         np.array(y, dtype=float),
         perspective=perspective,
     )
+    tau, maximum = result.tau, result.tau_max
     assert (tau, maximum) == pytest.approx(
         counts.coefficients(), rel=1e-12, abs=1e-15, nan_ok=True
     ), (x, y, counts)
@@ -205,14 +207,14 @@ def test_exact_p_values(
             "less": less,
             "two-sided": min(1, 2 * min(greater, less)),
         }[alternative]
-        _, p_value, _ = icikt.ici_kt(
+        result = icikt.ici_kt(
             np.array(x),
             np.array(y),
             perspective="global",
             method="exact",
             alternative=alternative,
         )
-        assert p_value == pytest.approx(expected, rel=1e-12), y
+        assert result.pvalue == pytest.approx(expected, rel=1e-12), y
 
 
 @pytest.mark.parametrize("perspective", ["global", "local"])
@@ -259,19 +261,28 @@ def test_rank_invariance(perspective: Literal["global", "local"]) -> None:
         x, y = rng.choice([math.nan, -2, 0, 1, 3], size=(2, size))
         order = rng.permutation(size)
         expected = pytest.approx(
-            icikt.ici_kt(x.copy(), y.copy(), perspective=perspective),
+            dataclasses.astuple(
+                icikt.ici_kt(x.copy(), y.copy(), perspective=perspective)
+            ),
             rel=1e-12,
             abs=1e-15,
             nan_ok=True,
         )
         assert (
-            icikt.ici_kt(y.copy(), x.copy(), perspective=perspective)
+            dataclasses.astuple(
+                icikt.ici_kt(y.copy(), x.copy(), perspective=perspective)
+            )
             == expected
         )
         assert (
-            icikt.ici_kt(x[order], y[order], perspective=perspective)
+            dataclasses.astuple(
+                icikt.ici_kt(x[order], y[order], perspective=perspective)
+            )
             == expected
         )
         assert (
-            icikt.ici_kt(x**3, 2 * y + 1, perspective=perspective) == expected
+            dataclasses.astuple(
+                icikt.ici_kt(x**3, 2 * y + 1, perspective=perspective)
+            )
+            == expected
         )

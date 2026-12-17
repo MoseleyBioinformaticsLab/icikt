@@ -104,9 +104,11 @@ Basic usage
 -----------
 
 To use the ``icikt`` package, input a 2d array with n columns each representing
-an array of data for a variable. ``ici_kendalltau`` returns four n x n arrays:
-the output correlations, raw tau-b values, p-values, and maximum tau values.
-Each element corresponds to a pair of columns in the input array. The same
+an array of data for a variable. ``ici_kendalltau`` returns n x n arrays of
+output correlations (``cor``), raw tau-b values (``raw``), p-values
+(``pvalue``), maximum tau values (``tau_max``), and the compared pairs
+(``compared``). Each element corresponds to a pair of columns in the input
+array. The same
 analysis can be run from the command-line interface given the file path for
 the data along with several optional parameters (more in docs/tutorial).
 
@@ -129,10 +131,12 @@ Running through python script :
             data = np.random.randn(100, 2)
 
             # comparing two samples
-            tau, p_value, tau_max = icikt.ici_kt(data[:, 0], data[:, 1])
+            pair = icikt.ici_kt(data[:, 0], data[:, 1])
+            print(pair.tau, pair.pvalue, pair.tau_max)
 
             # comparing all pairs of samples in worker processes
-            scaled, raw, p_values, tau_maxima = icikt.ici_kendalltau(data)
+            result = icikt.ici_kendalltau(data)
+            print(result.cor)
 
         
 Citation

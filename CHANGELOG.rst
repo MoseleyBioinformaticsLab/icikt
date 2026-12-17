@@ -27,11 +27,44 @@ Breaking changes
      test, counts = icikt.leftCensorTest(data, sampleClasses=classes)
 
      # 2.0
-     tau, p_value, tau_max = icikt.ici_kt(x, y, perspective="global")
-     out, raw, p_values, maxima = icikt.ici_kendalltau(
+     pair = icikt.ici_kt(x, y, perspective="global")
+     matrices = icikt.ici_kendalltau(
          data, global_na=[0], scale_max=False, workers=2
      )
      test, counts = icikt.test_left_censorship(data, sample_classes=classes)
+
+- ``ici_kt()`` returns an ``ICIKtResult`` and ``ici_kendalltau()`` returns
+  an ``ICIKendallTauResult`` instead of a tuple. Read the statistics by
+  name: ``tau``, ``pvalue``, and ``tau_max`` for a pair, and ``cor``,
+  ``raw``, ``pvalue``, and ``tau_max`` for a matrix, where R uses
+  ``taumax``. The new boolean ``compared`` matrix is true for each compared
+  pair. It distinguishes the zeros left for skipped pairs, as in R, from
+  measured zeros. Pair statistics are Python floats. The matrices no longer
+  share storage, so with ``scale_max=False``, changes to ``cor`` leave
+  ``raw`` intact.
+
+  .. code:: python
+
+     # 1.x
+     tau, p_value, tau_max = icikt.icikt(x, y)
+     out, raw, p_values, maxima = icikt.iciktArray(data)
+
+     # 2.0
+     pair = icikt.ici_kt(x, y, perspective="global")
+     tau, p_value, tau_max = pair.tau, pair.pvalue, pair.tau_max
+     matrices = icikt.ici_kendalltau(data)
+     out, raw = matrices.cor, matrices.raw
+     p_values, maxima = matrices.pvalue, matrices.tau_max
+
+- With ``diag_good=True``, the default, the diagonals now match R. The
+  ``raw`` diagonal holds the same relative observed counts as the output
+  diagonal, even when scaling is enabled, and the ``tau_max`` diagonal is
+  one. Both used to be zero, except that the raw diagonal held the
+  relative counts when scaling was disabled. ``icikt iciktArray`` writes
+  the new diagonals to ``corrArray.csv`` and ``tMaxArray.csv``. To compute
+  actual self-comparisons, pass ``diag_good=False``, or ``--diag=False``
+  on the command line. To use only computed values, select entries where
+  ``compared`` is true, for example ``matrices.raw[matrices.compared]``.
 
 - Moved dependency declarations from ``requirements.txt`` to ``pyproject.toml``.
   Raised the minimum versions of NumPy to 2.0, SciPy to 1.13, and Cython
@@ -194,6 +227,8 @@ Added
   continuity correction. For tie groups of three or more in both samples,
   R's ``ici_kt()`` understates the variance, so these cases use base R's
   ``cor.test()`` as the reference.
+- Added comparisons with R's relative diagonals, with and without scaling,
+  to the offline ``ICIKendallTau`` fixture.
 - Measured the cost of SciPy's public ``kendalltau()`` for exact p-values.
   Its validation and re-ranking add about 0.4 ms per pair, while the exact
   calculation takes 0.02 to 0.2 ms for 5 to 33 features. Exact pairs

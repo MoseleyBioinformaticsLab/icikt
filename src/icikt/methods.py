@@ -54,13 +54,6 @@ from icikt import _validation
 
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 _Boolean: TypeAlias = bool | np.bool_
-_PairResult: TypeAlias = tuple[float, float, float]
-_MatrixResult: TypeAlias = tuple[
-    NDArray[np.float64],
-    NDArray[np.float64],
-    NDArray[np.float64],
-    NDArray[np.float64],
-]
 
 
 def ici_kt(
@@ -71,7 +64,7 @@ def ici_kt(
     method: _validation.Method = _defaults.METHOD,
     alternative: _validation.Alternative = _defaults.ALTERNATIVE,
     continuity: _Boolean = _defaults.CONTINUITY,
-) -> _PairResult:
+) -> _results.ICIKtResult:
     """Calculate Kendall's tau-b between two samples with aligned features.
 
     NaNs share a rank below all observed values, including zeros and
@@ -99,9 +92,7 @@ def ici_kt(
             selects the exact test.
 
     Returns:
-        A tuple of Kendall's tau-b, its p-value, and the upper bound on
-        tau-b given the ties. All three are NaN if either sample has no
-        observed values or has only one rank.
+        Kendall's tau-b, its p-value, and the upper bound on tau-b.
 
     Raises:
         TypeError: If either sample is not a NumPy array with an integer
@@ -116,13 +107,16 @@ def ici_kt(
     )
     continuity = _validation.inference_options(method, alternative, continuity)
     _validation.validate_vectors(x, y)
-    return _compare_vectors(
+    tau, pvalue, tau_max = _compare_vectors(
         x,
         y,
         perspective=perspective,
         method=method,
         alternative=alternative,
         continuity=continuity,
+    )
+    return _results.ICIKtResult(
+        tau=float(tau), pvalue=float(pvalue), tau_max=float(tau_max)
     )
 
 
@@ -134,7 +128,7 @@ def _compare_vectors(
     method: _validation.Method,
     alternative: _validation.Alternative,
     continuity: bool,
-) -> _PairResult:
+) -> tuple[float, float, float]:
     """Drop the features the perspective excludes, then compare the samples."""
     if perspective == "local":
         x, y = _missing.drop_jointly_missing(x, y)
@@ -156,7 +150,7 @@ def ici_kendalltau(
     continuity: _Boolean = _defaults.CONTINUITY,
     workers: int | Literal["all"] = _defaults.WORKERS,
     chunk_size: int = _defaults.CHUNK_SIZE,
-) -> _MatrixResult:
+) -> _results.ICIKendallTauResult:
     """Calculate pairwise correlations between columns of a sample matrix.
 
     In scripts, call this function under ``if __name__ == "__main__"``
@@ -176,8 +170,9 @@ def ici_kendalltau(
         scale_max: Divide all correlations by the largest non-NaN maximum
             tau across the selected pairs. Changing the selection can
             change the scale.
-        diag_good: Set the output diagonal to each sample's unmarked count
-            divided by the largest such count. If false, include
+        diag_good: Fill the diagonal from each sample's unmarked count
+            divided by the largest such count, as described in
+            :class:`ICIKendallTauResult`. If false, include
             self-comparisons in the default selection.
         include_only: A zero-based column index selects pairs involving
             that sample. Negative indices count from the end. A single
@@ -191,12 +186,8 @@ def ici_kendalltau(
         chunk_size: Positive number of sample pairs per worker task.
 
     Returns:
-        Four symmetric matrices of shape ``(n_samples, n_samples)`` in input
-        column order. The tuple contains the output correlations, raw
-        tau-b values, p-values, and maximum tau values.
-        Uncomputed entries start at zero. When scaling is disabled, the
-        output and raw matrices share the same array, so diagonal updates
-        affect both.
+        Output correlations, raw tau-b values, p-values, maximum tau
+        values, and the pairs that were compared.
 
     Raises:
         ValueError: If the perspective, method, or alternative is invalid,
@@ -250,15 +241,12 @@ def ici_kendalltau(
         chunk_size=chunk_size,
     )
 
-    correlations, p_values, tau_maxima = _results.pair_matrices(
-        size, pairs, pair_results
-    )
-    output = _results.output_correlations(
-        correlations,
-        tau_maxima,
+    return _results.matrix_result(
+        size,
+        pairs,
+        pair_results,
         scale_max=scale_max,
         observed_counts=(
             np.sum(~missing_mask, axis=0) if relative_diagonal else None
         ),
     )
-    return output, correlations, p_values, tau_maxima

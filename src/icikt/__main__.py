@@ -184,7 +184,7 @@ def main() -> None:
             sys.exit(1)
 
         try:
-            output, correlations, p_values, tau_maxima = icikt.ici_kendalltau(
+            result = icikt.ici_kendalltau(
                 data,
                 global_na=markers,
                 perspective=args["--mode"],
@@ -194,27 +194,19 @@ def main() -> None:
                 workers=workers,
                 chunk_size=chunk_size,
             )
+            matrices = {
+                "outArray.csv": result.cor,
+                "corrArray.csv": result.raw,
+                "pValArray.csv": result.pvalue,
+                "tMaxArray.csv": result.tau_max,
+            }
 
             if args["--output"] is not None:
-                np.savetxt(
-                    args["--output"] + "outArray.csv", output, delimiter=","
-                )
-                np.savetxt(
-                    args["--output"] + "corrArray.csv",
-                    correlations,
-                    delimiter=",",
-                )
-                np.savetxt(
-                    args["--output"] + "pValArray.csv", p_values, delimiter=","
-                )
-                np.savetxt(
-                    args["--output"] + "tMaxArray.csv",
-                    tau_maxima,
-                    delimiter=",",
-                )
+                for suffix, matrix in matrices.items():
+                    np.savetxt(args["--output"] + suffix, matrix, delimiter=",")
             else:
                 sys.stdout.write(
-                    f"{output}\n\n{correlations}\n\n{p_values}\n\n{tau_maxima}\n"
+                    "\n\n".join(map(str, matrices.values())) + "\n"
                 )
         except Exception as exc:
             logging.error("iciktArray failed for %s. %s", data_path, exc)

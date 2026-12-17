@@ -10,6 +10,13 @@ Correlations
 
 .. autofunction:: ici_kendalltau
 
+Results
+-------
+
+.. autoclass:: ICIKtResult
+
+.. autoclass:: ICIKendallTauResult
+
 Left censoring
 --------------
 
