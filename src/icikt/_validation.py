@@ -44,6 +44,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 Perspective: TypeAlias = Literal["global", "local"]
+Method: TypeAlias = Literal["auto", "asymptotic", "exact"]
+Alternative: TypeAlias = Literal["two-sided", "less", "greater"]
 Marker: TypeAlias = int | float | np.integer[Any] | np.floating[Any]
 Markers: TypeAlias = Iterable[Marker]
 
@@ -129,10 +131,27 @@ def sample_groups(
     return groups
 
 
-def validate_perspective(value: object, *, name: str = "perspective") -> None:
-    """Reject unsupported perspectives before filtering any observations."""
-    if not isinstance(value, str) or value not in get_args(Perspective):
-        raise ValueError(f"Invalid {name} {value!r}. Use local or global.")
+def validate_choice(value: object, choices: object, *, name: str) -> None:
+    """Reject strings outside a ``Literal`` alias before any computation."""
+    options = get_args(choices)
+    if not isinstance(value, str) or value not in options:
+        listed = ", ".join(map(repr, options))
+        raise ValueError(f"Invalid {name} {value!r}. Use one of {listed}.")
+
+
+def inference_options(
+    method: object, alternative: object, continuity: object
+) -> bool:
+    """Check the p-value options together and return the continuity flag."""
+    validate_choice(method, Method, name="method")
+    validate_choice(alternative, Alternative, name="alternative")
+    corrected = boolean_option(continuity, name="continuity")
+    if corrected and method == "exact":
+        raise ValueError(
+            "continuity applies only to the asymptotic test. "
+            "Use method 'auto' or 'asymptotic', or disable continuity."
+        )
+    return corrected
 
 
 def column_index(

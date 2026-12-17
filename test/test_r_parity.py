@@ -65,6 +65,28 @@ def test_vector(
     )
 
 
+@pytest.mark.parametrize("case", ["untied", "tied"])
+def test_asymptotic_inference(r_reference: dict[str, Any], case: str) -> None:
+    """Match ``ici_kt()`` without ties and ``cor.test()`` with them.
+
+    R's ``ici_kt()`` understates the variance when both samples have a tie
+    group of three or more, so base R provides the reference with ties.
+    """
+    reference = r_reference["inference"][case]
+    x = np.array(reference["x"], dtype=float)
+    y = np.array(reference["y"], dtype=float)
+
+    for expected in reference["pvalues"]:
+        _, p_value, _ = icikt.ici_kt(
+            x,
+            y,
+            method="asymptotic",
+            alternative=expected["alternative"],
+            continuity=expected["continuity"],
+        )
+        assert p_value == pytest.approx(expected["pvalue"], rel=1e-12), expected
+
+
 @pytest.mark.parametrize("perspective", ["global", "local"])
 def test_matrix(
     r_reference: dict[str, Any], perspective: Literal["global", "local"]

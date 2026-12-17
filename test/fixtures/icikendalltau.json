@@ -96,5 +96,79 @@
       }
     ],
     "pvalue": 0.890625
+  },
+  "inference": {
+    "untied": {
+      "x": [1, 2, 3, 4, 5],
+      "y": [1, 3, 2, 5, 4],
+      "pvalues": [
+        {
+          "alternative": "two-sided",
+          "continuity": false,
+          "pvalue": 0.141644690295137
+        },
+        {
+          "alternative": "two-sided",
+          "continuity": true,
+          "pvalue": 0.220671361919847
+        },
+        {
+          "alternative": "less",
+          "continuity": false,
+          "pvalue": 0.929177654852432
+        },
+        {
+          "alternative": "less",
+          "continuity": true,
+          "pvalue": 0.889664319040077
+        },
+        {
+          "alternative": "greater",
+          "continuity": false,
+          "pvalue": 0.0708223451475684
+        },
+        {
+          "alternative": "greater",
+          "continuity": true,
+          "pvalue": 0.110335680959923
+        }
+      ]
+    },
+    "tied": {
+      "x": [1, 1, 1, 2, 3, 3, 3, 4, 5, 6],
+      "y": [5, 6, 6, 6, 4, 3, 3, 3, 1, 2],
+      "pvalues": [
+        {
+          "alternative": "two-sided",
+          "continuity": false,
+          "pvalue": 0.00327862628329295
+        },
+        {
+          "alternative": "two-sided",
+          "continuity": true,
+          "pvalue": 0.004434442506143
+        },
+        {
+          "alternative": "less",
+          "continuity": false,
+          "pvalue": 0.00163931314164648
+        },
+        {
+          "alternative": "less",
+          "continuity": true,
+          "pvalue": 0.0022172212530715
+        },
+        {
+          "alternative": "greater",
+          "continuity": false,
+          "pvalue": 0.998360686858354
+        },
+        {
+          "alternative": "greater",
+          "continuity": true,
+          "pvalue": 0.997782778746928
+        }
+      ]
+    }
   }
 }

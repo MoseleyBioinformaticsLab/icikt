@@ -10,9 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Define how callers select R's asymptotic test and Python's automatic
-  choice of exact or asymptotic inference. Specify the default and how
-  ties, small samples, and continuity correction affect each method.
 - Define named, typed results for single pairs, matrices, and long tables.
   Distinguish a skipped comparison, an undefined statistic, and a measured
   zero, including when reproducing R's zero-filled partial matrices.
@@ -85,7 +82,9 @@ Add
 
 - Add exhaustive small cases and seeded stress tests comparing native
   counts with the independent pair counter. Profile copies, allocations,
-  and Python calls before moving more work into Cython.
+  and Python calls before moving more work into Cython. Avoid the 0.4 ms
+  that SciPy's public ``kendalltau()`` adds to each exact p-value and
+  the 0.06 ms of ``scipy.stats.norm`` in each asymptotic p-value.
 
 4. R feature parity
 ^^^^^^^^^^^^^^^^^^^
@@ -110,13 +109,6 @@ Add
   fraction observed in both vectors after perspective filtering. Expose
   optional diagnostics for pair and tie counts, adjusted score, variance,
   and test statistic.
-- Support two-sided, less, and greater alternatives and optional continuity
-  correction. Reconcile the different variance terms in R and Python
-  for tie groups of size three or larger in both vectors.
-- Check both the exact p-value of ``7 / 30`` and the asymptotic p-value
-  of approximately ``0.141645`` for the existing five-element example.
-  Test automatic selection around 33 observations and for nearly perfect
-  orderings. Measure the cost of ranking twice for SciPy's exact test.
 - Support ``include_only`` selection by one or several samples, paired
   sequences, or a two-column table. Distinguish all pairs involving a
   sample from explicitly listed pairs. Cover reversed pairs, duplicates,

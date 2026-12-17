@@ -161,7 +161,9 @@ def main() -> None:
             sys.exit(1)
 
         try:
-            _validation.validate_perspective(args["--mode"], name="--mode")
+            _validation.validate_choice(
+                args["--mode"], _validation.Perspective, name="--mode"
+            )
             scale_max = _validation.boolean_option(
                 args["--scale"], name="--scale", parse_text=True
             )

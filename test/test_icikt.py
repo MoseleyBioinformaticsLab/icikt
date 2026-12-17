@@ -37,12 +37,13 @@
 from concurrent import futures
 import importlib
 import inspect
+import itertools
 import math
 import multiprocessing
 from multiprocessing import shared_memory
 import os
 import sys
-from typing import Literal
+from typing import Any, Literal
 from unittest import mock
 
 import numpy as np
@@ -334,11 +335,154 @@ def test_constant_vector() -> None:
     assert np.isnan(icikt.ici_kt(varying, constant)).all()
 
 
-def test_icikt_exact_p_value() -> None:
+@pytest.mark.parametrize("method", ["auto", "exact"])
+def test_icikt_exact_p_value(method: Literal["auto", "exact"]) -> None:
     x = np.array([1, 2, 3, 4, 5], dtype=float)
     y = np.array([1, 3, 2, 5, 4], dtype=float)
 
-    assert icikt.ici_kt(x, y) == pytest.approx((0.6, 7 / 30, 1.0))
+    assert icikt.ici_kt(x, y, method=method) == pytest.approx((0.6, 7 / 30, 1))
+
+
+def test_icikt_asymptotic_p_value() -> None:
+    """The score 6 has variance 50/3 without ties."""
+    x = np.array([1, 2, 3, 4, 5], dtype=float)
+    y = np.array([1, 3, 2, 5, 4], dtype=float)
+
+    assert icikt.ici_kt(x, y, method="asymptotic") == pytest.approx(
+        (0.6, math.erfc(0.6 * math.sqrt(3)), 1)
+    )
+
+
+@pytest.mark.parametrize(
+    ("size", "method"), [(33, "exact"), (34, "asymptotic")]
+)
+def test_automatic_method_by_size(
+    size: int, method: Literal["asymptotic", "exact"]
+) -> None:
+    """Without ties, the automatic choice is exact up to 33 features."""
+    x = np.arange(size, dtype=float)
+    y = np.random.default_rng(size).permutation(x)
+    other = "asymptotic" if method == "exact" else "exact"
+
+    automatic = icikt.ici_kt(x, y)
+    assert automatic == icikt.ici_kt(x, y, method=method)
+    assert automatic[1] != icikt.ici_kt(x, y, method=other)[1]
+
+
+@pytest.mark.parametrize("direction", [1, -1], ids=["increasing", "reversed"])
+@pytest.mark.parametrize(
+    ("swaps", "method"), [(0, "exact"), (1, "exact"), (2, "asymptotic")]
+)
+def test_automatic_method_for_nearly_perfect_order(
+    direction: int, swaps: int, method: Literal["asymptotic", "exact"]
+) -> None:
+    """Each adjacent swap reverses the direction of exactly one pair."""
+    x = np.arange(50, dtype=float)
+    y = direction * x
+    for start in range(0, 2 * swaps, 2):
+        y[[start, start + 1]] = y[[start + 1, start]]
+    other = "asymptotic" if method == "exact" else "exact"
+
+    automatic = icikt.ici_kt(x, y)
+    assert automatic == icikt.ici_kt(x, y, method=method)
+    assert automatic[1] != icikt.ici_kt(x, y, method=other)[1]
+
+
+@pytest.mark.parametrize(
+    ("y", "method"),
+    [
+        ([1, 3, 3, 5, 4], "asymptotic"),
+        ([math.nan, math.nan, 2, 5, 4], "asymptotic"),
+        ([math.nan, 3, 2, 5, 4], "exact"),
+    ],
+    ids=["tie", "missing-tie", "one-missing"],
+)
+def test_automatic_method_with_ties(
+    y: list[float], method: Literal["asymptotic", "exact"]
+) -> None:
+    """Missing values tie only with each other."""
+    x = np.array([1, 2, 3, 4, 5], dtype=float)
+    y_array = np.array(y)
+
+    assert icikt.ici_kt(x, y_array) == icikt.ici_kt(x, y_array, method=method)
+
+
+def test_exact_method_rejects_ties() -> None:
+    data = np.array([[1, 1], [2, 3], [3, 3], [4, 5], [5, 4]], dtype=float)
+
+    with pytest.raises(ValueError, match="without ties") as pair_error:
+        icikt.ici_kt(*data.T, method="exact")
+    with pytest.raises(ValueError, match="without ties") as matrix_error:
+        icikt.ici_kendalltau(data, method="exact")
+    assert str(pair_error.value) == str(matrix_error.value)
+
+
+def test_continuity_correction() -> None:
+    """The correction applies to nonzero asymptotic scores only."""
+    x = np.array([1, 2, 3, 4, 5], dtype=float)
+    y = np.array([1, 3, 2, 5, 4], dtype=float)
+    assert icikt.ici_kt(x, y, continuity=True) == icikt.ici_kt(x, y)
+    assert icikt.ici_kt(
+        x, y, method="asymptotic", continuity=True
+    ) == pytest.approx((0.6, math.erfc(0.5 * math.sqrt(3)), 1))
+
+    balanced = np.array([2, 4, 1, 3], dtype=float)
+    assert icikt.ici_kt(
+        x[:4], balanced, method="asymptotic", continuity=True
+    ) == (0, 1, 1)
+
+
+def test_matrix_inference_options() -> None:
+    data = np.array(
+        [[1, 1, 5], [2, 3, 4], [3, 2, 3], [4, 5, 1], [5, 4, 2]], dtype=float
+    )
+    options: dict[str, Any] = {
+        "method": "asymptotic",
+        "alternative": "less",
+        "continuity": True,
+    }
+
+    _, _, p_values, _ = icikt.ici_kendalltau(data, global_na=(), **options)
+    for i, j in itertools.combinations(range(3), 2):
+        expected = icikt.ici_kt(
+            data[:, i], data[:, j], perspective="global", **options
+        )
+        assert p_values[i, j] == p_values[j, i] == expected[1]
+    assert p_values[0, 1] != icikt.ici_kt(*data[:, :2].T)[1]
+
+
+@pytest.mark.parametrize(
+    ("options", "error", "message"),
+    [
+        ({"method": "Exact"}, ValueError, "method 'Exact'"),
+        ({"method": None}, ValueError, "method None"),
+        ({"alternative": "two.sided"}, ValueError, "alternative 'two.sided'"),
+        ({"continuity": "True"}, TypeError, "continuity"),
+        ({"continuity": 1}, TypeError, "continuity"),
+        ({"method": "exact", "continuity": True}, ValueError, "asymptotic"),
+    ],
+    ids=[
+        "method-case",
+        "method-none",
+        "r-spelling",
+        "text",
+        "integer",
+        "exact",
+    ],
+)
+def test_invalid_inference_options(
+    options: dict[str, object], error: type[Exception], message: str
+) -> None:
+    """Reject invalid options before reading any observations."""
+    data = np.array([[1, 3], [2, 2], [3, 1]], dtype=float)
+    with pytest.raises(error, match=message) as pair_error:
+        icikt.ici_kt(*data.T, **options)
+
+    markers = iter([0.0])
+    with pytest.raises(error, match=message) as matrix_error:
+        icikt.ici_kendalltau(data, global_na=markers, **options)
+    assert str(pair_error.value) == str(matrix_error.value)
+    assert list(markers) == [0.0]
 
 
 def test_global_matrix_with_missing_ties() -> None:

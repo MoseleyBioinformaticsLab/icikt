@@ -36,6 +36,7 @@
 #
 """Check ICI statistics by comparing every unordered pair of features."""
 
+import collections
 from collections.abc import Sequence
 import itertools
 import math
@@ -175,6 +176,43 @@ def test_jointly_missing_tie() -> None:
     assert local_counts == _PairCounts(0, 1, 0, 0, 0, 2, 2)
     assert global_counts.coefficients() == pytest.approx((3 / 5, 1))
     assert local_counts.coefficients() == (-1, 1)
+
+
+@pytest.mark.parametrize("alternative", ["two-sided", "less", "greater"])
+def test_exact_p_values(
+    alternative: Literal["two-sided", "less", "greater"],
+) -> None:
+    """Every ordering of six distinct ranks is equally likely under the null.
+
+    The missing value is the lowest rank rather than a tie, so the exact
+    test applies.
+    """
+    x = [math.nan, -2, 0, 1, 3, 7]
+    frequency: collections.Counter[int] = collections.Counter()
+    examples: dict[int, tuple[float, ...]] = {}
+    for y in itertools.permutations(x):
+        counts = _count_pairs(x, y, "global")
+        score = counts.concordant - counts.discordant
+        frequency[score] += 1
+        examples.setdefault(score, y)
+
+    total = math.factorial(len(x))
+    for score, y in examples.items():
+        greater = sum(n for s, n in frequency.items() if s >= score) / total
+        less = sum(n for s, n in frequency.items() if s <= score) / total
+        expected = {
+            "greater": greater,
+            "less": less,
+            "two-sided": min(1, 2 * min(greater, less)),
+        }[alternative]
+        _, p_value, _ = icikt.ici_kt(
+            np.array(x),
+            np.array(y),
+            perspective="global",
+            method="exact",
+            alternative=alternative,
+        )
+        assert p_value == pytest.approx(expected, rel=1e-12), y
 
 
 @pytest.mark.parametrize("perspective", ["global", "local"])

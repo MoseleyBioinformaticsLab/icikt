@@ -173,6 +173,31 @@ Added
   than ``"all"``. Pytest does not collect ``test_left_censorship()``
   when it is imported into a test module. The CLI runs these functions
   with unchanged defaults.
+- Added ``method``, ``alternative``, and ``continuity`` to ``ici_kt()``
+  and ``ici_kendalltau()``. ``method="asymptotic"`` always uses the normal
+  approximation, as R does. ``method="exact"`` always uses the permutation
+  distribution of the score and raises ``ValueError`` for samples with
+  ties. The default ``"auto"`` keeps the 1.x choice of the exact test for
+  samples without ties of up to 33 features or with at most one concordant
+  or discordant pair. ``alternative`` takes ``"two-sided"`` (R's
+  ``"two.sided"``), ``"less"``, or ``"greater"``. ``continuity=True`` moves
+  the score one unit toward zero before the asymptotic test, as in R. It
+  is rejected with ``method="exact"`` and ignored when ``"auto"`` selects
+  the exact test. The defaults leave results unchanged. Pass
+  ``method="asymptotic"`` to reproduce R's p-values. Error messages for
+  invalid choices now list the accepted values.
+- Checked exact p-values against every ordering of six ranks, and the
+  five-observation example against both 7/30 and the asymptotic value
+  of about 0.141645. Checked automatic selection at 33 and 34 features
+  and for orderings with at most one discordant or concordant pair.
+  Extended the R fixture to compare each alternative with and without
+  continuity correction. For tie groups of three or more in both samples,
+  R's ``ici_kt()`` understates the variance, so these cases use base R's
+  ``cor.test()`` as the reference.
+- Measured the cost of SciPy's public ``kendalltau()`` for exact p-values.
+  Its validation and re-ranking add about 0.4 ms per pair, while the exact
+  calculation takes 0.02 to 0.2 ms for 5 to 33 features. Exact pairs
+  therefore take two to three times as long as asymptotic pairs.
 
 Changed
 ~~~~~~~

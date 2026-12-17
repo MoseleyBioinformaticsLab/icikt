@@ -44,6 +44,8 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy import stats
 
+from icikt import _validation
+
 try:
     import icikt.c_kendall_dis as _extension
 except ImportError as exc:
@@ -89,26 +91,40 @@ def _tie_counts(
     )
 
 
-def tau_b(x: NDArray[_Real], y: NDArray[_Real]) -> tuple[float, float, float]:
+def tau_b(
+    x: NDArray[_Real],
+    y: NDArray[_Real],
+    *,
+    method: _validation.Method,
+    alternative: _validation.Alternative,
+    continuity: bool,
+) -> tuple[float, float, float]:
     """Compare two equally long samples in which NaN marks a missing value.
 
     NaNs share a rank below every observed value. Every feature takes part,
     so remove any that the perspective excludes beforehand. Both input
-    vectors are unchanged.
+    vectors are unchanged. Validate the inference options beforehand.
 
-    For samples without ties, the test is exact when at most 33 features
-    remain or there is at most one concordant or at most one discordant
-    pair. Otherwise it uses a normal approximation with a variance adjusted
-    for ties.
+    The ``"auto"`` method uses the exact test for samples without ties
+    when at most 33 features remain or there is at most one concordant
+    or at most one discordant pair. Otherwise it uses a normal
+    approximation with a variance adjusted for ties.
 
     Args:
         x: One-dimensional vector of feature values for the first sample.
         y: Vector of the same length in the same feature order.
+        method: ``"auto"``, ``"asymptotic"``, or ``"exact"``.
+        alternative: ``"two-sided"``, ``"less"``, or ``"greater"``.
+        continuity: Move the score one unit toward zero before the
+            normal approximation.
 
     Returns:
-        Kendall's tau-b, its two-sided p-value, and the upper bound on
-        tau-b given the ties. All three are NaN if either sample has no
-        observed values or has only one rank.
+        Kendall's tau-b, its p-value, and the upper bound on tau-b given
+        the ties. All three are NaN if either sample has no observed values
+        or has only one rank.
+
+    Raises:
+        ValueError: If the exact test is requested for samples with ties.
     """
     size = x.size
     x_missing = np.count_nonzero(np.isnan(x))
@@ -145,10 +161,20 @@ def tau_b(x: NDArray[_Real], y: NDArray[_Real]) -> tuple[float, float, float]:
 
     tau = min(1.0, max(-1.0, tau))
 
-    if (x_ties == 0 and y_ties == 0) and (
-        size <= 33 or min(discordant, total_pairs - discordant) <= 1
+    untied = x_ties == 0 and y_ties == 0
+    if method == "exact" and not untied:
+        raise ValueError(
+            "The exact test requires samples without ties. "
+            "Use method 'auto' or 'asymptotic'."
+        )
+    if method == "exact" or (
+        method == "auto"
+        and untied
+        and (size <= 33 or min(discordant, total_pairs - discordant) <= 1)
     ):
-        p_value = stats.kendalltau(x, y, method="exact").pvalue
+        p_value = stats.kendalltau(
+            x, y, method="exact", alternative=alternative
+        ).pvalue
     else:
         m = size * (size - 1.0)
         variance = (
@@ -156,7 +182,14 @@ def tau_b(x: NDArray[_Real], y: NDArray[_Real]) -> tuple[float, float, float]:
             + (2 * x_ties * y_ties) / m
             + x_tied_triples * y_tied_triples / (9 * m * (size - 2))
         )
+        if continuity:
+            score = np.sign(score) * (np.abs(score) - 1)
         z_score = score / np.sqrt(variance)
-        p_value = 2 * stats.norm.sf(np.abs(z_score))
+        if alternative == "less":
+            p_value = stats.norm.cdf(z_score)
+        elif alternative == "greater":
+            p_value = stats.norm.sf(z_score)
+        else:
+            p_value = 2 * stats.norm.sf(np.abs(z_score))
 
     return tau, p_value, tau_max

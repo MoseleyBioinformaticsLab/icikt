@@ -68,6 +68,9 @@ def ici_kt(
     y: NDArray[_Real],
     *,
     perspective: _validation.Perspective = _defaults.PAIR_PERSPECTIVE,
+    method: _validation.Method = _defaults.METHOD,
+    alternative: _validation.Alternative = _defaults.ALTERNATIVE,
+    continuity: _Boolean = _defaults.CONTINUITY,
 ) -> _PairResult:
     """Calculate Kendall's tau-b between two samples with aligned features.
 
@@ -79,26 +82,48 @@ def ici_kt(
         y: Vector of the same length in the same feature order.
         perspective: ``"local"`` drops features missing from both samples.
             ``"global"`` keeps them. The default matches R's ``ici_kt()``.
+        method: How to compute the p-value. ``"asymptotic"`` uses a normal
+            approximation with a variance adjusted for ties, as R always does.
+            ``"exact"`` uses the permutation distribution of the score.
+            It requires samples without ties and becomes slow for large
+            samples. ``"auto"`` uses the exact test for samples without
+            ties when at most 33 features remain, at most one pair is
+            concordant, or at most one is discordant. Otherwise it uses
+            the asymptotic test. Two or more missing values in one sample
+            count as ties.
+        alternative: ``"two-sided"``, ``"less"`` for negative correlation,
+            or ``"greater"`` for positive correlation. R spells the
+            default ``"two.sided"``.
+        continuity: Move the score one unit toward zero before the
+            asymptotic test, as R does. This has no effect when ``"auto"``
+            selects the exact test.
 
     Returns:
-        A tuple of Kendall's tau-b, its two-sided p-value, and the upper
-        bound on tau-b given the ties. All three are NaN if either sample
-        has no observed values or has only one rank.
-
-        For samples without ties, the test is exact when at most 33
-        features remain or there is at most one concordant or at most
-        one discordant pair. Otherwise it uses a normal approximation
-        with a variance adjusted for ties.
+        A tuple of Kendall's tau-b, its p-value, and the upper bound on
+        tau-b given the ties. All three are NaN if either sample has no
+        observed values or has only one rank.
 
     Raises:
         TypeError: If either sample is not a NumPy array with an integer
-            or floating-point dtype.
-        ValueError: If the perspective is invalid, either array is not
-            one-dimensional, or the vectors have different lengths.
+            or floating-point dtype, or ``continuity`` is not a boolean.
+        ValueError: If the perspective, method, or alternative is invalid,
+            either array is not one-dimensional, or the vectors have
+            different lengths. Also if ``method`` is ``"exact"`` and
+            ``continuity`` is true or the remaining features have ties.
     """
-    _validation.validate_perspective(perspective)
+    _validation.validate_choice(
+        perspective, _validation.Perspective, name="perspective"
+    )
+    continuity = _validation.inference_options(method, alternative, continuity)
     _validation.validate_vectors(x, y)
-    return _compare_vectors(x, y, perspective=perspective)
+    return _compare_vectors(
+        x,
+        y,
+        perspective=perspective,
+        method=method,
+        alternative=alternative,
+        continuity=continuity,
+    )
 
 
 def _compare_vectors(
@@ -106,11 +131,16 @@ def _compare_vectors(
     y: NDArray[_Real],
     *,
     perspective: _validation.Perspective,
+    method: _validation.Method,
+    alternative: _validation.Alternative,
+    continuity: bool,
 ) -> _PairResult:
     """Drop the features the perspective excludes, then compare the samples."""
     if perspective == "local":
         x, y = _missing.drop_jointly_missing(x, y)
-    return _kendall.tau_b(x, y)
+    return _kendall.tau_b(
+        x, y, method=method, alternative=alternative, continuity=continuity
+    )
 
 
 def ici_kendalltau(
@@ -121,6 +151,9 @@ def ici_kendalltau(
     scale_max: _Boolean = _defaults.SCALE_MAX,
     diag_good: _Boolean = _defaults.RELATIVE_DIAGONAL,
     include_only: _selection.ColumnSelection | None = None,
+    method: _validation.Method = _defaults.METHOD,
+    alternative: _validation.Alternative = _defaults.ALTERNATIVE,
+    continuity: _Boolean = _defaults.CONTINUITY,
     workers: int | Literal["all"] = _defaults.WORKERS,
     chunk_size: int = _defaults.CHUNK_SIZE,
 ) -> _MatrixResult:
@@ -151,19 +184,24 @@ def ici_kendalltau(
             index may also be a whole-valued float. A tuple of two
             equal-length sequences of integer indices selects pairs at
             corresponding positions. By default compare all sample pairs.
+        method: How to compute each p-value, as in :func:`ici_kt`.
+        alternative: Alternative hypothesis, as in :func:`ici_kt`.
+        continuity: Continuity correction, as in :func:`ici_kt`.
         workers: Positive worker count or ``"all"`` for all available CPUs.
         chunk_size: Positive number of sample pairs per worker task.
 
     Returns:
         Four symmetric matrices of shape ``(n_samples, n_samples)`` in input
         column order. The tuple contains the output correlations, raw
-        tau-b values, two-sided p-values, and maximum tau values.
+        tau-b values, p-values, and maximum tau values.
         Uncomputed entries start at zero. When scaling is disabled, the
         output and raw matrices share the same array, so diagonal updates
         affect both.
 
     Raises:
-        ValueError: If the perspective is invalid, the input is not
+        ValueError: If the perspective, method, or alternative is invalid,
+            ``method`` is ``"exact"`` and ``continuity`` is true or a
+            compared pair has ties, the input is not
             two-dimensional, a marker array is not one-dimensional,
             the worker count or chunk size is nonpositive or an
             unrecognized string, a scalar index is fractional or
@@ -173,11 +211,15 @@ def ici_kendalltau(
             floating-point dtype, the selection has an unsupported type,
             paired indices contain noninteger values,
             ``global_na`` is not an iterable of numeric scalars,
-            ``scale_max`` or ``diag_good`` is not a boolean, or the worker
+            ``scale_max``, ``diag_good``, or ``continuity`` is not a
+            boolean, or the worker
             count or chunk size has an unsupported type.
         IndexError: If a column index falls outside the input columns.
     """
-    _validation.validate_perspective(perspective)
+    _validation.validate_choice(
+        perspective, _validation.Perspective, name="perspective"
+    )
+    continuity = _validation.inference_options(method, alternative, continuity)
     _validation.validate_matrix(data_matrix)
     scale_max = _validation.boolean_option(scale_max, name="scale_max")
     relative_diagonal = _validation.boolean_option(diag_good, name="diag_good")
@@ -197,7 +239,13 @@ def ici_kendalltau(
     pair_results = _execution.map_pairs(
         data,
         pairs.T,
-        compare=functools.partial(_compare_vectors, perspective=perspective),
+        compare=functools.partial(
+            _compare_vectors,
+            perspective=perspective,
+            method=method,
+            alternative=alternative,
+            continuity=continuity,
+        ),
         workers=workers,
         chunk_size=chunk_size,
     )

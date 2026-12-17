@@ -46,3 +46,6 @@ SCALE_MAX: Final = True
 RELATIVE_DIAGONAL: Final = True
 CHUNK_SIZE: Final = 1
 WORKERS: Final = 1
+METHOD: Final = "auto"
+ALTERNATIVE: Final = "two-sided"
+CONTINUITY: Final = False
