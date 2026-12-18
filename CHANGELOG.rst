@@ -696,6 +696,12 @@ Fixed
 - Fixed NumPy's all-NaN median warning from ``test_left_censorship()``
   for a sample without observed values in its class. Such a sample still
   adds no trials, as in R.
+- Fixed a race during matrix worker shutdown. After successful comparisons,
+  the parent now closes the pool and waits for workers to exit before
+  releasing shared memory. Terminating workers during cleanup could
+  interrupt coverage.py while saving data and cause intermittent CLI
+  test failures. Added a regression test for shutdown order and checked
+  that an interrupted comparison still releases shared memory promptly.
 
 Security
 ~~~~~~~~

@@ -90,6 +90,8 @@ def map_pairs(
 
     The comparison must be picklable by spawned workers. The parent owns
     the shared copy of the numeric matrix until the pool shuts down.
+    On success, wait for workers to finish their exit handlers before
+    leaving the pool context. On failure, the context terminates them.
     Sending a task costs about 0.2 ms, so ``"auto"`` splits the pairs
     into about 64 tasks per worker. Each task then amortizes the transfer,
     while the last tasks still finish close together.
@@ -121,4 +123,7 @@ def map_pairs(
         if chunk_size == "auto":
             chunk_size = math.ceil(len(pairs) / (_TASKS_PER_WORKER * processes))
         with multiprocessing.get_context("spawn").Pool(processes) as pool:
-            return pool.map(compute_pair, pairs, chunksize=chunk_size)
+            results = pool.map(compute_pair, pairs, chunksize=chunk_size)
+            pool.close()
+            pool.join()
+            return results

@@ -985,6 +985,24 @@ def test_shared_memory_cleanup_on_copy_failure() -> None:
     segment.unlink.assert_called_once_with()
 
 
+def test_pool_shutdown_after_success() -> None:
+    """Let workers finish cleanup before the pool context terminates them."""
+    with mock.patch.object(multiprocessing, "get_context") as context:
+        pool = context.return_value.Pool.return_value
+        pool.__enter__.return_value = pool
+        pool.map.return_value = [(1.0, 1.0, 1.0, 1.0)]
+        icikt.ici_kendalltau(np.ones((3, 2)), workers=2)
+
+    pool.assert_has_calls(
+        [
+            mock.call.map(mock.ANY, mock.ANY, chunksize=mock.ANY),
+            mock.call.close(),
+            mock.call.join(),
+            mock.call.__exit__(None, None, None),
+        ]
+    )
+
+
 def test_shared_memory_cleanup_on_interrupt() -> None:
     """An interrupted worker pool must leave no segment behind."""
     data = np.ones((3, 2))
@@ -998,6 +1016,8 @@ def test_shared_memory_cleanup_on_interrupt() -> None:
         with pytest.raises(KeyboardInterrupt):
             icikt.ici_kendalltau(data)
 
+    pool.close.assert_not_called()
+    pool.join.assert_not_called()
     segment.close.assert_called_once_with()
     segment.unlink.assert_called_once_with()
 
