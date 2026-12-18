@@ -34,14 +34,13 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Run ordered column comparisons in a shared-memory process pool."""
+"""Run ordered column comparisons locally or in a shared-memory pool."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 import contextlib
 import functools
-import math
 import multiprocessing
 from multiprocessing import shared_memory
 import os
@@ -88,10 +87,10 @@ def map_pairs(
 ) -> list[_Result]:
     """Return one result per row of column indices, in the supplied order.
 
-    The comparison must be picklable by spawned workers. The parent owns
-    the shared copy of the numeric matrix until the pool shuts down.
-    On success, wait for workers to finish their exit handlers before
-    leaving the pool context. On failure, the context terminates them.
+    Each comparison gets private copies of the two columns. Run locally
+    when one worker or one chunk suffices. Otherwise the comparison must
+    be picklable by spawned workers. The parent owns the shared copy of
+    the matrix until all workers exit or the pool terminates on failure.
     Sending a task costs about 0.2 ms, so ``"auto"`` splits the pairs
     into about 64 tasks per worker. Each task then amortizes the transfer,
     while the last tasks still finish close together.
@@ -100,6 +99,15 @@ def map_pairs(
         raise TypeError("Cannot share a matrix containing Python objects")
     if not len(pairs):
         return []
+
+    processes = (os.cpu_count() or 1) if workers == "all" else workers
+    if chunk_size == "auto":
+        tasks = _defaults.TASKS_PER_WORKER * processes
+        chunk_size = 1 + (len(pairs) - 1) // tasks
+    processes = min(processes, 1 + (len(pairs) - 1) // chunk_size)
+    if processes == 1:
+        values = np.asarray(data)
+        return [compare(*values[:, indices].T) for indices in pairs]
 
     with contextlib.ExitStack() as resources:
         segment = shared_memory.SharedMemory(
@@ -119,10 +127,6 @@ def map_pairs(
             dtype=data.dtype,
         )
 
-        processes = (os.cpu_count() or 1) if workers == "all" else workers
-        if chunk_size == "auto":
-            tasks = _defaults.TASKS_PER_WORKER * processes
-            chunk_size = math.ceil(len(pairs) / tasks)
         with multiprocessing.get_context("spawn").Pool(processes) as pool:
             results = pool.map(compute_pair, pairs, chunksize=chunk_size)
             pool.close()

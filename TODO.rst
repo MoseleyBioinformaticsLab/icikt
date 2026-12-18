@@ -20,8 +20,6 @@ Add
 Change
 ~~~~~~
 
-- Provide a serial path that avoids a process pool and shared memory.
-  Use it as the reference for parallel results and for small workloads.
 - Profile each analysis on short and long vectors and on representative
   matrices. Separate Python call overhead, array copies, sorting,
   numerical work, and result assembly. Keep these timings and verified

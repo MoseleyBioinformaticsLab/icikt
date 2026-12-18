@@ -857,21 +857,58 @@ def test_invalid_count_string(option: str, keyword: str, value: str) -> None:
 
 
 @pytest.mark.parametrize(
+    "samples, cpus, options",
+    [
+        (4, 4, {}),
+        (4, 4, {"workers": 1, "chunk_size": 1}),
+        (4, 1, {"workers": "all"}),
+        (4, None, {"workers": "all"}),
+        (2, 4, {"workers": "all"}),
+        (4, 4, {"workers": 2, "chunk_size": 6}),
+    ],
+    ids=[
+        "default",
+        "one-worker",
+        "one-cpu",
+        "unknown-cpus",
+        "one-pair",
+        "one-chunk",
+    ],
+)
+def test_serial_comparisons(
+    samples: int, cpus: int | None, options: dict[str, Any]
+) -> None:
+    """Run every selected comparison without a pool or shared memory."""
+    data = np.arange(1, 5 * samples + 1).reshape(5, samples)
+    with (
+        mock.patch.object(os, "cpu_count", return_value=cpus),
+        mock.patch.object(multiprocessing, "get_context") as context,
+        mock.patch.object(shared_memory, "SharedMemory") as segment,
+    ):
+        result = icikt.ici_kendalltau(data, **options)
+
+    context.assert_not_called()
+    segment.assert_not_called()
+    np.testing.assert_array_equal(result.compared, ~np.eye(samples, dtype=bool))
+    np.testing.assert_array_equal(result.raw, np.ones((samples, samples)))
+
+
+@pytest.mark.parametrize(
     "workers, cpus, expected",
-    [("all", 4, 4), ("all", None, 1), (2, 4, 2), (np.uint64(3), 4, 3)],
+    [("all", 4, 4), ("all", 12, 8), (2, 4, 2), (np.uint64(3), 4, 3)],
 )
 def test_pool_counts(
     workers: int | str, cpus: int | None, expected: int
 ) -> None:
-    """Pass resolved integer counts to the pool without launching every CPU."""
+    """Fifteen pairs in chunks of two can occupy at most eight workers."""
     with (
         mock.patch.object(os, "cpu_count", return_value=cpus),
         mock.patch.object(multiprocessing, "get_context") as context,
     ):
         pool = context.return_value.Pool.return_value.__enter__.return_value
-        pool.map.return_value = [(1.0, 1.0, 1.0, 1.0)]
+        pool.map.return_value = [(1.0, 1.0, 1.0, 1.0)] * 15
         icikt.ici_kendalltau(
-            np.ones((3, 2)), workers=workers, chunk_size=np.int64(2)
+            np.ones((3, 6)), workers=workers, chunk_size=np.int64(2)
         )
 
     context.return_value.Pool.assert_called_once_with(expected)
@@ -880,7 +917,7 @@ def test_pool_counts(
 
 @pytest.mark.parametrize(
     "samples, workers, expected",
-    [(3, 4, 1), (30, 2, 4), (30, 1, 7), (200, "all", 78)],
+    [(3, 4, 1), (30, 2, 4), (200, "all", 78)],
 )
 def test_automatic_chunk_size(
     samples: int, workers: int | str, expected: int
@@ -939,9 +976,12 @@ def test_matrix_input_unchanged(
 
     results = [
         icikt.ici_kendalltau(
-            view, perspective=perspective, include_only=selection
+            view,
+            perspective=perspective,
+            include_only=selection,
+            workers=workers,
         )
-        for _ in range(2)
+        for workers in (1, 2)
     ]
     np.testing.assert_array_equal(view, original)
 
@@ -955,20 +995,29 @@ def test_matrix_input_unchanged(
                 expected.tau,
                 expected.pvalue,
             )
-        np.testing.assert_array_equal(results[0].cor, result.cor)
+    serial, parallel = results
+    for field in dataclasses.fields(serial):
+        if field.name != "run_time":
+            np.testing.assert_array_equal(
+                getattr(parallel, field.name), getattr(serial, field.name)
+            )
 
 
-def test_worker_preserves_shared_values() -> None:
+@pytest.mark.parametrize("workers", [1, 2])
+def test_comparisons_preserve_input(workers: int) -> None:
     """Repeated and reversed pairs must see the original columns in order."""
     data = np.array([[1.0, 2.0, 3.0], [4.0, 6.0, 8.0]])
+    original = data.copy()
+    data.flags.writeable = False
     results = _execution.map_pairs(
         data,
         np.array([[0, 1], [1, 0], [0, 2], [0, 1]]),
         compare=_subtract_in_place,
-        workers=1,
+        workers=workers,
         chunk_size=2,
     )
     assert results == [-3, 3, -6, -3]
+    np.testing.assert_array_equal(data, original)
 
 
 @pytest.mark.parametrize("shape", [(), (3,), (3, 2, 1)])
@@ -1019,9 +1068,9 @@ def test_pool_rejects_embedded_object_references() -> None:
         with pytest.raises(TypeError, match="Python objects"):
             _execution.map_pairs(
                 data,
-                np.array([[0, 1]]),
+                np.array([[0, 1], [1, 0]]),
                 compare=icikt.ici_kt,
-                workers=1,
+                workers=2,
                 chunk_size=1,
             )
     segment.assert_not_called()
@@ -1035,7 +1084,7 @@ def test_shared_memory_cleanup_on_copy_failure() -> None:
     )
     with mock.patch.object(shared_memory, "SharedMemory", return_value=segment):
         with pytest.raises(BufferError, match="copy failed"):
-            icikt.ici_kendalltau(np.ones((3, 2)))
+            icikt.ici_kendalltau(np.ones((3, 3)), workers=2)
 
     segment.close.assert_called_once_with()
     segment.unlink.assert_called_once_with()
@@ -1046,8 +1095,8 @@ def test_pool_shutdown_after_success() -> None:
     with mock.patch.object(multiprocessing, "get_context") as context:
         pool = context.return_value.Pool.return_value
         pool.__enter__.return_value = pool
-        pool.map.return_value = [(1.0, 1.0, 1.0, 1.0)]
-        icikt.ici_kendalltau(np.ones((3, 2)), workers=2)
+        pool.map.return_value = [(1.0, 1.0, 1.0, 1.0)] * 3
+        icikt.ici_kendalltau(np.ones((3, 3)), workers=2)
 
     pool.assert_has_calls(
         [
@@ -1061,7 +1110,7 @@ def test_pool_shutdown_after_success() -> None:
 
 def test_shared_memory_cleanup_on_interrupt() -> None:
     """An interrupted worker pool must leave no segment behind."""
-    data = np.ones((3, 2))
+    data = np.ones((3, 3))
     segment = mock.Mock(buf=bytearray(data.nbytes))
     with (
         mock.patch.object(shared_memory, "SharedMemory", return_value=segment),
@@ -1070,7 +1119,7 @@ def test_shared_memory_cleanup_on_interrupt() -> None:
         pool = context.return_value.Pool.return_value.__enter__.return_value
         pool.map.side_effect = KeyboardInterrupt
         with pytest.raises(KeyboardInterrupt):
-            icikt.ici_kendalltau(data)
+            icikt.ici_kendalltau(data, workers=2)
 
     pool.close.assert_not_called()
     pool.join.assert_not_called()

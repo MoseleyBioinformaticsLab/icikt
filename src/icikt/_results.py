@@ -181,9 +181,9 @@ class ICIKendallTauResult:
             Each row marks the entries of one input column that match
             no marker in ``global_na``. Includes all samples and features
             before pair selection and local filtering.
-        run_time: Elapsed seconds for the comparisons, including worker
-            startup and shutdown. Excludes input preparation and result
-            assembly. Zero when no pairs were selected.
+        run_time: Elapsed seconds for the comparisons, including pool
+            startup and shutdown when parallel. Excludes input preparation
+            and result assembly. Zero when no pairs were selected.
     """
 
     samples: tuple[Hashable, ...]
@@ -221,8 +221,8 @@ class ICIKendallTauTable:
             the matrix diagonal.
         keep: Boolean mask of unmarked entries, one row per input sample
             and one column per feature, before local filtering.
-        run_time: Elapsed seconds for comparisons, including worker
-            startup and shutdown.
+        run_time: Elapsed seconds for comparisons, including pool startup
+            and shutdown when parallel.
     """
 
     samples: tuple[Hashable, ...]

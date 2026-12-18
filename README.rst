@@ -188,23 +188,22 @@ Running through python script :
 
 .. code:: python
 
-        import numpy as np
         import icikt
 
-        if __name__ == "__main__":
-            data = np.genfromtxt("/path/to/file.tsv", delimiter="\t")
-            # or with random values
-            data = np.random.randn(100, 2)
+        data = icikt.load_example("missing_dataset").to_numpy()
 
-            # comparing two samples
-            pair = icikt.ici_kt(data[:, 0], data[:, 1])
-            print(pair.tau, pair.pvalue, pair.tau_max, pair.completeness)
+        # comparing two samples
+        pair = icikt.ici_kt(data[:, 0], data[:, 1])
+        print(pair.tau, pair.pvalue, pair.tau_max, pair.completeness)
 
-            # comparing all pairs of samples in worker processes
-            result = icikt.ici_kendalltau(data)
-            print(result.cor)
+        # comparing all pairs of samples
+        result = icikt.ici_kendalltau(data)
+        print(result.cor)
 
-        
+By default, ``ici_kendalltau()`` runs in the calling process. To use
+multiple workers in a script, place the call under
+``if __name__ == "__main__":`` and pass, for example, ``workers=4``.
+
 Citation
 --------
 

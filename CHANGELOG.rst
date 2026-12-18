@@ -702,6 +702,14 @@ Changed
   functions to select coefficients and labels together. This removed
   repeated type checks when rebuilding matrices from long tables.
   The accepted inputs and returned values are unchanged.
+- Changed ``ici_kendalltau()`` and the CLI to run in the calling process
+  when using one worker (the default) or when all selected pairs fit in
+  one chunk. These calls skip pool startup and the shared-memory copy.
+  Parallel calls start at most one worker per chunk. Verified results
+  and ordering against serial execution. With one worker, 20% missing
+  values and the global perspective, median call time over five runs
+  fell from 208 ms to 0.53 ms for 20 features and two samples, and from
+  197 ms to 25 ms for 1,000 features and 20 samples.
 
 Removed
 ~~~~~~~

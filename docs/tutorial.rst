@@ -23,7 +23,7 @@ The iciktArray function can be accessed from the command line interface::
     > icikt -h
     
     Usage:
-        icikt.py iciktArray <dataFilePath> [--data-format=<format>] [--replace=<globalNA>] [--mode=<perspective>] [--scale=<scaleMax>] [--diag=<diagGood>] [--chunk=<chunkSize>] [--output=<outname>] [--include=<includeOnly>]
+        icikt.py iciktArray <dataFilePath> [--data-format=<format>] [--replace=<globalNA>] [--mode=<perspective>] [--scale=<scaleMax>] [--diag=<diagGood>] [--chunk=<chunkSize>] [--output=<outname>] [--include=<includeOnly>] [--nprocess=<nProcess>]
         icikt.py leftCensor <dataFilePath> [--data-format=<format>] [--replace=<globalNA>] [--samples=<sampleClasses>]
         icikt.py -h | --help
         icikt.py --version
@@ -36,9 +36,10 @@ Using a tsv file with no replacements and outputting the results with prefix of 
 
     icikt iciktArray /path/to/file.tsv --data-format=tsv --replace= --output=test
     
-Using a csv file in local mode with 0 as the replace value, no scaling, no diagonal values, and a chunk size of 5::
+Using local mode with zero as the missing marker, no scaling, computed
+self-comparisons and up to two workers handling five pairs per task::
 
-    icikt iciktArray /path/to/file.csv --replace=0 --mode=local --scale=False --diag=False --chunk=5
+    icikt iciktArray /path/to/file.csv --replace=0 --mode=local --scale=False --diag=False --nprocess=2 --chunk=5
 
 
 Using icikt in a Python script
@@ -56,9 +57,8 @@ Generate a numpy array from your data file:
 
         data = np.genfromtxt('path/to/file.tsv', delimiter='\t')
 
-Call ici_kendalltau on your data. The result holds one matrix per statistic.
-In a script, run it under ``if __name__ == "__main__":`` because it starts
-worker processes:
+Call ``ici_kendalltau()`` on your data. The default runs in the calling
+process, including in notebooks. The result holds one matrix per statistic.
 
 .. code:: python
 
@@ -72,6 +72,15 @@ worker processes:
         np.savetxt('pValArray.csv', result.pvalue, delimiter=',')
         np.savetxt('tMaxArray.csv', result.tau_max, delimiter=',')
         np.savetxt('completeness.csv', result.completeness, delimiter=',')
+
+To distribute comparisons across processes, run a script with the call
+inside the main guard. Each worker needs at least one chunk of pairs.
+If all pairs fit in one chunk, the call runs locally.
+
+.. code:: python
+
+        if __name__ == "__main__":
+            result = icikt.ici_kendalltau(data, workers=4)
 
 Testing for left censoring with the example datasets
 ----------------------------------------------------

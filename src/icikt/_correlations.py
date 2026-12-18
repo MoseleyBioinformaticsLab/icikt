@@ -239,8 +239,9 @@ def ici_kendalltau(
 ) -> _results.ICIKendallTauResult | _results.ICIKendallTauTable:
     """Calculate pairwise correlations between columns of a sample matrix.
 
-    In scripts, call this function under ``if __name__ == "__main__"``
-    because it starts a process pool even with one worker.
+    The default runs in the calling process. When requesting multiple
+    workers in a script, put the call under ``if __name__ == "__main__":``
+    so spawned workers can import the script safely.
 
     Args:
         data_matrix: Integer or floating-point values with one feature
@@ -285,9 +286,13 @@ def ici_kendalltau(
         method: How to compute each p-value, as in :func:`ici_kt`.
         alternative: Alternative hypothesis, as in :func:`ici_kt`.
         continuity: Continuity correction, as in :func:`ici_kt`.
-        workers: Positive worker count or ``"all"`` for all available CPUs.
+        workers: Maximum worker count, one by default. Pass ``"all"`` to
+            use up to the available CPU count. Each worker needs at least
+            one chunk. A single worker or chunk runs without a pool or
+            shared memory.
         chunk_size: Positive number of sample pairs per worker task, or
-            ``"auto"`` for about 64 tasks per worker.
+            ``"auto"`` for about 64 tasks per worker. With one worker
+            the value is validated but has no effect.
         return_matrix: Return square matrices by default. Pass False for
             one row per selected pair, followed by the relative diagonal
             for all samples when ``diag_good=True``.
