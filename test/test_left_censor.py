@@ -137,6 +137,23 @@ def test_one_trial() -> None:
     assert (result.trials, result.successes, result.pvalue) == (1, 0, 1.0)
 
 
+@pytest.mark.parametrize("dtype", [np.float16, np.float32])
+def test_adjacent_values(dtype) -> None:
+    """Rounding the median down to the first value would lose a success."""
+    higher = np.nextafter(dtype(1), dtype(2))
+    data = np.array([[1, np.nan], [higher, 2]], dtype=dtype)
+    result = icikt.test_left_censorship(data)
+    assert (result.trials, result.successes) == (1, 1)
+
+
+def test_large_tied_values() -> None:
+    """An overflowing median would count a tie as a success."""
+    high = np.finfo(float).max
+    data = np.array([[high, np.nan], [high, 2]])
+    result = icikt.test_left_censorship(data)
+    assert (result.trials, result.successes) == (1, 0)
+
+
 def test_sample_without_observed_values() -> None:
     """Such a sample has no median and no trials, and emits no warning."""
     data = np.array([[1, np.nan], [2, np.nan], [np.nan, np.nan]])

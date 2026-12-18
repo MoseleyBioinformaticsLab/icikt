@@ -18,6 +18,18 @@ samples <- cbind(
 vectors <- list(x = x, y = y)
 statistics <- c("cor", "raw", "pvalue", "taumax", "completeness")
 matrices <- list(data = samples)
+medians <- rbind(
+  c(0, 2, 8, 12),
+  c(NA, -1, 5, 10),
+  c(NA, 7, NA, 4)
+)
+matrices$medians <- list(
+  data = medians,
+  col = calculate_matrix_medians(medians),
+  row = calculate_matrix_medians(medians, use = "row"),
+  col_rm = calculate_matrix_medians(medians, na.rm = TRUE),
+  row_rm = calculate_matrix_medians(medians, use = "row", na.rm = TRUE)
+)
 ordinary <- cbind(
   a = 0:5,
   b = c(1, 3, 2, 4, 5, 6),

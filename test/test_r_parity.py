@@ -46,6 +46,16 @@ import pytest
 import icikt
 
 
+@pytest.mark.parametrize("use", ["row", "col"])
+@pytest.mark.parametrize("na_rm", [False, True])
+def test_matrix_medians(r_reference: dict[str, Any], use, na_rm) -> None:
+    case = r_reference["matrices"]["medians"]
+    data = np.array(case["data"], dtype=float)
+    expected = case[use + "_rm" if na_rm else use]
+    result = icikt.calculate_matrix_medians(data, use=use, na_rm=na_rm)
+    np.testing.assert_array_equal(result, np.array(expected, dtype=float))
+
+
 def test_reshape(r_reference: dict[str, Any]) -> None:
     """Check R's column order, asymmetric values, and triangle expansion."""
     case = r_reference["matrices"]["reshape"]

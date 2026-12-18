@@ -34,13 +34,13 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Test for evidence of left censoring in incomplete features."""
+"""Calculate matrix medians and test for evidence of left censoring."""
 
 from __future__ import annotations
 
 from collections.abc import Hashable
 import math
-from typing import Any
+from typing import Any, Literal, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -50,6 +50,79 @@ from icikt import _defaults
 from icikt import _missing
 from icikt import _results
 from icikt import _validation
+
+_Matrix: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
+_MedianUse: TypeAlias = Literal["col", "row"]
+
+
+def calculate_matrix_medians(
+    data_matrix: _Matrix | _validation.LabeledMatrix,
+    *,
+    use: _MedianUse = _defaults.MEDIAN_USE,
+    na_rm: bool | np.bool_ = _defaults.NA_RM,
+) -> NDArray[np.floating[Any]]:
+    """Calculate the median of each column or row in input order.
+
+    Only NaN counts as missing. Zeros and infinities are observations.
+    The input is unchanged.
+
+    Args:
+        data_matrix: Two-dimensional integer or floating-point NumPy array
+            or a numeric table with unique column labels.
+        use: ``"col"`` for one median per column or ``"row"`` for one per row.
+        na_rm: If True, omit NaNs before taking each median. By default,
+            any NaN makes the median of its column or row NaN.
+
+    Returns:
+        A one-dimensional array with at least float64 precision. A median
+        is NaN when no values remain or the two middle values are opposite
+        infinities.
+
+    Raises:
+        TypeError: If the data are nonnumeric or ``na_rm`` is not a boolean.
+        ValueError: If ``use`` is invalid, the input is not two-dimensional,
+            or the table repeats a column label.
+    """
+    _validation.validate_choice(use, _MedianUse, name="use")
+    na_rm = _validation.boolean_option(na_rm, name="na_rm")
+    values, _ = _validation.sample_matrix(data_matrix)
+    if use == "row":
+        values = values.T
+    return _column_medians(values, np.isnan(values), na_rm=na_rm)
+
+
+def _column_medians(
+    values: _Matrix, missing: NDArray[np.bool_], *, na_rm: bool
+) -> NDArray[np.floating[Any]]:
+    """Select the middle values in a private copy of each observed column.
+
+    Extract Python scalars before adding so integer sums are exact and
+    low-precision floats are promoted. Halve the operands first only if
+    their sum overflows, preserving subnormal midpoints otherwise.
+    """
+    dtype = np.result_type(values.dtype, np.float64)
+    medians = np.full(values.shape[1], np.nan, dtype=dtype)
+    with np.errstate(invalid="ignore", over="ignore", under="ignore"):
+        for i, column in enumerate(values.T):
+            mask = missing[:, i]
+            if not na_rm and mask.any():
+                continue
+            observed = column[~mask]
+            if not observed.size:
+                continue
+            middle = observed.size // 2
+            if observed.size % 2:
+                observed.partition(middle)
+                medians[i] = observed[middle]
+            else:
+                observed.partition((middle - 1, middle))
+                left = observed.item(middle - 1)
+                right = observed.item(middle)
+                total = left + right
+                medians[i] = (
+                    left / 2 + right / 2 if math.isinf(total) else total / 2
+                )
+    return medians
 
 
 def test_left_censorship(
@@ -106,8 +179,8 @@ def test_left_censorship(
         class_missing = missing[:, sample_indices]
         incomplete = class_missing.any(axis=1)
         observed = ~class_missing[incomplete]
-        below = class_values[incomplete] < _sample_medians(
-            class_values, class_missing
+        below = class_values[incomplete] < _column_medians(
+            class_values, class_missing, na_rm=True
         )
         class_counts[class_label] = (
             int(np.count_nonzero(observed)),
@@ -125,20 +198,3 @@ def test_left_censorship(
 
 
 test_left_censorship.__test__ = False
-
-
-def _sample_medians(
-    values: NDArray[np.floating[Any]], missing: NDArray[np.bool_]
-) -> NDArray[np.floating[Any]]:
-    """Return each sample's median of observed values, or NaN if it has none.
-
-    Samples without observed values are skipped to avoid NumPy's all-NaN
-    warning.
-    """
-    medians = np.full(values.shape[1], np.nan)
-    observed = ~missing.all(axis=0)
-    if observed.any():
-        medians[observed] = np.nanmedian(
-            np.where(missing[:, observed], np.nan, values[:, observed]), axis=0
-        )
-    return medians

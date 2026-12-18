@@ -59,8 +59,10 @@ Pairwise completeness
 
 .. autoclass:: PairwiseCompletenessTable
 
-Left censoring
---------------
+Medians and left censoring
+--------------------------
+
+.. autofunction:: calculate_matrix_medians
 
 .. autofunction:: test_left_censorship
 

@@ -138,8 +138,8 @@ Breaking changes
   exported neither helper. Analyses still read markers from ``global_na``.
   To build the same mask directly, combine ``numpy.isnan(data)`` for NaN,
   ``numpy.isinf(data)`` for either infinity, and ``data == marker`` for
-  each finite marker. For sample medians that ignore NaNs, use
-  ``numpy.nanmedian(data, axis=0)``.
+  each finite marker. To keep ignoring NaNs as ``calcMatrixMedians()``
+  did, use ``icikt.calculate_matrix_medians(data, na_rm=True)``.
 - ``test_left_censorship()`` no longer replaces missing markers with NaN
   in the caller's matrix, and it now accepts read-only arrays. Code that
   relied on the replacement can build the same matrix explicitly.
@@ -479,6 +479,12 @@ Added
   for each pair. Pairs with fewer than three observations keep their
   own counts and return NaN for both statistics. In ICIKendallTau 1.2.21
   such pairs can overwrite other pairs' counts or stop the calculation.
+- Added ``calculate_matrix_medians()`` for numeric arrays and labeled
+  tables. It returns column medians by default or row medians with
+  ``use="row"``. As in R, NaNs propagate unless ``na_rm=True``. Empty
+  rows and columns and those with no observed values give NaN without
+  a warning. The censoring test shares the median calculation and
+  continues to omit its configured missing markers and NaNs.
 
 Changed
 ~~~~~~~
@@ -782,6 +788,11 @@ Fixed
   each sample's missing-value mask contiguously before packing its bits
   so ``int.from_bytes()`` can read the entire row. Tested both matrix and
   long output across byte boundaries.
+- Fixed median rounding and overflow that could change success counts
+  and p-values in ``test_left_censorship()``. For example, the midpoint
+  of adjacent float32 values could round down to the smaller value,
+  losing a success. Averaging two very large equal values could overflow
+  to infinity and count a tie as a success.
 
 Security
 ~~~~~~~~

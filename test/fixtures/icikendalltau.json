@@ -25,6 +25,17 @@
       [2, 2, null],
       [4, 4, null]
     ],
+    "medians": {
+      "data": [
+        [0, 2, 8, 12],
+        [null, -1, 5, 10],
+        [null, 7, null, 4]
+      ],
+      "col": [null, 2, null, 10],
+      "row": [5, null, null],
+      "col_rm": [0, 2, 6.5, 10],
+      "row_rm": [5, 5, 5.5]
+    },
     "ordinary": {
       "data": [
         [0, 1, null],

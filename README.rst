@@ -126,6 +126,11 @@ Skipped pairs have no row. With ``ici_kendalltau()``, the default
 relative diagonal adds a row for each sample with ``compared=False``.
 Use ``diag_good=False`` to return only the requested comparisons.
 
+``icikt.calculate_matrix_medians(data)`` returns one median per column.
+Pass ``use="row"`` for feature medians and ``na_rm=True`` to omit NaNs.
+By default, a NaN makes the median of its column or row NaN.
+Zeros and infinities count as observations.
+
 For ordinary Kendall tau-b, ``icikt.kt_fast(data, use="pairwise.complete.obs")``
 uses the rows observed in both samples of each pair. Only NaN counts as
 missing. The result includes ``tau``, ``pvalue``, and ``n_values``.

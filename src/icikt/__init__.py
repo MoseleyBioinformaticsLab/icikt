@@ -40,6 +40,7 @@ Import the supported functions and result types from ``icikt`` itself. The
 private modules that implement them can change without notice.
 """
 
+from icikt._censoring import calculate_matrix_medians
 from icikt._censoring import test_left_censorship
 from icikt._correlations import ici_kendalltau
 from icikt._correlations import ici_kt
@@ -78,6 +79,7 @@ __all__ = [
     "PairwiseCompletenessResult",
     "PairwiseCompletenessTable",
     "__version__",
+    "calculate_matrix_medians",
     "cor_fast",
     "cor_matrix_to_long",
     "ici_kendalltau",
