@@ -20,9 +20,6 @@ Add
 Add
 ~~~
 
-- Reproduce ``add_uniform_noise()`` with a controllable random generator,
-  replicate count, and centering. Document that R draws normal noise
-  despite the name.
 - Add ``rank_order_data()`` by sample class. Exclude features missing
   throughout a class, rank missing values first, and return the masked
   and reordered data, feature missing counts, and median ranks. Check

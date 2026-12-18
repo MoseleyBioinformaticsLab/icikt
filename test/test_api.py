@@ -55,6 +55,7 @@ def _is_array(hint: object) -> bool:
 
 
 _FUNCTIONS = (
+    icikt.add_uniform_noise,
     icikt.calculate_matrix_medians,
     icikt.cor_fast,
     icikt.cor_matrix_to_long,
@@ -124,7 +125,7 @@ def test_function_annotations(function: typing.Callable[..., object]) -> None:
             assert _is_array(array), name
             assert labeled.__name__.startswith("Labeled"), name
             assert parameter.kind is parameter.POSITIONAL_OR_KEYWORD, name
-        elif name in ("matrix", "table"):
+        elif name in ("matrix", "table", "value"):
             assert parameter.kind is parameter.POSITIONAL_OR_KEYWORD, name
         else:
             assert parameter.kind is parameter.KEYWORD_ONLY, name
@@ -146,8 +147,11 @@ def test_option_choices() -> None:
     assert typing.get_type_hints(icikt.ici_kt)["method"] == hints["method"]
 
 
-def test_median_return_annotation() -> None:
-    hints = typing.get_type_hints(icikt.calculate_matrix_medians)
+@pytest.mark.parametrize(
+    "function", [icikt.calculate_matrix_medians, icikt.add_uniform_noise]
+)
+def test_array_return_annotation(function) -> None:
+    hints = typing.get_type_hints(function)
     assert _is_array(hints["return"])
 
 

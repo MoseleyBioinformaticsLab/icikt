@@ -485,6 +485,13 @@ Added
   rows and columns and those with no observed values give NaN without
   a warning. The censoring test shares the median calculation and
   continues to omit its configured missing markers and NaNs.
+- Added ``add_uniform_noise()`` for reproducible simulations with an
+  integer seed or a NumPy generator. As in ICIKendallTau, the noise
+  is normal despite the name. Each column is a replicate centered on
+  the input values or, with ``use_zero=True``, on zero. Standard deviations
+  repeat in column order and zero deviations consume no random draws.
+  The default of one replicate follows R's help. ICIKendallTau 1.2.21
+  requires an explicit ``n_rep``.
 
 Changed
 ~~~~~~~

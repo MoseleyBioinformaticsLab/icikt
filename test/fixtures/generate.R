@@ -30,6 +30,12 @@ matrices$medians <- list(
   col_rm = calculate_matrix_medians(medians, na.rm = TRUE),
   row_rm = calculate_matrix_medians(medians, use = "row", na.rm = TRUE)
 )
+centers <- c(-2, 0, NA, 5)
+matrices$noise <- list(
+  value = centers,
+  centered = add_uniform_noise(centers, n_rep = 3, sd = 0),
+  zero = add_uniform_noise(centers, n_rep = 3, sd = 0, use_zero = TRUE)
+)
 ordinary <- cbind(
   a = 0:5,
   b = c(1, 3, 2, 4, 5, 6),

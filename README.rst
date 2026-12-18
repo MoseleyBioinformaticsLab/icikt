@@ -126,6 +126,13 @@ Skipped pairs have no row. With ``ici_kendalltau()``, the default
 relative diagonal adds a row for each sample with ``compared=False``.
 Use ``diag_good=False`` to return only the requested comparisons.
 
+To simulate three replicates of a vector of feature values, use
+``icikt.add_uniform_noise(values, n_rep=3, sd=0.1, rng=42)``. Each
+column is one replicate. Despite the name, this draws **normal noise**
+as in R's ICIKendallTau. Pass ``use_zero=True`` for the noise alone.
+Reuse the same integer seed to repeat the simulation or pass a NumPy
+generator to continue its stream.
+
 ``icikt.calculate_matrix_medians(data)`` returns one median per column.
 Pass ``use="row"`` for feature medians and ``na_rm=True`` to omit NaNs.
 By default, a NaN makes the median of its column or row NaN.

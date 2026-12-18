@@ -59,8 +59,10 @@ Pairwise completeness
 
 .. autoclass:: PairwiseCompletenessTable
 
-Medians and left censoring
---------------------------
+Simulations, medians and left censoring
+---------------------------------------
+
+.. autofunction:: add_uniform_noise
 
 .. autofunction:: calculate_matrix_medians
 

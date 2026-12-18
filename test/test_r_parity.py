@@ -56,6 +56,16 @@ def test_matrix_medians(r_reference: dict[str, Any], use, na_rm) -> None:
     np.testing.assert_array_equal(result, np.array(expected, dtype=float))
 
 
+@pytest.mark.parametrize("use_zero", [False, True])
+def test_noise_centers(r_reference: dict[str, Any], *, use_zero: bool) -> None:
+    """Zero deviation isolates centering and shape from the RNG choice."""
+    case = r_reference["matrices"]["noise"]
+    value = np.array(case["value"], dtype=float)
+    result = icikt.add_uniform_noise(value, n_rep=3, sd=0, use_zero=use_zero)
+    expected = case["zero" if use_zero else "centered"]
+    np.testing.assert_array_equal(result, np.array(expected, dtype=float))
+
+
 def test_reshape(r_reference: dict[str, Any]) -> None:
     """Check R's column order, asymmetric values, and triangle expansion."""
     case = r_reference["matrices"]["reshape"]

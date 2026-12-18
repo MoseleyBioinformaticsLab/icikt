@@ -45,6 +45,7 @@ from icikt._censoring import test_left_censorship
 from icikt._correlations import ici_kendalltau
 from icikt._correlations import ici_kt
 from icikt._missing import pairwise_completeness
+from icikt._noise import add_uniform_noise
 from icikt._ordinary import cor_fast
 from icikt._ordinary import kt_fast
 from icikt._reshape import cor_matrix_to_long
@@ -79,6 +80,7 @@ __all__ = [
     "PairwiseCompletenessResult",
     "PairwiseCompletenessTable",
     "__version__",
+    "add_uniform_noise",
     "calculate_matrix_medians",
     "cor_fast",
     "cor_matrix_to_long",
