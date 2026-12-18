@@ -82,9 +82,18 @@ def test_undefined_pair(
         np.array(y, dtype=float),
         perspective=perspective,
         method=method,
+        diagnostics=True,
     )
 
-    assert np.isnan(dataclasses.astuple(result)).all()
+    assert np.isnan(
+        [result.tau, result.pvalue, result.tau_max, result.completeness]
+    ).all()
+    details = result.diagnostics
+    assert details is not None
+    assert details.method is None
+    assert details.score == details.adjusted_score == 0
+    assert math.isnan(details.variance)
+    assert math.isnan(details.z_score)
 
 
 @pytest.mark.parametrize(
@@ -112,9 +121,18 @@ def test_two_observations(
             x_values, y_values, perspective=perspective, **options
         ).pvalue
 
-    assert dataclasses.astuple(
-        icikt.ici_kt(x_values, y_values, perspective=perspective)
-    ) == (-1, 1, 1, completeness)
+    result = icikt.ici_kt(
+        x_values, y_values, perspective=perspective, diagnostics=True
+    )
+    assert (result.tau, result.pvalue, result.tau_max, result.completeness) == (
+        -1,
+        1,
+        1,
+        completeness,
+    )
+    assert result.diagnostics is not None
+    assert result.diagnostics.variance == 1
+    assert result.diagnostics.z_score == -1
     for alternative, expected, corrected in [
         ("two-sided", 2 * lower, 1),
         ("less", lower, 0.5),

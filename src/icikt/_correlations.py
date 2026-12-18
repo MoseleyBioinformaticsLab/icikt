@@ -64,6 +64,7 @@ def ici_kt(
     method: _validation.Method = _defaults.METHOD,
     alternative: _validation.Alternative = _defaults.ALTERNATIVE,
     continuity: _Boolean = _defaults.CONTINUITY,
+    diagnostics: _Boolean = _defaults.DIAGNOSTICS,
 ) -> _results.ICIKtResult:
     """Calculate Kendall's tau-b between two samples with aligned features.
 
@@ -95,6 +96,9 @@ def ici_kt(
         continuity: Move the score one unit toward zero before the
             asymptotic test, as R does. This has no effect when ``"auto"``
             selects the exact test.
+        diagnostics: Include an :class:`ICIKtDiagnostics` object in
+            ``result.diagnostics`` with feature and pair counts, scores,
+            variance, and the method used for the p-value.
 
     Returns:
         Kendall's tau-b, its p-value, the upper bound on tau-b, and the
@@ -102,7 +106,7 @@ def ici_kt(
 
     Raises:
         TypeError: If either sample does not hold integer or floating-point
-            values, or ``continuity`` is not a boolean.
+            values, or ``continuity`` or ``diagnostics`` is not a boolean.
         ValueError: If the perspective, method, or alternative is invalid,
             either sample is not one-dimensional, the samples have
             different lengths, or their feature labels differ. Also if
@@ -113,24 +117,27 @@ def ici_kt(
         perspective, _validation.Perspective, name="perspective"
     )
     continuity = _validation.inference_options(method, alternative, continuity)
+    diagnostics = _validation.boolean_option(diagnostics, name="diagnostics")
     x_values, y_values = _validation.sample_vectors(x, y)
-    tau, pvalue, tau_max, completeness = _compare_vectors(
+    (tau, pvalue, tau_max, completeness), details = _kendall.tau_b(
         _missing.as_float64(x_values),
         _missing.as_float64(y_values),
         perspective=perspective,
         method=method,
         alternative=alternative,
         continuity=continuity,
+        diagnostics=diagnostics,
     )
     return _results.ICIKtResult(
         tau=float(tau),
         pvalue=float(pvalue),
         tau_max=float(tau_max),
         completeness=float(completeness),
+        diagnostics=details,
     )
 
 
-def _compare_vectors(
+def _compare_columns(
     x: NDArray[np.float64],
     y: NDArray[np.float64],
     *,
@@ -139,12 +146,17 @@ def _compare_vectors(
     alternative: _validation.Alternative,
     continuity: bool,
 ) -> tuple[float, float, float, float]:
-    """Drop the features the perspective excludes, then compare the samples."""
-    if perspective == "local":
-        x, y = _missing.drop_jointly_missing(x, y)
-    return _kendall.tau_b(
-        x, y, method=method, alternative=alternative, continuity=continuity
+    """Return the four statistics needed for the result matrices."""
+    statistics, _ = _kendall.tau_b(
+        x,
+        y,
+        perspective=perspective,
+        method=method,
+        alternative=alternative,
+        continuity=continuity,
+        diagnostics=False,
     )
+    return statistics
 
 
 def ici_kendalltau(
@@ -253,7 +265,7 @@ def ici_kendalltau(
         _missing.missing_as_nan(values, missing_mask),
         pairs.T,
         compare=functools.partial(
-            _compare_vectors,
+            _compare_columns,
             perspective=perspective,
             method=method,
             alternative=alternative,

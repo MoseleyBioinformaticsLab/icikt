@@ -40,17 +40,61 @@ from __future__ import annotations
 
 from collections.abc import Hashable, Iterable
 import dataclasses
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import NDArray
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class ICIKtDiagnostics:
+    """Counts and test details for one comparison after perspective filtering.
+
+    Each unordered pair of retained features is concordant, discordant,
+    or tied in at least one sample. Both marginal tie counts include
+    pairs tied in both samples.
+
+    Attributes:
+        retained: Number of features used in the comparison.
+        complete: Number of retained features observed in both samples.
+        total_pairs: Number of unordered pairs of retained features.
+        concordant: Pairs ordered the same way in both samples.
+        discordant: Pairs ordered oppositely in the two samples.
+        x_ties: Pairs tied in the first sample.
+        y_ties: Pairs tied in the second sample.
+        joint_ties: Pairs tied in both samples.
+        score: Concordant minus discordant pairs.
+        adjusted_score: Score after any continuity correction. Exact
+            tests leave the score unchanged.
+        variance: Null variance of the score, accounting for ties.
+        z_score: Adjusted score divided by the square root of the
+            variance. Only the asymptotic test uses it for the p-value.
+        method: Method used for the p-value, including when selected
+            automatically. If tau is undefined, the counts and scores
+            are still available, the variance and z-score are NaN, and
+            the method is None.
+    """
+
+    retained: int
+    complete: int
+    total_pairs: int
+    concordant: int
+    discordant: int
+    x_ties: int
+    y_ties: int
+    joint_ties: int
+    score: int
+    adjusted_score: int
+    variance: float
+    z_score: float
+    method: Literal["exact", "asymptotic"] | None
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class ICIKtResult:
     """Statistics for one pair of samples, returned by :func:`ici_kt`.
 
-    All four values are NaN, without a warning, if either sample has no
+    All four statistics are NaN, without a warning, if either sample has no
     observed values or only one rank after features are dropped for the
     perspective. This includes empty and single-feature samples.
 
@@ -61,12 +105,14 @@ class ICIKtResult:
         completeness: Fraction of features observed in both samples. The
             denominator includes all features in the global perspective
             and excludes jointly missing features in the local perspective.
+        diagnostics: Pair counts and test details if requested, else None.
     """
 
     tau: float
     pvalue: float
     tau_max: float
     completeness: float
+    diagnostics: ICIKtDiagnostics | None = None
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)

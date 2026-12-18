@@ -36,7 +36,6 @@
 #
 """Check cases adapted from ICIKendallTau's Kendall and censoring tests."""
 
-import dataclasses
 import math
 from typing import Any, Literal
 
@@ -57,10 +56,10 @@ def test_vector(
     x = np.array(case["x"], dtype=float)
     y = np.array(case["y"], dtype=float)
 
-    result = dataclasses.astuple(icikt.ici_kt(x, y, perspective=perspective))
+    result = icikt.ici_kt(x, y, perspective=perspective)
 
     np.testing.assert_allclose(
-        result,
+        [result.tau, result.pvalue, result.tau_max, result.completeness],
         [
             expected["tau"],
             expected["pvalue"],
@@ -90,7 +89,13 @@ def test_asymptotic_inference(r_reference: dict[str, Any], case: str) -> None:
             method="asymptotic",
             alternative=expected["alternative"],
             continuity=expected["continuity"],
+            diagnostics=True,
         )
+        assert result.diagnostics is not None
+        assert result.diagnostics.method == "asymptotic"
+        assert result.diagnostics.z_score == pytest.approx(
+            expected["z_score"], rel=1e-12
+        ), expected
         assert result.pvalue == pytest.approx(
             expected["pvalue"], rel=1e-12
         ), expected

@@ -127,6 +127,8 @@ p_values <- function(pvalue, x, y) {
       records[[length(records) + 1]] <- list(
         alternative = alternative,
         continuity = continuity,
+        z_score = unname(cor.test(x, y, method = "kendall", exact = FALSE,
+                                  continuity = continuity)$statistic),
         pvalue = pvalue(x, y, alternative = alternatives[[alternative]],
                         continuity = continuity)
       )

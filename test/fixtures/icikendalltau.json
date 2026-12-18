@@ -487,31 +487,37 @@
         {
           "alternative": "two-sided",
           "continuity": false,
+          "z_score": 1.46969384566991,
           "pvalue": 0.141644690295137
         },
         {
           "alternative": "two-sided",
           "continuity": true,
+          "z_score": 1.22474487139159,
           "pvalue": 0.220671361919847
         },
         {
           "alternative": "less",
           "continuity": false,
+          "z_score": 1.46969384566991,
           "pvalue": 0.929177654852432
         },
         {
           "alternative": "less",
           "continuity": true,
+          "z_score": 1.22474487139159,
           "pvalue": 0.889664319040077
         },
         {
           "alternative": "greater",
           "continuity": false,
+          "z_score": 1.46969384566991,
           "pvalue": 0.0708223451475684
         },
         {
           "alternative": "greater",
           "continuity": true,
+          "z_score": 1.22474487139159,
           "pvalue": 0.110335680959923
         }
       ]
@@ -523,31 +529,37 @@
         {
           "alternative": "two-sided",
           "continuity": false,
+          "z_score": -2.9403302167081,
           "pvalue": 0.00327862628329295
         },
         {
           "alternative": "two-sided",
           "continuity": true,
+          "z_score": -2.8454808548788,
           "pvalue": 0.004434442506143
         },
         {
           "alternative": "less",
           "continuity": false,
+          "z_score": -2.9403302167081,
           "pvalue": 0.00163931314164648
         },
         {
           "alternative": "less",
           "continuity": true,
+          "z_score": -2.8454808548788,
           "pvalue": 0.0022172212530715
         },
         {
           "alternative": "greater",
           "continuity": false,
+          "z_score": -2.9403302167081,
           "pvalue": 0.998360686858354
         },
         {
           "alternative": "greater",
           "continuity": true,
+          "z_score": -2.8454808548788,
           "pvalue": 0.997782778746928
         }
       ]

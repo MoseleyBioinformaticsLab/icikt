@@ -60,6 +60,11 @@ from icikt import _selection
 from icikt import _validation
 
 
+def _statistics(result: icikt.ICIKtResult) -> tuple[float, float, float, float]:
+    """Collect the four statistics shared by all pair results."""
+    return result.tau, result.pvalue, result.tau_max, result.completeness
+
+
 def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
     """An unavailable extension should explain how to rebuild it."""
     monkeypatch.delitem(sys.modules, "icikt._kendall")
@@ -252,7 +257,7 @@ def test_jointly_missing_feature(
     x = np.array([np.nan, 1, 2, 3])
     y = np.array([np.nan, 3, 2, 1])
 
-    assert dataclasses.astuple(
+    assert _statistics(
         icikt.ici_kt(x, y, perspective=perspective)
     ) == pytest.approx(expected)
 
@@ -262,9 +267,7 @@ def test_default_perspectives() -> None:
     x = np.array([np.nan, 1, 2, 3])
     y = np.array([np.nan, 3, 2, 1])
 
-    assert dataclasses.astuple(icikt.ici_kt(x, y)) == pytest.approx(
-        (-1, 1 / 3, 1, 1)
-    )
+    assert _statistics(icikt.ici_kt(x, y)) == pytest.approx((-1, 1 / 3, 1, 1))
     result = icikt.ici_kendalltau(np.c_[x, y], global_na=())
     assert (
         result.raw[0, 1],
@@ -279,13 +282,37 @@ def test_pair_result() -> None:
     x = np.array([1, 2, 3, 4, 5], dtype=float)
     result = icikt.ici_kt(x, np.array([1, 3, 2, 5, 4], dtype=float))
 
-    assert [type(value) for value in dataclasses.astuple(result)] == [float] * 4
+    assert [type(value) for value in _statistics(result)] == [float] * 4
+    assert result.diagnostics is None
     assert repr(result) == (
         f"ICIKtResult(tau=0.6, pvalue={result.pvalue!r}, "
-        "tau_max=1.0, completeness=1.0)"
+        "tau_max=1.0, completeness=1.0, diagnostics=None)"
     )
     with pytest.raises(dataclasses.FrozenInstanceError):
         result.tau = 0
+
+
+def test_pair_diagnostics() -> None:
+    """Diagnostics leave the exact test and its uncorrected score intact."""
+    x = np.arange(1, 6)
+    y = np.array([1, 3, 2, 5, 4])
+    result = icikt.ici_kt(x, y, diagnostics=np.bool_(True), continuity=True)
+    assert _statistics(result) == _statistics(icikt.ici_kt(x, y))
+    details = result.diagnostics
+    assert isinstance(details, icikt.ICIKtDiagnostics)
+    assert details.method == "exact"
+    assert details.score == details.adjusted_score == 6
+    assert details.variance == pytest.approx(50 / 3)
+    assert details.z_score == pytest.approx(6 / math.sqrt(50 / 3))
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        details.score = 0
+
+
+@pytest.mark.parametrize("value", [1, "True", None, np.array(True)])
+def test_invalid_diagnostics(value: object) -> None:
+    x = np.arange(3)
+    with pytest.raises(TypeError, match="diagnostics must be a boolean"):
+        icikt.ici_kt(x, x, diagnostics=value)
 
 
 def test_matrix_result_storage() -> None:
@@ -342,7 +369,7 @@ def test_missing_rank_after_translation(
     x = np.array([np.nan, 1, 2, 3]) + 2**52
     y = np.arange(1, 5, dtype=np.int64) + 2**60
 
-    assert dataclasses.astuple(
+    assert _statistics(
         icikt.ici_kt(x, y, perspective=perspective)
     ) == pytest.approx((1, 1 / 12, 1, 3 / 4))
 
@@ -354,7 +381,7 @@ def test_read_only_vectors(perspective: Literal["global", "local"]) -> None:
     data.flags.writeable = False
     x, y = data.T
 
-    assert dataclasses.astuple(
+    assert _statistics(
         icikt.ici_kt(x, y, perspective=perspective)
     ) == pytest.approx((1, 1 / 3, 1, 2 / 3))
 
@@ -367,7 +394,7 @@ def test_missing_rank_below_negative_infinity() -> None:
     y = np.arange(x.size)
 
     for _ in range(2):
-        assert dataclasses.astuple(icikt.ici_kt(x, y)) == pytest.approx(
+        assert _statistics(icikt.ici_kt(x, y)) == pytest.approx(
             (1, 1 / 60, 1, 4 / 5)
         )
         np.testing.assert_array_equal(x, original)
@@ -385,8 +412,8 @@ def test_large_monotone_vectors(
     increasing = icikt.ici_kt(x, x, method=method)
     reversed_ = icikt.ici_kt(x, x[::-1], method=method)
 
-    assert dataclasses.astuple(increasing) == (1, 0, 1, 1)
-    assert dataclasses.astuple(reversed_) == (-1, 0, 1, 1)
+    assert _statistics(increasing) == (1, 0, 1, 1)
+    assert _statistics(reversed_) == (-1, 0, 1, 1)
 
 
 @pytest.mark.filterwarnings("error")
@@ -421,7 +448,7 @@ def test_large_tie_groups() -> None:
 
     result = icikt.ici_kt(x, y, method="asymptotic")
 
-    assert dataclasses.astuple(result) == pytest.approx(
+    assert _statistics(result) == pytest.approx(
         (
             score / normalization,
             math.erfc(score / math.sqrt(2 * variance)),
@@ -466,7 +493,7 @@ def test_nonvector_inputs(
 @pytest.mark.parametrize("perspective", ["global", "local"])
 def test_empty_vectors(perspective: Literal["global", "local"]) -> None:
     """Two empty vectors leave all four statistics undefined."""
-    result = dataclasses.astuple(
+    result = _statistics(
         icikt.ici_kt(np.array([]), np.array([]), perspective=perspective)
     )
     assert np.isnan(result).all()
@@ -482,9 +509,7 @@ def test_entirely_missing_vector(
     missing = np.full(4, np.nan)
 
     for x, y in ((observed, missing), (missing, observed), (missing, missing)):
-        result = dataclasses.astuple(
-            icikt.ici_kt(x, y, perspective=perspective)
-        )
+        result = _statistics(icikt.ici_kt(x, y, perspective=perspective))
         np.testing.assert_array_equal(result, [np.nan] * 4)
 
 
@@ -493,8 +518,8 @@ def test_constant_vector() -> None:
     varying = np.arange(3)
     constant = np.ones(3)
 
-    assert np.isnan(dataclasses.astuple(icikt.ici_kt(constant, varying))).all()
-    assert np.isnan(dataclasses.astuple(icikt.ici_kt(varying, constant))).all()
+    assert np.isnan(_statistics(icikt.ici_kt(constant, varying))).all()
+    assert np.isnan(_statistics(icikt.ici_kt(varying, constant))).all()
 
 
 @pytest.mark.parametrize("method", ["auto", "exact"])
@@ -502,9 +527,9 @@ def test_icikt_exact_p_value(method: Literal["auto", "exact"]) -> None:
     x = np.array([1, 2, 3, 4, 5], dtype=float)
     y = np.array([1, 3, 2, 5, 4], dtype=float)
 
-    assert dataclasses.astuple(
-        icikt.ici_kt(x, y, method=method)
-    ) == pytest.approx((0.6, 7 / 30, 1, 1))
+    assert _statistics(icikt.ici_kt(x, y, method=method)) == pytest.approx(
+        (0.6, 7 / 30, 1, 1)
+    )
 
 
 def test_icikt_asymptotic_p_value() -> None:
@@ -512,7 +537,7 @@ def test_icikt_asymptotic_p_value() -> None:
     x = np.array([1, 2, 3, 4, 5], dtype=float)
     y = np.array([1, 3, 2, 5, 4], dtype=float)
 
-    assert dataclasses.astuple(
+    assert _statistics(
         icikt.ici_kt(x, y, method="asymptotic")
     ) == pytest.approx((0.6, math.erfc(0.6 * math.sqrt(3)), 1, 1))
 
@@ -528,8 +553,10 @@ def test_automatic_method_by_size(
     y = np.random.default_rng(size).permutation(x)
     other = "asymptotic" if method == "exact" else "exact"
 
-    automatic = icikt.ici_kt(x, y)
-    assert automatic == icikt.ici_kt(x, y, method=method)
+    automatic = icikt.ici_kt(x, y, diagnostics=True)
+    assert automatic.diagnostics is not None
+    assert automatic.diagnostics.method == method
+    assert automatic == icikt.ici_kt(x, y, method=method, diagnostics=True)
     assert automatic.pvalue != icikt.ici_kt(x, y, method=other).pvalue
 
 
@@ -547,8 +574,10 @@ def test_automatic_method_for_nearly_perfect_order(
         y[[start, start + 1]] = y[[start + 1, start]]
     other = "asymptotic" if method == "exact" else "exact"
 
-    automatic = icikt.ici_kt(x, y)
-    assert automatic == icikt.ici_kt(x, y, method=method)
+    automatic = icikt.ici_kt(x, y, diagnostics=True)
+    assert automatic.diagnostics is not None
+    assert automatic.diagnostics.method == method
+    assert automatic == icikt.ici_kt(x, y, method=method, diagnostics=True)
     assert automatic.pvalue != icikt.ici_kt(x, y, method=other).pvalue
 
 
@@ -586,12 +615,12 @@ def test_continuity_correction() -> None:
     x = np.array([1, 2, 3, 4, 5], dtype=float)
     y = np.array([1, 3, 2, 5, 4], dtype=float)
     assert icikt.ici_kt(x, y, continuity=True) == icikt.ici_kt(x, y)
-    assert dataclasses.astuple(
+    assert _statistics(
         icikt.ici_kt(x, y, method="asymptotic", continuity=True)
     ) == pytest.approx((0.6, math.erfc(0.5 * math.sqrt(3)), 1, 1))
 
     balanced = np.array([2, 4, 1, 3], dtype=float)
-    assert dataclasses.astuple(
+    assert _statistics(
         icikt.ici_kt(x[:4], balanced, method="asymptotic", continuity=True)
     ) == (0, 1, 1, 1)
 

@@ -391,6 +391,15 @@ Added
   features without another mask. Extended the independent pair checks
   and R fixtures to cover completeness in both perspectives and both
   diagonal modes.
+- Added ``diagnostics=True`` to ``ici_kt()``. Read ``result.diagnostics`` for
+  the retained and complete feature counts, concordant and discordant
+  pair counts, marginal and joint ties, raw and adjusted scores, variance,
+  z-score, and the method used for the p-value. Counts remain available
+  when tau is undefined. Exact tests report the uncorrected score and
+  use the permutation distribution for the p-value. The diagnostics
+  reuse the native counts without a second comparison. Checked the counts
+  by direct enumeration, the variance against all permutations of small
+  tied samples, and the z-scores against R's ``cor.test()``.
 
 Changed
 ~~~~~~~

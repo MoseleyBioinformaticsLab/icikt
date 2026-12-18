@@ -121,7 +121,7 @@ def _check_pair(
     y: Sequence[float],
     perspective: Literal["global", "local"],
 ) -> _PairCounts:
-    """Account for every feature pair and check the public coefficients."""
+    """Check the reported counts and coefficients against direct enumeration."""
     counts = _count_pairs(x, y, perspective)
     comparable = counts.concordant + counts.discordant
     tied = counts.x_ties + counts.y_ties - counts.joint_ties
@@ -131,7 +131,23 @@ def _check_pair(
         np.array(x, dtype=float),
         np.array(y, dtype=float),
         perspective=perspective,
+        diagnostics=True,
     )
+    details = result.diagnostics
+    assert details is not None
+    reported = _PairCounts(
+        details.concordant,
+        details.discordant,
+        details.x_ties,
+        details.y_ties,
+        details.joint_ties,
+        details.retained,
+        details.complete,
+    )
+    assert reported == counts, (x, y)
+    assert details.total_pairs == comparable + tied
+    assert details.score == counts.concordant - counts.discordant
+    assert details.adjusted_score == details.score
     tau, maximum = result.tau, result.tau_max
     assert (tau, maximum) == pytest.approx(
         counts.coefficients(), rel=1e-12, abs=1e-15, nan_ok=True
@@ -183,6 +199,35 @@ def test_jointly_missing_tie() -> None:
     assert local_counts == _PairCounts(0, 1, 0, 0, 0, 2, 2)
     assert global_counts.coefficients() == pytest.approx((3 / 5, 1))
     assert local_counts.coefficients() == (-1, 1)
+
+
+@pytest.mark.parametrize(
+    "y, score, adjusted",
+    [
+        ([1, 1, 1, 2, 3], 7, 6),
+        ([3, 2, 1, 1, 1], -4, -3),
+        ([1, 1, 2, 2, 1], 0, 0),
+    ],
+    ids=["positive", "negative", "balanced"],
+)
+def test_score_variance(y: list[int], score: int, adjusted: int) -> None:
+    """Check the tie correction against the full permutation distribution."""
+    x = [1, 1, 1, 2, 3]
+    scores = []
+    for order in itertools.permutations(y):
+        counts = _count_pairs(x, order, "global")
+        scores.append(counts.concordant - counts.discordant)
+    variance = np.var(scores)
+    result = icikt.ici_kt(
+        np.array(x), np.array(y), continuity=True, diagnostics=True
+    )
+    details = result.diagnostics
+    assert details is not None
+    assert details.method == "asymptotic"
+    assert details.score == score
+    assert details.adjusted_score == adjusted
+    assert details.variance == pytest.approx(variance, rel=1e-14)
+    assert details.z_score == pytest.approx(adjusted / math.sqrt(variance))
 
 
 @pytest.mark.parametrize("alternative", ["two-sided", "less", "greater"])

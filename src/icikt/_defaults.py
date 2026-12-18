@@ -49,3 +49,4 @@ WORKERS: Final = 1
 METHOD: Final = "auto"
 ALTERNATIVE: Final = "two-sided"
 CONTINUITY: Final = False
+DIAGNOSTICS: Final = False

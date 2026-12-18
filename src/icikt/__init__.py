@@ -44,12 +44,14 @@ from icikt._censoring import test_left_censorship
 from icikt._correlations import ici_kendalltau
 from icikt._correlations import ici_kt
 from icikt._results import ICIKendallTauResult
+from icikt._results import ICIKtDiagnostics
 from icikt._results import ICIKtResult
 from icikt._results import LeftCensorshipResult
 from icikt.version import __version__
 
 __all__ = [
     "ICIKendallTauResult",
+    "ICIKtDiagnostics",
     "ICIKtResult",
     "LeftCensorshipResult",
     "__version__",

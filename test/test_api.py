@@ -135,6 +135,8 @@ def test_result_annotations(result: type) -> None:
     for name in fields:
         if name == "samples":
             assert typing.get_origin(hints[name]) is tuple
+        elif name == "diagnostics":
+            assert hints[name] == icikt.ICIKtDiagnostics | None
         elif name == "class_counts":
             assert typing.get_origin(hints[name]) is dict
         elif name in ("trials", "successes"):

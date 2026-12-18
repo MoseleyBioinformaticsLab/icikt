@@ -20,8 +20,6 @@ Add
 Add
 ~~~
 
-- Expose optional diagnostics from ``ici_kt()`` for pair and tie counts,
-  adjusted score, variance, and test statistic.
 - Support ``include_only`` selection by one or several samples, paired
   sequences, or a two-column table. Distinguish all pairs involving a
   sample from explicitly listed pairs. Cover reversed pairs, duplicates,

@@ -15,6 +15,8 @@ Results
 
 .. autoclass:: ICIKtResult
 
+.. autoclass:: ICIKtDiagnostics
+
 .. autoclass:: ICIKendallTauResult
 
 Left censoring
