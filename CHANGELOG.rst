@@ -670,6 +670,10 @@ Changed
   routines and matrix operations, including Pearson and Spearman
   inference. The plan calls for adopting even small, reproducible
   speedups before comparing threads with processes.
+- Used structural pattern matching in both correlation reshaping
+  functions to select coefficients and labels together. This removed
+  repeated type checks when rebuilding matrices from long tables.
+  The accepted inputs and returned values are unchanged.
 
 Removed
 ~~~~~~~

@@ -115,24 +115,21 @@ def cor_matrix_to_long(
         ValueError: If the input is not two-dimensional or either axis
             has missing, repeated, or incorrectly sized labels.
     """
-    if isinstance(matrix, _results.ICIKendallTauResult):
-        values = matrix.cor
-        rows = columns = matrix.samples
-    elif isinstance(matrix, _results.KendallTauResult):
-        values = matrix.tau
-        rows = columns = matrix.samples
-    elif isinstance(matrix, _results.CorrelationTestResult):
-        values = matrix.rho
-        rows = columns = matrix.samples
-    elif isinstance(matrix, _results.CorrelationMatrix):
-        values = matrix.cor
-        rows, columns = matrix.rows, matrix.columns
-    else:
-        values, labels = _validation.sample_matrix(matrix)
-        height, width = values.shape
-        columns = labels if labels is not None else tuple(range(width))
-        default = columns if height == width else range(height)
-        rows = tuple(getattr(matrix, "index", default))
+    match matrix:
+        case (
+            _results.ICIKendallTauResult(cor=values)
+            | _results.KendallTauResult(tau=values)
+            | _results.CorrelationTestResult(rho=values)
+        ):
+            rows = columns = matrix.samples
+        case _results.CorrelationMatrix(cor=values):
+            rows, columns = matrix.rows, matrix.columns
+        case _:
+            values, labels = _validation.sample_matrix(matrix)
+            height, width = values.shape
+            columns = labels if labels is not None else tuple(range(width))
+            default = columns if height == width else range(height)
+            rows = tuple(getattr(matrix, "index", default))
     if values.shape != (len(rows), len(columns)):
         raise ValueError("Matrix shape must match the row and column labels")
     if _axis(rows) != rows or _axis(columns) != columns:
@@ -186,48 +183,40 @@ def long_to_cor_matrix(
             differ, labels are missing, or an ordered pair is repeated.
     """
     is_square = _validation.boolean_option(is_square, name="is_square")
-    if isinstance(
-        table, (_results.CorrelationTable, _results.ICIKendallTauTable)
-    ):
-        first, second, values = table.s1, table.s2, table.cor
-    elif isinstance(table, _results.KendallTauTable):
-        first, second, values = table.s1, table.s2, table.tau
-    elif isinstance(table, _results.CorrelationTestTable):
-        first, second, values = table.s1, table.s2, table.rho
-    else:
-        names = tuple(
-            table
-            if isinstance(table, Mapping)
-            else getattr(table, "columns", ())
-        )
-        if any(names.count(name) != 1 for name in ("s1", "s2", "cor")):
-            raise ValueError(
-                "Expected one column each named 's1', 's2', and 'cor'"
-            )
-        if isinstance(table["s1"], (str, bytes)) or isinstance(
-            table["s2"], (str, bytes)
+    axes = None
+    match table:
+        case _results.CorrelationTable(s1=first, s2=second, cor=values):
+            axes = table.rows, table.columns
+        case (
+            _results.ICIKendallTauTable(cor=values)
+            | _results.KendallTauTable(tau=values)
+            | _results.CorrelationTestTable(rho=values)
         ):
-            raise TypeError("s1 and s2 must be columns of labels")
-        first, second = tuple(table["s1"]), tuple(table["s2"])
-        values = np.asarray(table["cor"])
+            first, second = table.s1, table.s2
+            if is_square:
+                axes = table.samples, table.samples
+        case _:
+            names = tuple(
+                table
+                if isinstance(table, Mapping)
+                else getattr(table, "columns", ())
+            )
+            if any(names.count(name) != 1 for name in ("s1", "s2", "cor")):
+                raise ValueError(
+                    "Expected one column each named 's1', 's2', and 'cor'"
+                )
+            if isinstance(table["s1"], (str, bytes)) or isinstance(
+                table["s2"], (str, bytes)
+            ):
+                raise TypeError("s1 and s2 must be columns of labels")
+            first, second = tuple(table["s1"]), tuple(table["s2"])
+            values = np.asarray(table["cor"])
     if len(first) != len(second) or values.shape != (len(first),):
         raise ValueError("s1, s2, and cor must be columns of equal length")
     if values.dtype.kind not in "iuf":
         raise TypeError("cor must have an integer or floating-point dtype")
 
-    if isinstance(table, _results.CorrelationTable):
-        rows, columns = table.rows, table.columns
-    elif is_square and isinstance(
-        table,
-        (
-            _results.ICIKendallTauTable,
-            _results.KendallTauTable,
-            _results.CorrelationTestTable,
-        ),
-    ):
-        rows = columns = table.samples
-    else:
-        rows, columns = _axis(first), _axis(second)
+    rows, columns = axes if axes is not None else (_axis(first), _axis(second))
     if is_square:
         rows = columns = _axis(itertools.chain(rows, columns))
     row_index = {label: i for i, label in enumerate(rows)}
