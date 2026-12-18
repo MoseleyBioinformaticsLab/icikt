@@ -45,16 +45,16 @@ import math
 import multiprocessing
 from multiprocessing import shared_memory
 import os
-from typing import Any, Final, Literal, TypeAlias, TypeVar
+from typing import Any, Literal, TypeAlias, TypeVar
 
 import numpy as np
 from numpy.typing import NDArray
 
+from icikt import _defaults
+
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 _Result = TypeVar("_Result")
 _Comparison: TypeAlias = Callable[[NDArray[_Real], NDArray[_Real]], _Result]
-
-_TASKS_PER_WORKER: Final = 64
 
 
 @functools.lru_cache(maxsize=1)
@@ -121,7 +121,8 @@ def map_pairs(
 
         processes = (os.cpu_count() or 1) if workers == "all" else workers
         if chunk_size == "auto":
-            chunk_size = math.ceil(len(pairs) / (_TASKS_PER_WORKER * processes))
+            tasks = _defaults.TASKS_PER_WORKER * processes
+            chunk_size = math.ceil(len(pairs) / tasks)
         with multiprocessing.get_context("spawn").Pool(processes) as pool:
             results = pool.map(compute_pair, pairs, chunksize=chunk_size)
             pool.close()

@@ -34,11 +34,12 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Analysis defaults shared by the Python and command-line interfaces."""
+"""Defaults for the Python and command-line interfaces."""
 
 import math
 from typing import Final
 
+DATA_FORMAT: Final = "csv"
 MISSING_MARKERS: Final = (math.nan, math.inf, 0)
 USE: Final = "everything"
 PAIR_PERSPECTIVE: Final = "local"
@@ -46,7 +47,9 @@ MATRIX_PERSPECTIVE: Final = "global"
 SCALE_MAX: Final = True
 RELATIVE_DIAGONAL: Final = True
 RETURN_MATRIX: Final = True
+IS_SQUARE: Final = True
 CHUNK_SIZE: Final = "auto"
+TASKS_PER_WORKER: Final = 64
 WORKERS: Final = 1
 METHOD: Final = "auto"
 ALTERNATIVE: Final = "two-sided"

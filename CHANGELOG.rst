@@ -647,6 +647,9 @@ Changed
   including about 1 s of pool startup. Heavier comparisons, such as
   1,770 pairs of 20,000 features, take as long as before. Pass a
   positive integer to set the size as before.
+- Centralized the defaults for square matrix reconstruction, CSV input,
+  and automatic chunking. The CLI help and process pool now share the
+  same target of 64 tasks per worker. All three values are unchanged.
 
 Removed
 ~~~~~~~

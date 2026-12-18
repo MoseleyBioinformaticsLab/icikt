@@ -46,6 +46,7 @@ from typing import Any, Protocol, TypeAlias
 import numpy as np
 from numpy.typing import NDArray
 
+from icikt import _defaults
 from icikt import _results
 from icikt import _validation
 
@@ -150,7 +151,7 @@ def long_to_cor_matrix(
         | _NamedTable
     ),
     *,
-    is_square: bool | np.bool_ = True,
+    is_square: bool | np.bool_ = _defaults.IS_SQUARE,
 ) -> _results.CorrelationMatrix:
     """Reconstruct a correlation matrix from labeled pairs.
 

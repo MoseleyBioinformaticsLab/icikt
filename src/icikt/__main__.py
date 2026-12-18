@@ -62,7 +62,8 @@ Usage:
 Options:
     -h, --help                 Show this help message.
     --version                  Print the installed version.
-    --data-format=<format>     Headerless csv or tsv input [default: csv].
+    --data-format=<format>     Headerless csv or tsv input
+                               [default: {_defaults.DATA_FORMAT}].
     --replace=<globalNA>       Comma-separated missing-value markers
                                (None or an empty value disables replacement)
                                [default: {_DEFAULT_REPLACE}].
@@ -74,9 +75,9 @@ Options:
     --diag=<diagGood>          Show relative sample completeness
                                on the diagonal
                                [default: {_defaults.RELATIVE_DIAGONAL}].
-    --chunk=<chunkSize>        Positive number of pairs per worker task
-                               or auto for about 64 tasks per worker
-                               [default: {_defaults.CHUNK_SIZE}].
+    --chunk=<chunkSize>        Positive number of pairs per task or auto
+                               for about {_defaults.TASKS_PER_WORKER} tasks
+                               per worker [default: {_defaults.CHUNK_SIZE}].
     --output=<outname>         Path prefix for the four output CSV files.
     --include=<index>          Compare only pairs involving this zero-based
                                column index. Negative indices count from
