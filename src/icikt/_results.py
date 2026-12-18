@@ -153,6 +153,27 @@ class ICIKendallTauResult:
     compared: NDArray[np.bool_]
 
 
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class PairwiseCompletenessResult:
+    """Symmetric sample-by-sample matrices from :func:`pairwise_completeness`.
+
+    The matrices follow input column order. Unselected entries are zero.
+    Use ``compared`` to distinguish skipped pairs from measured zeros.
+
+    Attributes:
+        samples: Column labels of a table or zero-based positions of an array.
+        missingness: Number of features marked missing in at least one sample.
+        completeness: Fraction of all features unmarked in both samples.
+            NaN for selected pairs when the input has no features.
+        compared: Boolean matrix that is true for each selected pair.
+    """
+
+    samples: tuple[Hashable, ...]
+    missingness: NDArray[np.intp]
+    completeness: NDArray[np.float64]
+    compared: NDArray[np.bool_]
+
+
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class LeftCensorshipResult:
     """Counts and p-value from :func:`test_left_censorship`.

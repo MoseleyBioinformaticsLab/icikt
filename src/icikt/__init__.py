@@ -43,10 +43,12 @@ private modules that implement them can change without notice.
 from icikt._censoring import test_left_censorship
 from icikt._correlations import ici_kendalltau
 from icikt._correlations import ici_kt
+from icikt._missing import pairwise_completeness
 from icikt._results import ICIKendallTauResult
 from icikt._results import ICIKtDiagnostics
 from icikt._results import ICIKtResult
 from icikt._results import LeftCensorshipResult
+from icikt._results import PairwiseCompletenessResult
 from icikt.version import __version__
 
 __all__ = [
@@ -54,8 +56,10 @@ __all__ = [
     "ICIKtDiagnostics",
     "ICIKtResult",
     "LeftCensorshipResult",
+    "PairwiseCompletenessResult",
     "__version__",
     "ici_kendalltau",
     "ici_kt",
+    "pairwise_completeness",
     "test_left_censorship",
 ]

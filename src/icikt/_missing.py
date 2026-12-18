@@ -44,6 +44,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 from icikt import _defaults
+from icikt import _results
+from icikt import _selection
 from icikt import _validation
 
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
@@ -90,6 +92,86 @@ def missing_value_mask(
             missing_mask |= data == marker
 
     return missing_mask
+
+
+def pairwise_completeness(
+    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    *,
+    global_na: _validation.Markers = _defaults.MISSING_MARKERS,
+    include_only: (
+        _selection.ColumnSelection | _selection.LabelSelection | None
+    ) = None,
+) -> _results.PairwiseCompletenessResult:
+    """Count missing features and measure completeness for pairs of samples.
+
+    A feature counts as missing once if either or both samples match a
+    missing marker. Completeness is the fraction of all features unmarked
+    in both samples. A selected diagonal entry measures the fraction
+    unmarked in that sample. No correlations are computed.
+
+    With the default markers, completeness agrees with the global
+    perspective of :func:`ici_kendalltau` wherever tau is defined. The
+    local perspective drops jointly missing features from the denominator.
+    This function also gives a fraction for constant or entirely missing
+    samples, even when tau is undefined.
+
+    Args:
+        data_matrix: Two-dimensional integer or floating-point NumPy array
+            or labeled table, with features in rows and samples in columns.
+            A table must have unique column labels. The input is unchanged.
+        global_na: Missing markers, by default NaN, both signs of infinity,
+            and zero. Only marked entries count as missing. If NaN is
+            omitted, NaNs count as observed here even though Kendall
+            comparisons still treat them as missing.
+        include_only: Select samples or explicit pairs as in
+            :func:`ici_kendalltau` with ``diag_good=False``. By default,
+            compare every pair including each sample with itself.
+
+    Returns:
+        Sample labels, missing counts, completeness fractions, and the
+        pairs that were compared.
+
+    Raises:
+        TypeError: If the data, markers, or selection have unsupported types.
+        ValueError: If the input, markers, or selection have invalid shapes,
+            or the input table repeats a sample label.
+        IndexError: If a selected column index is out of bounds.
+        KeyError: If a selected label is absent from the table.
+    """
+    values, labels = _validation.sample_matrix(data_matrix)
+    features, size = values.shape
+    first, second = _selection.column_pairs(
+        size, include_only, include_diagonal=True, labels=labels
+    )
+    mask = missing_value_mask(values, global_na)
+    columns = [
+        int.from_bytes(row, "little") for row in np.packbits(mask.T, axis=1)
+    ]
+    counts = np.fromiter(
+        (
+            (columns[i] | columns[j]).bit_count()
+            for i, j in zip(first, second, strict=True)
+        ),
+        dtype=np.intp,
+        count=first.size,
+    )
+    fractions = (
+        (features - counts) / features
+        if features
+        else np.full(counts.shape, np.nan)
+    )
+    missingness = np.zeros((size, size), dtype=np.intp)
+    completeness = np.zeros((size, size))
+    compared = np.zeros((size, size), dtype=bool)
+    missingness[first, second] = missingness[second, first] = counts
+    completeness[first, second] = completeness[second, first] = fractions
+    compared[first, second] = compared[second, first] = True
+    return _results.PairwiseCompletenessResult(
+        samples=labels if labels is not None else tuple(range(size)),
+        missingness=missingness,
+        completeness=completeness,
+        compared=compared,
+    )
 
 
 def as_float64(data: NDArray[_Real]) -> NDArray[np.float64]:

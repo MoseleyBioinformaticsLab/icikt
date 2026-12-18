@@ -59,6 +59,12 @@ from icikt import _missing
 from icikt import _selection
 from icikt import _validation
 
+_MATRIX_FUNCTIONS = (
+    icikt.ici_kendalltau,
+    icikt.pairwise_completeness,
+    icikt.test_left_censorship,
+)
+
 
 def _statistics(result: icikt.ICIKtResult) -> tuple[float, float, float, float]:
     """Collect the four statistics shared by all pair results."""
@@ -80,6 +86,7 @@ def test_default_missing_markers() -> None:
     """Default markers must be immutable across calls and analyses."""
     for function, parameter in (
         (icikt.ici_kendalltau, "global_na"),
+        (icikt.pairwise_completeness, "global_na"),
         (icikt.test_left_censorship, "global_na"),
         (_missing.missing_value_mask, "markers"),
     ):
@@ -102,7 +109,7 @@ def test_default_missing_markers() -> None:
 def test_invalid_marker_collection(
     markers: object, error: type[Exception]
 ) -> None:
-    for analyze in (icikt.ici_kendalltau, icikt.test_left_censorship):
+    for analyze in _MATRIX_FUNCTIONS:
         with pytest.raises(error, match="global_na"):
             analyze(np.ones((3, 2)), global_na=markers)
 
@@ -124,7 +131,7 @@ def test_invalid_marker_in_generator(marker: object) -> None:
     """Report the offending position before modifying data or starting work."""
     data = np.array([[0.0, 1], [2, 3], [4, 5]])
     original = data.copy()
-    for analyze in (icikt.ici_kendalltau, icikt.test_left_censorship):
+    for analyze in _MATRIX_FUNCTIONS:
         with pytest.raises(TypeError, match=r"global_na\[1\]"):
             analyze(data, global_na=iter([0, marker]))
         np.testing.assert_array_equal(data, original)
@@ -918,7 +925,7 @@ def test_worker_preserves_shared_values() -> None:
 @pytest.mark.parametrize("shape", [(), (3,), (3, 2, 1)])
 def test_invalid_matrix_shape(shape: tuple[int, ...]) -> None:
     """Reject missing or extra axes before consuming missing markers."""
-    for analyze in (icikt.ici_kendalltau, icikt.test_left_censorship):
+    for analyze in _MATRIX_FUNCTIONS:
         markers = iter([0.0])
         with pytest.raises(ValueError, match="two-dimensional") as error:
             analyze(np.zeros(shape), global_na=markers)
@@ -939,7 +946,7 @@ def test_unsupported_dtype(dtype: str) -> None:
     assert str(data.dtype) in str(error.value)
     with pytest.raises(TypeError, match="y must have"):
         icikt.ici_kt(valid, data[:, 1], perspective="local")
-    for analyze in (icikt.ici_kendalltau, icikt.test_left_censorship):
+    for analyze in _MATRIX_FUNCTIONS:
         with pytest.raises(TypeError, match="data_matrix must have") as error:
             analyze(data, global_na=[])
         assert str(data.dtype) in str(error.value)
@@ -949,7 +956,7 @@ def test_nonarray_inputs() -> None:
     """Report the offending argument before reading NumPy attributes."""
     with pytest.raises(TypeError, match="x must be a NumPy array"):
         icikt.ici_kt([1, 2], np.arange(2))
-    for analyze in (icikt.ici_kendalltau, icikt.test_left_censorship):
+    for analyze in _MATRIX_FUNCTIONS:
         with pytest.raises(
             TypeError, match="data_matrix must be a NumPy array"
         ):

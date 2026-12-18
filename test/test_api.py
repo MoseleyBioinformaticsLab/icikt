@@ -54,10 +54,16 @@ def _is_array(hint: object) -> bool:
     return typing.get_origin(hint) in (NDArray, np.ndarray)
 
 
-_FUNCTIONS = (icikt.ici_kt, icikt.ici_kendalltau, icikt.test_left_censorship)
+_FUNCTIONS = (
+    icikt.ici_kt,
+    icikt.ici_kendalltau,
+    icikt.pairwise_completeness,
+    icikt.test_left_censorship,
+)
 _RESULTS = (
     icikt.ICIKtResult,
     icikt.ICIKendallTauResult,
+    icikt.PairwiseCompletenessResult,
     icikt.LeftCensorshipResult,
 )
 
@@ -116,9 +122,10 @@ def test_option_choices() -> None:
     [
         (icikt.ici_kt, icikt.ICIKtResult),
         (icikt.ici_kendalltau, icikt.ICIKendallTauResult),
+        (icikt.pairwise_completeness, icikt.PairwiseCompletenessResult),
         (icikt.test_left_censorship, icikt.LeftCensorshipResult),
     ],
-    ids=["pair", "matrix", "censoring"],
+    ids=["pair", "matrix", "completeness", "censoring"],
 )
 def test_return_annotations(
     function: typing.Callable[..., object], result: type

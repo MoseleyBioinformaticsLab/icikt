@@ -224,7 +224,12 @@ def test_invalid_label_selection(
 
 
 @pytest.mark.parametrize(
-    "analyze", [icikt.ici_kendalltau, icikt.test_left_censorship]
+    "analyze",
+    [
+        icikt.ici_kendalltau,
+        icikt.pairwise_completeness,
+        icikt.test_left_censorship,
+    ],
 )
 def test_repeated_labels(analyze: Any) -> None:
     """Refuse to guess which of two equally labeled samples is meant."""

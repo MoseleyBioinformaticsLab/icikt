@@ -143,6 +143,27 @@ def test_matrix(
     assert result.compared.all()
 
 
+def test_pairwise_completeness(r_reference: dict[str, Any]) -> None:
+    """Compare R's fractions and long-form counts, including the diagonal."""
+    case = r_reference["matrices"]
+    expected = case["standalone"]
+    data = pd.DataFrame(case["data"], columns=expected["labels"], dtype=float)
+    result = icikt.pairwise_completeness(data)
+    assert result.samples == tuple(data.columns)
+    assert result.compared.all()
+    np.testing.assert_allclose(
+        result.completeness, expected["completeness"], rtol=1e-12
+    )
+    for row in expected["counts"]:
+        i = result.samples.index(row["s1"])
+        j = result.samples.index(row["s2"])
+        assert (
+            result.missingness[i, j]
+            == result.missingness[j, i]
+            == row["missingness"]
+        )
+
+
 def test_missing_markers(r_reference: dict[str, Any]) -> None:
     """Replace zero, infinities, and custom markers in both perspectives.
 

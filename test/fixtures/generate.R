@@ -29,6 +29,13 @@ matrices$relative <- list(
   scaled = ici_kendalltau(samples),
   unscaled = ici_kendalltau(samples, scale_max = FALSE)
 )
+matrices$standalone <- list(
+  labels = colnames(samples),
+  completeness = pairwise_completeness(samples),
+  counts = pairwise_completeness(samples, return_matrix = FALSE)[
+    c("s1", "s2", "missingness")
+  ]
+)
 for (scaling in names(matrices$relative)) {
   matrices$relative[[scaling]] <- matrices$relative[[scaling]][statistics]
 }

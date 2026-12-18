@@ -1,0 +1,138 @@
+# A modified Clear BSD License
+#
+# Copyright (c) 2021, Praneeth S. Bhatt, Robert M. Flight, Hunter N.B. Moseley
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted (subject to the limitations in the disclaimer
+# below) provided that the following conditions are met:
+#
+# * Redistributions of source code must retain the above copyright notice, this
+#   list of conditions and the following disclaimer.
+#
+# * Redistributions in binary form must reproduce the above copyright notice,
+#   this list of conditions and the following disclaimer in the documentation
+#   and/or other materials provided with the distribution.
+#
+# * Neither the name of the copyright holder nor the names of its contributors
+#   may be used to endorse or promote products derived from this software
+#   without specific prior written permission.
+#
+# * If the source code is used in a published work, then proper citation of the
+#   source code must be included with the published work.
+#
+# NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED BY
+# THIS LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+# CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+# LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+# PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+# CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+# EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+# PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+# BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+# IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+#
+"""Check missing counts and completeness independently of Kendall's tau."""
+
+import dataclasses
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import icikt
+
+pytestmark = pytest.mark.filterwarnings("error")
+
+
+def test_completeness_denominator() -> None:
+    """One shared gap and two separate gaps leave two complete features."""
+    data = np.array([[0, 0], [1, 0], [0, 2], [3, 4], [5, 6]])
+    result = icikt.pairwise_completeness(data)
+    assert result.samples == (0, 1)
+    assert result.missingness.dtype == np.intp
+    assert result.completeness.dtype == np.float64
+    assert result.compared.dtype == bool
+    np.testing.assert_array_equal(result.missingness, [[2, 3], [3, 2]])
+    np.testing.assert_array_equal(result.completeness, [[0.6, 0.4], [0.4, 0.6]])
+    global_result = icikt.ici_kendalltau(data, diag_good=False)
+    np.testing.assert_array_equal(
+        result.completeness, global_result.completeness
+    )
+    local = icikt.ici_kendalltau(data, perspective="local", diag_good=False)
+    np.testing.assert_array_equal(local.completeness, [[1, 0.5], [0.5, 1]])
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        result.missingness = result.completeness
+
+
+@pytest.mark.parametrize("features", [1, 7, 8, 9, 65, 1025])
+def test_counts_on_strided_input(features: int) -> None:
+    """Check every cell against direct counts across byte boundaries."""
+    rng = np.random.default_rng(features)
+    data = rng.choice([0, 1, 2, np.nan, np.inf, -np.inf], size=(features, 14))
+    values = data[::-1, ::2]
+    values.flags.writeable = False
+    original = values.copy()
+    result = icikt.pairwise_completeness(values)
+    missing = (values == 0) | ~np.isfinite(values)
+    for i, x in enumerate(missing.T):
+        for j, y in enumerate(missing.T):
+            count = np.count_nonzero(x | y)
+            assert result.missingness[i, j] == count
+            assert result.completeness[i, j] == (features - count) / features
+    np.testing.assert_array_equal(values, original)
+
+
+def test_selected_pairs() -> None:
+    """Skipped entries can share a zero with a fully missing pair."""
+    data = pd.DataFrame({"a": [1, 1], "b": [2, 0], "c": [0, 0]})
+    result = icikt.pairwise_completeness(
+        data, include_only=(["a", "c", "a"], ["a", "b", "b"])
+    )
+    assert result.samples == ("a", "b", "c")
+    np.testing.assert_array_equal(
+        result.compared, [[1, 1, 0], [1, 0, 1], [0, 1, 0]]
+    )
+    np.testing.assert_array_equal(
+        result.missingness, [[0, 1, 0], [1, 0, 2], [0, 2, 0]]
+    )
+    np.testing.assert_array_equal(
+        result.completeness, [[1, 0.5, 0], [0.5, 0, 0], [0, 0, 0]]
+    )
+
+
+def test_custom_markers() -> None:
+    """Only entries matching the requested markers count as missing."""
+    data = np.array([[np.nan, 0], [-99, -99], [np.inf, -np.inf], [3, 4]])
+    result = icikt.pairwise_completeness(data, global_na=iter([-99, np.inf]))
+    np.testing.assert_array_equal(result.missingness, 2)
+    np.testing.assert_array_equal(result.completeness, 0.5)
+    unmarked = icikt.pairwise_completeness(data, global_na=())
+    np.testing.assert_array_equal(unmarked.missingness, 0)
+    np.testing.assert_array_equal(unmarked.completeness, 1)
+
+
+def test_no_features() -> None:
+    data = np.empty((0, 2))
+    result = icikt.pairwise_completeness(data, include_only=[1])
+    np.testing.assert_array_equal(result.compared, [[0, 1], [1, 1]])
+    np.testing.assert_array_equal(result.missingness, 0)
+    np.testing.assert_array_equal(
+        result.completeness, [[0, np.nan], [np.nan, np.nan]]
+    )
+
+
+@pytest.mark.parametrize("size", [0, 1, 3])
+def test_empty_selection(size: int) -> None:
+    result = icikt.pairwise_completeness(np.ones((3, size)), include_only=[])
+    for matrix in (result.compared, result.missingness, result.completeness):
+        assert matrix.shape == (size, size)
+        assert not matrix.any()
+
+
+def test_one_sample() -> None:
+    result = icikt.pairwise_completeness(np.array([[1], [0], [3]]))
+    np.testing.assert_array_equal(result.missingness, [[1]])
+    np.testing.assert_array_equal(result.completeness, [[2 / 3]])

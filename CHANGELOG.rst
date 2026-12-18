@@ -415,6 +415,13 @@ Added
   ``([0], [1, 2])`` selects the same pairs as ``([0, 0], [1, 2])``.
   Verified both forms against R and tested empty selections and labels
   containing hyphens.
+- Added ``pairwise_completeness()`` to count missing features and report
+  the fraction of all features observed in both samples. The result
+  includes sample labels, selected diagonals, and a ``compared`` mask.
+  Only markers in ``global_na`` count as missing. Packed each sample's
+  mask into bits to count shared gaps once without computing correlations
+  or starting workers. Verified counts and fractions against R and
+  tested how local filtering changes the denominator in ``ici_kendalltau()``.
 
 Changed
 ~~~~~~~

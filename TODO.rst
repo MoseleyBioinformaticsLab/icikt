@@ -20,14 +20,11 @@ Add
 Add
 ~~~
 
-- Add standalone ``pairwise_completeness()`` with missing counts and
-  fractions over all features, including the diagonal. Check agreement
-  with global ICI results where defined and test the different denominator
-  after local filtering.
 - Return the sample-by-feature ``keep`` mask and elapsed time from
-  ``ici_kendalltau()``. Offer a long table as a typed result
-  with sample identifiers and one record per comparison. Mark skipped
-  and undefined comparisons as the matrices do.
+  ``ici_kendalltau()``.
+- Offer typed long tables from both ``ici_kendalltau()`` and
+  ``pairwise_completeness()`` with sample identifiers and one record per
+  comparison. Mark skipped and undefined comparisons as the matrices do.
 - Support ``cor_matrix_2_long_df()`` and ``long_df_2_cor_matrix()``
   workflows. Round-trip full and triangular inputs, preserve asymmetric
   values and labels, and allow rectangular output. Define how to handle

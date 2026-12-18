@@ -113,6 +113,10 @@ then appear in ``samples`` and select samples in ``include_only``. The same
 analysis can be run from the command-line interface given the file path for
 the data along with several optional parameters (more in docs/tutorial).
 
+Use ``icikt.pairwise_completeness(data)`` to get missing counts and
+completeness without computing correlations. It uses all features as
+the denominator, even when both samples lack the same feature.
+
 Running through command line :
 
 .. code:: bash
