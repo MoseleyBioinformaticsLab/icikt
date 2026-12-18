@@ -67,8 +67,8 @@ Breaking changes
   ``compared`` is true, for example ``matrices.raw[matrices.compared]``.
 
 - Moved dependency declarations from ``requirements.txt`` to ``pyproject.toml``.
-  Raised the minimum versions of NumPy to 2.0, SciPy to 1.13, and Cython
-  to 3.0.10. To install from a checkout, run ``python -m pip install .``
+  Raised the minimum versions of NumPy to 2.0 and Cython to 3.0.10. To
+  install from a checkout, run ``python -m pip install .``
   in place of ``pip install -r requirements.txt``.
 - Removed import-time compilation and the empty ``icikt.kendall_dis``
   fallback. If the compiled extension cannot load, icikt now raises an
@@ -201,10 +201,10 @@ Breaking changes
   ``trials``, ``successes``, and ``pvalue`` by name. ``class_counts``
   maps each class label to its trials and successes, in order of first
   appearance. Without trials, including data without missing values, the
-  p-value is NaN with every supported SciPy version. SciPy 1.13 used to
-  raise ``ValueError`` and later versions returned NaN. R returns NULL
-  for complete data and fails in ``binom.test()`` otherwise. For the
-  proportion and its confidence interval, pass the counts to SciPy.
+  p-value is NaN. Version 1.x raised ``ValueError`` with SciPy 1.13 and
+  returned NaN with later versions. R returns NULL for complete data and
+  fails in ``binom.test()`` otherwise. For the proportion and its
+  confidence interval, install SciPy and pass it the counts.
   ``icikt leftCensor`` prints the new result.
 
   .. code:: python
@@ -576,6 +576,24 @@ Removed
 - Removed the empty ``.gitkeep`` files from ``docs``, ``src/icikt``, and
   ``test``, which all hold tracked files, and the packaging rule that
   kept the one in ``src/icikt`` out of wheels.
+- Dropped SciPy from the runtime requirements, so NumPy is the only
+  numerical dependency. ``test_left_censorship()`` computes its upper
+  binomial tail in the package instead of calling
+  ``scipy.stats.binom.sf()``. Terms beyond the mode are summed largest
+  first, and every 64th term comes from Loader's saddle-point expansion
+  instead of the ratio recurrence. For every count of up to 1,500
+  trials, p-values agree with exact fractions within a relative
+  ``8.5e-16 * max(1, -log(p))``: 7e-16 above 0.1, 3e-14 down to 1e-19,
+  and 4e-13 for the smallest normal values. SciPy 1.18 erred by up to
+  9e-15 above 0.1 and 9e-14 down to 1e-19, and it returned zero for
+  tails as large as 4e-254 from 1,075 trials. Up to a billion trials,
+  p-values stay within 6e-14 of 40-digit mpmath references, where SciPy
+  erred by up to 6e-11. The tail takes at most 0.8 ms at a million
+  trials and 26 ms at a billion, against about 0.1 ms with SciPy. The
+  medians that produce a hundred million trials take about 4 s. Code that
+  relied on icikt to install SciPy must now require it directly. The CI
+  run with minimum versions now pins only NumPy 2.0.0, and the Ruff
+  import conventions for SciPy modules were removed.
 
 Fixed
 ~~~~~

@@ -16,7 +16,7 @@ Reporting bugs and requesting features
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 For a bug report, include the output of ``icikt --version``, your operating
-system, Python, NumPy, and SciPy versions, and a minimal example. Give the
+system, Python and NumPy versions, and a minimal example. Give the
 expected and observed results and any traceback or CLI output. For a build
 failure, include the installation command and the first compiler error.
 
@@ -84,7 +84,7 @@ Use absolute imports and the same 80-column limit as for Python.
 
 Use LF line endings and wrap comments and docstrings at 80 columns.
 Import modules and qualify their members, for example ``import numpy as np``
-and ``from scipy import stats``. Use type annotations and Google-style
+and ``from icikt import _missing``. Use type annotations and Google-style
 docstrings. Keep public keyword names stable when renaming local variables.
 Describe array shapes, the meaning of each axis, missing-value handling,
 and return values in public docstrings.

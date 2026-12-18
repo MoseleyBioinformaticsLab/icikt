@@ -65,7 +65,7 @@ Dependencies
 
 A ✓ marks a tested platform. CI covers Python 3.10 through 3.15 on Linux
 and Python 3.10 and 3.15 on macOS and Windows. On Linux, Python 3.10
-also runs with the minimum supported versions of NumPy and SciPy.
+also runs with the minimum supported version of NumPy.
 
 .. list-table::
    :header-rows: 1
@@ -83,7 +83,6 @@ also runs with the minimum supported versions of NumPy and SciPy.
      - ✓
      - | ``docopt>=0.6.2,<0.7``
        | ``numpy>=2.0,<3.0``
-       | ``scipy>=1.13,<2.0``
    * - | Source build
        | Compiled extension
      - ✓

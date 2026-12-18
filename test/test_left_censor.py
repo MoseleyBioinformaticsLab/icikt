@@ -89,7 +89,7 @@ def test_left_censor(data_dir: pathlib.Path) -> None:
     assert result.class_counts == {"A": (1900, 1520)}
     assert (result.trials, result.successes) == (1900, 1520)
     tail = sum(math.comb(1900, k) for k in range(1520, 1901)) / 2**1900
-    assert result.pvalue == pytest.approx(tail, rel=1e-10, abs=0)
+    assert result.pvalue == pytest.approx(tail, rel=1e-12, abs=0)
 
 
 @pytest.mark.parametrize("order", [[0, 1, 2, 3], [2, 0, 3, 1]])

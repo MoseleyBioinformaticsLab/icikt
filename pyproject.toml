@@ -13,7 +13,6 @@ description = "Information-content-informed Kendall tau correlation for data wit
 dependencies = [
   "docopt>=0.6.2,<0.7",
   "numpy>=2.0,<3.0",
-  "scipy>=1.13,<2.0",
 ]
 readme = { file = "README.rst", content-type = "text/x-rst" }
 requires-python = ">=3.10"
@@ -221,6 +220,7 @@ order-by-type = false
 banned-from = [
   "dataclasses",
   "datetime",
+  "icikt._binomial",
   "icikt._censoring",
   "icikt._correlations",
   "icikt._defaults",
@@ -235,8 +235,6 @@ banned-from = [
   "numpy",
   "pandas",
   "pathlib",
-  "scipy.sparse",
-  "scipy.stats",
   "types",
   "unittest.mock",
 ]
@@ -244,8 +242,6 @@ banned-from = [
 [tool.ruff.lint.flake8-import-conventions.aliases]
 numpy = "np"
 pandas = "pd"
-"scipy.sparse" = "sparse"
-"scipy.stats" = "stats"
 "unittest.mock" = "mock"
 
 [tool.ruff.lint.pydocstyle]

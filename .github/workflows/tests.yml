@@ -46,7 +46,7 @@ jobs:
         with:
           command: >-
             python -m pip install ${{ inputs.install_args }}
-            ${{ matrix.dependencies == 'minimum' && 'numpy==2.0.0 scipy==1.13.0' || '' }}
+            ${{ matrix.dependencies == 'minimum' && 'numpy==2.0.0' || '' }}
           attempt_limit: 5
           attempt_delay: 10000
       - name: Check dependencies
@@ -57,10 +57,9 @@ jobs:
           from importlib.machinery import ExtensionFileLoader
 
           import numpy
-          import scipy
           from icikt import _discordance
 
-          print(f"NumPy {numpy.__version__}, SciPy {scipy.__version__}")
+          print(f"NumPy {numpy.__version__}")
           print(_discordance.__file__)
           assert isinstance(_discordance.__spec__.loader, ExtensionFileLoader)
       - name: Run tests

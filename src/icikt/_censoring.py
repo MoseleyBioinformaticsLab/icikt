@@ -44,8 +44,8 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats
 
+from icikt import _binomial
 from icikt import _defaults
 from icikt import _missing
 from icikt import _results
@@ -119,11 +119,7 @@ def test_left_censorship(
     return _results.LeftCensorshipResult(
         trials=trials,
         successes=successes,
-        pvalue=(
-            float(stats.binom.sf(successes - 1, trials, 0.5))
-            if trials
-            else math.nan
-        ),
+        pvalue=_binomial.upper_tail(successes, trials) if trials else math.nan,
         class_counts=class_counts,
     )
 
