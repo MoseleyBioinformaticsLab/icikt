@@ -75,6 +75,7 @@ Options:
                                on the diagonal
                                [default: {_defaults.RELATIVE_DIAGONAL}].
     --chunk=<chunkSize>        Positive number of pairs per worker task
+                               or auto for about 64 tasks per worker
                                [default: {_defaults.CHUNK_SIZE}].
     --output=<outname>         Path prefix for the four output CSV files.
     --include=<index>          Compare only pairs involving this zero-based
@@ -153,14 +154,6 @@ def main() -> None:
 
     if args["iciktArray"]:
         try:
-            chunk_size = int(args["--chunk"])
-        except ValueError:
-            logging.error(
-                "Invalid --chunk %r. Use a positive integer.", args["--chunk"]
-            )
-            sys.exit(1)
-
-        try:
             _validation.validate_choice(
                 args["--mode"], _validation.Perspective, name="--mode"
             )
@@ -170,9 +163,11 @@ def main() -> None:
             relative_diagonal = _validation.boolean_option(
                 args["--diag"], name="--diag", parse_text=True
             )
-            chunk_size = _validation.positive_count(chunk_size, name="--chunk")
-            workers = _validation.worker_count(
-                args["--nprocess"], name="--nprocess", parse_text=True
+            chunk_size = _validation.count_or_keyword(
+                args["--chunk"], "auto", name="--chunk", parse_text=True
+            )
+            workers = _validation.count_or_keyword(
+                args["--nprocess"], "all", name="--nprocess", parse_text=True
             )
             selection = args["--include"]
             if selection is not None:

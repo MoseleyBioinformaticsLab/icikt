@@ -751,22 +751,32 @@ def test_invalid_execution_count(
     execute.assert_not_called()
 
 
-@pytest.mark.parametrize("workers", ["0", "2", "invalid", "ALL"])
-def test_invalid_worker_string(workers: str) -> None:
-    """Accept no worker string except "all" and never fall back silently."""
-    with mock.patch.object(_execution, "map_pairs") as execute:
-        with pytest.raises(ValueError, match="workers.*positive integer"):
-            icikt.ici_kendalltau(np.ones((3, 2)), workers=workers)
-    execute.assert_not_called()
+@pytest.mark.parametrize(
+    "option, keyword", [("workers", "all"), ("chunk_size", "auto")]
+)
+@pytest.mark.parametrize("value", ["0", "2", "invalid", "ALL", "AUTO"])
+def test_invalid_count_string(option: str, keyword: str, value: str) -> None:
+    """Accept only the option's keyword as a string, without fallback."""
+    other = "auto" if keyword == "all" else "all"
+    for text in (value, other):
+        with mock.patch.object(_execution, "map_pairs") as execute:
+            with pytest.raises(
+                ValueError, match=rf"{option}.*positive integer or '{keyword}'"
+            ):
+                icikt.ici_kendalltau(np.ones((3, 2)), **{option: text})
+        execute.assert_not_called()
 
 
 @pytest.mark.parametrize(
-    "workers, expected", [("all", 4), (2, 2), (np.uint64(3), 3)]
+    "workers, cpus, expected",
+    [("all", 4, 4), ("all", None, 1), (2, 4, 2), (np.uint64(3), 4, 3)],
 )
-def test_pool_counts(workers: int | str, expected: int) -> None:
+def test_pool_counts(
+    workers: int | str, cpus: int | None, expected: int
+) -> None:
     """Pass resolved integer counts to the pool without launching every CPU."""
     with (
-        mock.patch.object(os, "cpu_count", return_value=4),
+        mock.patch.object(os, "cpu_count", return_value=cpus),
         mock.patch.object(multiprocessing, "get_context") as context,
     ):
         pool = context.return_value.Pool.return_value.__enter__.return_value
@@ -777,6 +787,26 @@ def test_pool_counts(workers: int | str, expected: int) -> None:
 
     context.return_value.Pool.assert_called_once_with(expected)
     assert pool.map.call_args.kwargs["chunksize"] == 2
+
+
+@pytest.mark.parametrize(
+    "samples, workers, expected",
+    [(3, 4, 1), (30, 2, 4), (30, 1, 7), (200, "all", 78)],
+)
+def test_automatic_chunk_size(
+    samples: int, workers: int | str, expected: int
+) -> None:
+    """Split the pairs into about 64 tasks per worker by default."""
+    pairs = samples * (samples - 1) // 2
+    with (
+        mock.patch.object(os, "cpu_count", return_value=4),
+        mock.patch.object(multiprocessing, "get_context") as context,
+    ):
+        pool = context.return_value.Pool.return_value.__enter__.return_value
+        pool.map.return_value = [(1.0, 1.0, 1.0)] * pairs
+        icikt.ici_kendalltau(np.ones((3, samples)), workers=workers)
+
+    assert pool.map.call_args.kwargs["chunksize"] == expected
 
 
 def test_concurrent_matrix_calls() -> None:
@@ -1059,7 +1089,9 @@ def test_self_pair_with_relative_diagonal(
             ValueError,
         ),
         (
-            lambda: _validation.worker_count("2.5", name="w", parse_text=True),
+            lambda: _validation.count_or_keyword(
+                "2.5", "all", name="w", parse_text=True
+            ),
             ValueError,
         ),
         (

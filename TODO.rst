@@ -82,10 +82,6 @@ Add
 Change
 ~~~~~~
 
-- Replace the default of one pair per task. Task transfer costs about
-  0.2 ms per pair and outweighs the comparisons: with four workers,
-  19,900 pairs took 5.8 s for 1,000 features but 2.3 s with 100 pairs
-  per task, and 4.8 s against 1.5 s for 20 features.
 - Provide a serial path that avoids a process pool and shared memory.
   Use it as the reference for parallel results and for small workloads.
 - Generate only requested comparisons and process them in bounded batches.

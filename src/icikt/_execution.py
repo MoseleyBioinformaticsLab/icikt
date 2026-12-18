@@ -41,10 +41,11 @@ from __future__ import annotations
 from collections.abc import Callable
 import contextlib
 import functools
+import math
 import multiprocessing
 from multiprocessing import shared_memory
 import os
-from typing import Any, Literal, TypeAlias, TypeVar
+from typing import Any, Final, Literal, TypeAlias, TypeVar
 
 import numpy as np
 from numpy.typing import NDArray
@@ -52,6 +53,8 @@ from numpy.typing import NDArray
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 _Result = TypeVar("_Result")
 _Comparison: TypeAlias = Callable[[NDArray[_Real], NDArray[_Real]], _Result]
+
+_TASKS_PER_WORKER: Final = 64
 
 
 @functools.lru_cache(maxsize=1)
@@ -81,12 +84,15 @@ def map_pairs(
     *,
     compare: _Comparison[_Result],
     workers: int | Literal["all"],
-    chunk_size: int,
+    chunk_size: int | Literal["auto"],
 ) -> list[_Result]:
     """Return one result per row of column indices, in the supplied order.
 
     The comparison must be picklable by spawned workers. The parent owns
     the shared copy of the numeric matrix until the pool shuts down.
+    Sending a task costs about 0.2 ms, so ``"auto"`` splits the pairs
+    into about 64 tasks per worker. Each task then amortizes the transfer,
+    while the last tasks still finish close together.
     """
     if data.dtype.hasobject:
         raise TypeError("Cannot share a matrix containing Python objects")
@@ -111,6 +117,8 @@ def map_pairs(
             dtype=data.dtype,
         )
 
-        processes = os.cpu_count() if workers == "all" else workers
+        processes = (os.cpu_count() or 1) if workers == "all" else workers
+        if chunk_size == "auto":
+            chunk_size = math.ceil(len(pairs) / (_TASKS_PER_WORKER * processes))
         with multiprocessing.get_context("spawn").Pool(processes) as pool:
             return pool.map(compute_pair, pairs, chunksize=chunk_size)

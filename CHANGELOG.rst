@@ -519,6 +519,15 @@ Changed
   Against a 200-bit reference for the same z, ``math.erfc()`` erred by
   at most 1.8e-13 and ``ndtr()`` by 2.3e-13, both from rounding
   ``z / sqrt(2)``.
+- ``ici_kendalltau()`` and the ``--chunk`` option now default to
+  ``"auto"``, which splits the pairs into about 64 tasks per worker,
+  instead of one pair per task. Sending a task costs about 0.2 ms, which
+  outweighed comparisons of short samples. Results and their order are
+  unchanged. With four workers, 19,900 pairs took 1.2 s instead of 5.1 s
+  for 20 features and 1.9 s instead of 3.7 to 5.4 s for 1,000 features,
+  including about 1 s of pool startup. Heavier comparisons, such as
+  1,770 pairs of 20,000 features, take as long as before. Pass a
+  positive integer to set the size as before.
 
 Removed
 ~~~~~~~

@@ -321,6 +321,7 @@ def test_invalid_sample_file(
         ("--nprocess", "invalid"),
         ("--nprocess", "2.5"),
         ("--chunk", "-1"),
+        ("--chunk", "all"),
     ],
 )
 def test_invalid_count(

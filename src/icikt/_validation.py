@@ -48,6 +48,7 @@ from typing import (
     SupportsIndex,
     TypeAlias,
     TypeGuard,
+    TypeVar,
 )
 
 import numpy as np
@@ -58,6 +59,8 @@ Method: TypeAlias = Literal["auto", "asymptotic", "exact"]
 Alternative: TypeAlias = Literal["two-sided", "less", "greater"]
 Marker: TypeAlias = int | float | np.integer[Any] | np.floating[Any]
 Markers: TypeAlias = Iterable[Marker]
+
+_Keyword = TypeVar("_Keyword", bound=str)
 
 
 @runtime_checkable
@@ -343,15 +346,21 @@ def positive_count(value: SupportsIndex, *, name: str) -> int:
     return count
 
 
-def worker_count(
-    value: int | str, *, name: str, parse_text: bool = False
-) -> int | Literal["all"]:
-    """Accept a positive count or ``"all"``, optionally parsing CLI text."""
+def count_or_keyword(
+    value: SupportsIndex | str,
+    keyword: _Keyword,
+    *,
+    name: str,
+    parse_text: bool = False,
+) -> int | _Keyword:
+    """Accept a positive count or ``keyword``, optionally parsing CLI text."""
     if not isinstance(value, str):
         return positive_count(value, name=name)
-    if value == "all":
-        return "all"
-    message = f"Invalid {name} {value!r}. Use a positive integer or 'all'."
+    if value == keyword:
+        return keyword
+    message = (
+        f"Invalid {name} {value!r}. Use a positive integer or {keyword!r}."
+    )
     if not parse_text:
         raise ValueError(message)
     try:

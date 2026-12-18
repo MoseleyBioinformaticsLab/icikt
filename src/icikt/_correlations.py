@@ -157,7 +157,7 @@ def ici_kendalltau(
     alternative: _validation.Alternative = _defaults.ALTERNATIVE,
     continuity: _Boolean = _defaults.CONTINUITY,
     workers: int | Literal["all"] = _defaults.WORKERS,
-    chunk_size: int = _defaults.CHUNK_SIZE,
+    chunk_size: int | Literal["auto"] = _defaults.CHUNK_SIZE,
 ) -> _results.ICIKendallTauResult:
     """Calculate pairwise correlations between columns of a sample matrix.
 
@@ -197,7 +197,8 @@ def ici_kendalltau(
         alternative: Alternative hypothesis, as in :func:`ici_kt`.
         continuity: Continuity correction, as in :func:`ici_kt`.
         workers: Positive worker count or ``"all"`` for all available CPUs.
-        chunk_size: Positive number of sample pairs per worker task.
+        chunk_size: Positive number of sample pairs per worker task, or
+            ``"auto"`` for about 64 tasks per worker.
 
     Returns:
         Sample labels, output correlations, raw tau-b values, p-values,
@@ -229,8 +230,10 @@ def ici_kendalltau(
     values, labels = _validation.sample_matrix(data_matrix)
     scale_max = _validation.boolean_option(scale_max, name="scale_max")
     relative_diagonal = _validation.boolean_option(diag_good, name="diag_good")
-    workers = _validation.worker_count(workers, name="workers")
-    chunk_size = _validation.positive_count(chunk_size, name="chunk_size")
+    workers = _validation.count_or_keyword(workers, "all", name="workers")
+    chunk_size = _validation.count_or_keyword(
+        chunk_size, "auto", name="chunk_size"
+    )
     size = values.shape[1]
     selection = (
         include_only
