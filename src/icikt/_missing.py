@@ -38,7 +38,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Final, TypeAlias
+from typing import Any, Final, Literal, overload, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -94,6 +94,44 @@ def missing_value_mask(
     return missing_mask
 
 
+@overload
+def pairwise_completeness(
+    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    *,
+    global_na: _validation.Markers = ...,
+    include_only: (
+        _selection.ColumnSelection | _selection.LabelSelection | None
+    ) = ...,
+    return_matrix: Literal[True] = ...,
+) -> _results.PairwiseCompletenessResult: ...
+
+
+@overload
+def pairwise_completeness(
+    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    *,
+    global_na: _validation.Markers = ...,
+    include_only: (
+        _selection.ColumnSelection | _selection.LabelSelection | None
+    ) = ...,
+    return_matrix: Literal[False],
+) -> _results.PairwiseCompletenessTable: ...
+
+
+@overload
+def pairwise_completeness(
+    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    *,
+    global_na: _validation.Markers = ...,
+    include_only: (
+        _selection.ColumnSelection | _selection.LabelSelection | None
+    ) = ...,
+    return_matrix: bool | np.bool_,
+) -> (
+    _results.PairwiseCompletenessResult | _results.PairwiseCompletenessTable
+): ...
+
+
 def pairwise_completeness(
     data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
     *,
@@ -101,7 +139,8 @@ def pairwise_completeness(
     include_only: (
         _selection.ColumnSelection | _selection.LabelSelection | None
     ) = None,
-) -> _results.PairwiseCompletenessResult:
+    return_matrix: bool | np.bool_ = _defaults.RETURN_MATRIX,
+) -> _results.PairwiseCompletenessResult | _results.PairwiseCompletenessTable:
     """Count missing features and measure completeness for pairs of samples.
 
     A feature counts as missing once if either or both samples match a
@@ -126,19 +165,26 @@ def pairwise_completeness(
         include_only: Select samples or explicit pairs as in
             :func:`ici_kendalltau` with ``diag_good=False``. By default,
             compare every pair including each sample with itself.
+        return_matrix: Return square matrices by default. Pass False
+            for one row per selected pair, with self-comparisons last.
 
     Returns:
         Sample labels, missing counts, completeness fractions, and the
-        pairs that were compared.
+        pairs that were compared, as a :class:`PairwiseCompletenessResult`
+        or :class:`PairwiseCompletenessTable`.
 
     Raises:
-        TypeError: If the data, markers, or selection have unsupported types.
+        TypeError: If the data, markers, or selection have unsupported types
+            or ``return_matrix`` is not a boolean.
         ValueError: If the input, markers, or selection have invalid shapes,
             or the input table repeats a sample label.
         IndexError: If a selected column index is out of bounds.
         KeyError: If a selected label is absent from the table.
     """
     values, labels = _validation.sample_matrix(data_matrix)
+    return_matrix = _validation.boolean_option(
+        return_matrix, name="return_matrix"
+    )
     features, size = values.shape
     first, second = _selection.column_pairs(
         size, include_only, include_diagonal=True, labels=labels
@@ -160,6 +206,16 @@ def pairwise_completeness(
         if features
         else np.full(counts.shape, np.nan)
     )
+    samples = labels if labels is not None else tuple(range(size))
+    if not return_matrix:
+        return _results.PairwiseCompletenessTable(
+            samples=samples,
+            s1=tuple(samples[i] for i in first),
+            s2=tuple(samples[i] for i in second),
+            missingness=counts,
+            completeness=fractions,
+            compared=np.ones(first.size, dtype=bool),
+        )
     missingness = np.zeros((size, size), dtype=np.intp)
     completeness = np.zeros((size, size))
     compared = np.zeros((size, size), dtype=bool)
@@ -167,7 +223,7 @@ def pairwise_completeness(
     completeness[first, second] = completeness[second, first] = fractions
     compared[first, second] = compared[second, first] = True
     return _results.PairwiseCompletenessResult(
-        samples=labels if labels is not None else tuple(range(size)),
+        samples=samples,
         missingness=missingness,
         completeness=completeness,
         compared=compared,

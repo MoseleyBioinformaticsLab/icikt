@@ -44,6 +44,7 @@ PAIR_PERSPECTIVE: Final = "local"
 MATRIX_PERSPECTIVE: Final = "global"
 SCALE_MAX: Final = True
 RELATIVE_DIAGONAL: Final = True
+RETURN_MATRIX: Final = True
 CHUNK_SIZE: Final = "auto"
 WORKERS: Final = 1
 METHOD: Final = "auto"

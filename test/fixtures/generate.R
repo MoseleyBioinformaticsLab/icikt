@@ -33,7 +33,7 @@ matrices$standalone <- list(
   labels = colnames(samples),
   completeness = pairwise_completeness(samples),
   counts = pairwise_completeness(samples, return_matrix = FALSE)[
-    c("s1", "s2", "missingness")
+    c("s1", "s2", "missingness", "completeness")
   ]
 )
 for (scaling in names(matrices$relative)) {
@@ -84,6 +84,9 @@ matrices$selection <- list(
   include = include,
   result = ici_kendalltau(selection, include_only = include)[statistics],
   pairs = pairs,
+  long = ici_kendalltau(selection, include_only = pairs, return_matrix = FALSE)$cor[
+    c("s1", "s2", statistics)
+  ],
   explicit = explicit
 )
 

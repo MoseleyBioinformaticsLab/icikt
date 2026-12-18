@@ -38,7 +38,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Iterable
+from collections.abc import Hashable, Sequence
 import dataclasses
 from typing import Any, Literal
 
@@ -163,6 +163,47 @@ class ICIKendallTauResult:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class ICIKendallTauTable:
+    """Long-form results from :func:`ici_kendalltau`.
+
+    Each selected pair appears once in input column order, with the
+    earlier sample first. Diagonal rows come last. Skipped pairs are
+    absent. Undefined statistics are NaN, as in :class:`ICIKendallTauResult`.
+    Each statistic is a one-dimensional array aligned with ``s1`` and ``s2``.
+
+    Attributes:
+        samples: All column labels or zero-based positions in input order.
+        s1: First sample identifier in each row.
+        s2: Second sample identifier in each row.
+        cor: Output correlations, scaled if requested.
+        raw: Kendall's tau-b.
+        pvalue: P-values for the chosen method and alternative.
+        tau_max: Upper bounds on tau-b given the ties.
+        completeness: Fraction of retained features observed in both samples.
+        compared: True for computed pairs, including self-comparisons.
+            False for the relative diagonal rows added for every sample
+            with ``diag_good=True``. Their values follow the same rules as
+            the matrix diagonal.
+        keep: Boolean mask of unmarked entries, one row per input sample
+            and one column per feature, before local filtering.
+        run_time: Elapsed seconds for comparisons, including worker
+            startup and shutdown.
+    """
+
+    samples: tuple[Hashable, ...]
+    s1: tuple[Hashable, ...]
+    s2: tuple[Hashable, ...]
+    cor: NDArray[np.float64]
+    raw: NDArray[np.float64]
+    pvalue: NDArray[np.float64]
+    tau_max: NDArray[np.float64]
+    completeness: NDArray[np.float64]
+    compared: NDArray[np.bool_]
+    keep: NDArray[np.bool_]
+    run_time: float
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
 class PairwiseCompletenessResult:
     """Symmetric sample-by-sample matrices from :func:`pairwise_completeness`.
 
@@ -178,6 +219,33 @@ class PairwiseCompletenessResult:
     """
 
     samples: tuple[Hashable, ...]
+    missingness: NDArray[np.intp]
+    completeness: NDArray[np.float64]
+    compared: NDArray[np.bool_]
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class PairwiseCompletenessTable:
+    """Long-form results from :func:`pairwise_completeness`.
+
+    Each selected pair appears once in input column order, with the
+    earlier sample first. Self-comparisons come last. Skipped pairs are
+    absent. Counts and fractions are one-dimensional arrays aligned
+    with ``s1`` and ``s2``.
+
+    Attributes:
+        samples: All column labels or zero-based positions in input order.
+        s1: First sample identifier in each row.
+        s2: Second sample identifier in each row.
+        missingness: Number of features marked missing in at least one sample.
+        completeness: Fraction of all features unmarked in both samples.
+            NaN when the input has no features.
+        compared: Boolean array, true for every row.
+    """
+
+    samples: tuple[Hashable, ...]
+    s1: tuple[Hashable, ...]
+    s2: tuple[Hashable, ...]
     missingness: NDArray[np.intp]
     completeness: NDArray[np.float64]
     compared: NDArray[np.bool_]
@@ -204,17 +272,18 @@ class LeftCensorshipResult:
     class_counts: dict[Hashable, tuple[int, int]]
 
 
-def matrix_result(
+def kendall_result(
     samples: tuple[Hashable, ...],
     pairs: NDArray[np.integer[Any]],
-    results: Iterable[tuple[float, float, float, float]],
+    results: Sequence[tuple[float, float, float, float]],
     *,
     scale_max: bool,
     relative_diagonal: bool,
+    return_matrix: bool,
     keep: NDArray[np.bool_],
     run_time: float,
-) -> ICIKendallTauResult:
-    """Place each pair's statistics symmetrically and derive the output.
+) -> ICIKendallTauResult | ICIKendallTauTable:
+    """Scale the compared pairs before adding relative diagonal entries.
 
     Args:
         samples: Sample labels in column order.
@@ -224,26 +293,37 @@ def matrix_result(
         scale_max: Divide the output by the largest non-NaN maximum tau
             among compared pairs, if any, before filling the diagonal.
         relative_diagonal: Fill the diagonal from counts of unmarked features.
+        return_matrix: Place pairs symmetrically in matrices if true,
+            or keep them in comparison order in a long table.
         keep: Unmarked entries with one row per sample.
         run_time: Elapsed seconds for the comparisons.
 
     Returns:
-        The matrices in sample order.
+        The requested matrices or long table.
     """
     size = len(samples)
-    raw, pvalue, tau_max, completeness = (
-        np.zeros((size, size)) for _ in range(4)
-    )
-    compared = np.zeros((size, size), dtype=bool)
-
-    for (first, second), (tau, p_value, maximum, fraction) in zip(
-        pairs.T, results, strict=True
-    ):
-        raw[first, second] = raw[second, first] = tau
-        pvalue[first, second] = pvalue[second, first] = p_value
-        tau_max[first, second] = tau_max[second, first] = maximum
-        completeness[first, second] = completeness[second, first] = fraction
-        compared[first, second] = compared[second, first] = True
+    count = pairs.shape[1]
+    if return_matrix:
+        raw, pvalue, tau_max, completeness = (
+            np.zeros((size, size)) for _ in range(4)
+        )
+        compared = np.zeros((size, size), dtype=bool)
+        for (first, second), (tau, p_value, maximum, fraction) in zip(
+            pairs.T, results, strict=True
+        ):
+            raw[first, second] = raw[second, first] = tau
+            pvalue[first, second] = pvalue[second, first] = p_value
+            tau_max[first, second] = tau_max[second, first] = maximum
+            completeness[first, second] = completeness[second, first] = fraction
+            compared[first, second] = compared[second, first] = True
+    else:
+        length = count + (size if relative_diagonal else 0)
+        rows = np.zeros((length, 4))
+        if count:
+            rows[:count] = results
+        raw, pvalue, tau_max, completeness = rows.T
+        compared = np.zeros(length, dtype=bool)
+        compared[:count] = True
 
     cor = raw.copy()
     maxima = tau_max[compared]
@@ -256,13 +336,30 @@ def matrix_result(
         relative = (
             observed_counts / largest if largest else np.full(size, np.nan)
         )
-        np.fill_diagonal(cor, relative)
-        np.fill_diagonal(raw, relative)
-        np.fill_diagonal(pvalue, 0)
-        np.fill_diagonal(tau_max, 1)
-        np.fill_diagonal(
-            completeness,
-            observed_counts / feature_count if feature_count else np.nan,
+        diagonal = (
+            np.diag_indices(size) if return_matrix else slice(count, None)
+        )
+        cor[diagonal] = raw[diagonal] = relative
+        pvalue[diagonal] = 0
+        tau_max[diagonal] = 1
+        completeness[diagonal] = (
+            observed_counts / feature_count if feature_count else np.nan
+        )
+
+    if not return_matrix:
+        extra = samples if relative_diagonal else ()
+        return ICIKendallTauTable(
+            samples=samples,
+            s1=tuple(samples[i] for i in pairs[0]) + extra,
+            s2=tuple(samples[i] for i in pairs[1]) + extra,
+            cor=cor,
+            raw=raw,
+            pvalue=pvalue,
+            tau_max=tau_max,
+            completeness=completeness,
+            compared=compared,
+            keep=keep,
+            run_time=run_time,
         )
 
     return ICIKendallTauResult(

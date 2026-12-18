@@ -19,12 +19,16 @@ Results
 
 .. autoclass:: ICIKendallTauResult
 
+.. autoclass:: ICIKendallTauTable
+
 Pairwise completeness
 ---------------------
 
 .. autofunction:: pairwise_completeness
 
 .. autoclass:: PairwiseCompletenessResult
+
+.. autoclass:: PairwiseCompletenessTable
 
 Left censoring
 --------------

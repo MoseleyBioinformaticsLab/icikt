@@ -19,7 +19,7 @@ extensions = [
     "sphinx.ext.githubpages",
 ]
 
-autodoc_type_aliases = {"_Boolean": "bool | numpy.bool_"}
+autodoc_typehints = "none"
 
 templates_path = ["_templates"]
 

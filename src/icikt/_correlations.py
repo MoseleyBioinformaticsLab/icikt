@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import functools
 from time import perf_counter
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal, overload, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -160,6 +160,66 @@ def _compare_columns(
     return statistics
 
 
+@overload
+def ici_kendalltau(
+    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    *,
+    global_na: _validation.Markers = ...,
+    perspective: _validation.Perspective = ...,
+    scale_max: _Boolean = ...,
+    diag_good: _Boolean = ...,
+    include_only: (
+        _selection.ColumnSelection | _selection.LabelSelection | None
+    ) = ...,
+    method: _validation.Method = ...,
+    alternative: _validation.Alternative = ...,
+    continuity: _Boolean = ...,
+    workers: int | Literal["all"] = ...,
+    chunk_size: int | Literal["auto"] = ...,
+    return_matrix: Literal[True] = ...,
+) -> _results.ICIKendallTauResult: ...
+
+
+@overload
+def ici_kendalltau(
+    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    *,
+    global_na: _validation.Markers = ...,
+    perspective: _validation.Perspective = ...,
+    scale_max: _Boolean = ...,
+    diag_good: _Boolean = ...,
+    include_only: (
+        _selection.ColumnSelection | _selection.LabelSelection | None
+    ) = ...,
+    method: _validation.Method = ...,
+    alternative: _validation.Alternative = ...,
+    continuity: _Boolean = ...,
+    workers: int | Literal["all"] = ...,
+    chunk_size: int | Literal["auto"] = ...,
+    return_matrix: Literal[False],
+) -> _results.ICIKendallTauTable: ...
+
+
+@overload
+def ici_kendalltau(
+    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    *,
+    global_na: _validation.Markers = ...,
+    perspective: _validation.Perspective = ...,
+    scale_max: _Boolean = ...,
+    diag_good: _Boolean = ...,
+    include_only: (
+        _selection.ColumnSelection | _selection.LabelSelection | None
+    ) = ...,
+    method: _validation.Method = ...,
+    alternative: _validation.Alternative = ...,
+    continuity: _Boolean = ...,
+    workers: int | Literal["all"] = ...,
+    chunk_size: int | Literal["auto"] = ...,
+    return_matrix: _Boolean,
+) -> _results.ICIKendallTauResult | _results.ICIKendallTauTable: ...
+
+
 def ici_kendalltau(
     data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
     *,
@@ -175,7 +235,8 @@ def ici_kendalltau(
     continuity: _Boolean = _defaults.CONTINUITY,
     workers: int | Literal["all"] = _defaults.WORKERS,
     chunk_size: int | Literal["auto"] = _defaults.CHUNK_SIZE,
-) -> _results.ICIKendallTauResult:
+    return_matrix: _Boolean = _defaults.RETURN_MATRIX,
+) -> _results.ICIKendallTauResult | _results.ICIKendallTauTable:
     """Calculate pairwise correlations between columns of a sample matrix.
 
     In scripts, call this function under ``if __name__ == "__main__"``
@@ -227,11 +288,14 @@ def ici_kendalltau(
         workers: Positive worker count or ``"all"`` for all available CPUs.
         chunk_size: Positive number of sample pairs per worker task, or
             ``"auto"`` for about 64 tasks per worker.
+        return_matrix: Return square matrices by default. Pass False for
+            one row per selected pair, followed by the relative diagonal
+            for all samples when ``diag_good=True``.
 
     Returns:
-        Sample labels, output correlations, raw tau-b values, p-values,
-        maximum tau values, completeness, the pairs that were compared,
-        the unmarked entries of each sample, and comparison time in seconds.
+        Pairwise statistics, sample labels, the unmarked entries of each
+        sample, and comparison time in seconds, as an
+        :class:`ICIKendallTauResult` or :class:`ICIKendallTauTable`.
 
     Raises:
         ValueError: If the perspective, method, or alternative is invalid,
@@ -246,8 +310,8 @@ def ici_kendalltau(
         TypeError: If the input does not hold integer or floating-point
             values, the selection has an unsupported type, index sequences
             contain noninteger values, ``global_na`` is not an iterable of
-            numeric scalars, ``scale_max``, ``diag_good``, or
-            ``continuity`` is not a boolean, or the worker count or chunk
+            numeric scalars, ``scale_max``, ``diag_good``, ``return_matrix``,
+            or ``continuity`` is not a boolean, or the worker count or chunk
             size has an unsupported type.
         IndexError: If a column index falls outside the input columns.
         KeyError: If a table has no sample with a selected label.
@@ -259,6 +323,9 @@ def ici_kendalltau(
     values, labels = _validation.sample_matrix(data_matrix)
     scale_max = _validation.boolean_option(scale_max, name="scale_max")
     relative_diagonal = _validation.boolean_option(diag_good, name="diag_good")
+    return_matrix = _validation.boolean_option(
+        return_matrix, name="return_matrix"
+    )
     workers = _validation.count_or_keyword(workers, "all", name="workers")
     chunk_size = _validation.count_or_keyword(
         chunk_size, "auto", name="chunk_size"
@@ -290,12 +357,13 @@ def ici_kendalltau(
     run_time = perf_counter() - start if pair_results else 0.0
     del prepared
 
-    return _results.matrix_result(
+    return _results.kendall_result(
         labels if labels is not None else tuple(range(size)),
         pairs,
         pair_results,
         scale_max=scale_max,
         relative_diagonal=relative_diagonal,
+        return_matrix=return_matrix,
         keep=np.logical_not(missing_mask, out=missing_mask).T,
         run_time=run_time,
     )

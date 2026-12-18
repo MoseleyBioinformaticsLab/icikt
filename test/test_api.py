@@ -63,7 +63,9 @@ _FUNCTIONS = (
 _RESULTS = (
     icikt.ICIKtResult,
     icikt.ICIKendallTauResult,
+    icikt.ICIKendallTauTable,
     icikt.PairwiseCompletenessResult,
+    icikt.PairwiseCompletenessTable,
     icikt.LeftCensorshipResult,
 )
 
@@ -121,16 +123,22 @@ def test_option_choices() -> None:
     ("function", "result"),
     [
         (icikt.ici_kt, icikt.ICIKtResult),
-        (icikt.ici_kendalltau, icikt.ICIKendallTauResult),
-        (icikt.pairwise_completeness, icikt.PairwiseCompletenessResult),
+        (
+            icikt.ici_kendalltau,
+            icikt.ICIKendallTauResult | icikt.ICIKendallTauTable,
+        ),
+        (
+            icikt.pairwise_completeness,
+            icikt.PairwiseCompletenessResult | icikt.PairwiseCompletenessTable,
+        ),
         (icikt.test_left_censorship, icikt.LeftCensorshipResult),
     ],
     ids=["pair", "matrix", "completeness", "censoring"],
 )
 def test_return_annotations(
-    function: typing.Callable[..., object], result: type
+    function: typing.Callable[..., object], result: type | types.UnionType
 ) -> None:
-    assert typing.get_type_hints(function)["return"] is result
+    assert typing.get_type_hints(function)["return"] == result
 
 
 @pytest.mark.parametrize("result", _RESULTS, ids=lambda r: r.__name__)
@@ -140,7 +148,7 @@ def test_result_annotations(result: type) -> None:
     fields = [field.name for field in dataclasses.fields(result)]
     assert list(hints) == fields
     for name in fields:
-        if name == "samples":
+        if name in ("samples", "s1", "s2"):
             assert typing.get_origin(hints[name]) is tuple
         elif name == "diagnostics":
             assert hints[name] == icikt.ICIKtDiagnostics | None

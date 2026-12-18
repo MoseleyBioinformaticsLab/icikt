@@ -20,9 +20,6 @@ Add
 Add
 ~~~
 
-- Offer typed long tables from both ``ici_kendalltau()`` and
-  ``pairwise_completeness()`` with sample identifiers and one record per
-  comparison. Mark skipped and undefined comparisons as the matrices do.
 - Support ``cor_matrix_2_long_df()`` and ``long_df_2_cor_matrix()``
   workflows. Round-trip full and triangular inputs, preserve asymmetric
   values and labels, and allow rectangular output. Define how to handle
@@ -60,9 +57,8 @@ Change
 
 - Provide a serial path that avoids a process pool and shared memory.
   Use it as the reference for parallel results and for small workloads.
-- Generate only requested comparisons and process them in bounded batches.
-  Avoid allocating every pair, collecting every worker result, or building
-  square matrices when callers request selected pairs in long form.
+- Generate and process requested comparisons in bounded batches. Avoid
+  allocating every pair or collecting every worker result at once.
 - Evaluate reusing per-column masks, ranks, and sort orders. Verify that
   local removal of shared missing rows and pairwise deletion still give
   the correct tie counts and effective sample sizes.

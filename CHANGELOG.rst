@@ -429,6 +429,15 @@ Added
   with default and custom markers. ``run_time`` measures comparison time
   in seconds, including worker startup and shutdown, and is zero for
   an empty selection.
+- Added ``return_matrix=False`` to ``ici_kendalltau()`` and
+  ``pairwise_completeness()``. The typed long tables identify each pair
+  by ``s1`` and ``s2`` in input column order. They omit skipped pairs,
+  preserve undefined values as NaN, and put diagonal rows last.
+  ``compared`` distinguishes actual self-comparisons from relative
+  diagonals. Built both tables without square result matrices and
+  checked row order and statistics against R and the matrix results.
+  Added type overloads for the two output formats and simplified
+  the API reference to show one signature per function.
 
 Changed
 ~~~~~~~

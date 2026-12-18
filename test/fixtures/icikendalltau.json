@@ -156,32 +156,38 @@
         {
           "s1": "a",
           "s2": "b",
-          "missingness": 2
+          "missingness": 2,
+          "completeness": 0.666666666666667
         },
         {
           "s1": "a",
           "s2": "c",
-          "missingness": 6
+          "missingness": 6,
+          "completeness": 0
         },
         {
           "s1": "b",
           "s2": "c",
-          "missingness": 6
+          "missingness": 6,
+          "completeness": 0
         },
         {
           "s1": "a",
           "s2": "a",
-          "missingness": 2
+          "missingness": 2,
+          "completeness": 0.666666666666667
         },
         {
           "s1": "b",
           "s2": "b",
-          "missingness": 1
+          "missingness": 1,
+          "completeness": 0.833333333333333
         },
         {
           "s1": "c",
           "s2": "c",
-          "missingness": 6
+          "missingness": 6,
+          "completeness": 0
         }
       ]
     },
@@ -448,6 +454,62 @@
         {
           "first": "d",
           "second": "b"
+        }
+      ],
+      "long": [
+        {
+          "s1": "b",
+          "s2": "d",
+          "cor": -1,
+          "raw": -0.894427190999916,
+          "pvalue": 0.0367138563627041,
+          "taumax": 0.894427190999916,
+          "completeness": 1
+        },
+        {
+          "s1": "c",
+          "s2": "d",
+          "cor": 0.838525491562421,
+          "raw": 0.75,
+          "pvalue": 0.0969446310908336,
+          "taumax": 0.75,
+          "completeness": 1
+        },
+        {
+          "s1": "a",
+          "s2": "a",
+          "cor": 1,
+          "raw": 1,
+          "pvalue": 0,
+          "taumax": 1,
+          "completeness": 1
+        },
+        {
+          "s1": "b",
+          "s2": "b",
+          "cor": 1,
+          "raw": 1,
+          "pvalue": 0,
+          "taumax": 1,
+          "completeness": 1
+        },
+        {
+          "s1": "c",
+          "s2": "c",
+          "cor": 1,
+          "raw": 1,
+          "pvalue": 0,
+          "taumax": 1,
+          "completeness": 1
+        },
+        {
+          "s1": "d",
+          "s2": "d",
+          "cor": 1,
+          "raw": 1,
+          "pvalue": 0,
+          "taumax": 1,
+          "completeness": 1
         }
       ],
       "explicit": {

@@ -162,6 +162,21 @@ def test_pairwise_completeness(r_reference: dict[str, Any]) -> None:
         )
 
 
+def test_completeness_table(r_reference: dict[str, Any]) -> None:
+    case = r_reference["matrices"]
+    standalone = case["standalone"]
+    data = pd.DataFrame(case["data"], columns=standalone["labels"], dtype=float)
+    expected = pd.DataFrame(standalone["counts"])
+    table = icikt.pairwise_completeness(data, return_matrix=False)
+    assert isinstance(table, icikt.PairwiseCompletenessTable)
+    assert table.samples == tuple(data.columns)
+    assert table.s1 == tuple(expected.s1)
+    assert table.s2 == tuple(expected.s2)
+    np.testing.assert_array_equal(table.missingness, expected.missingness)
+    np.testing.assert_allclose(table.completeness, expected.completeness)
+    np.testing.assert_array_equal(table.compared, np.ones(len(expected), bool))
+
+
 def test_missing_markers(r_reference: dict[str, Any]) -> None:
     """Replace zero, infinities, and custom markers in both perspectives.
 
@@ -210,6 +225,26 @@ def test_explicit_pairs(r_reference: dict[str, Any], form: str) -> None:
         result.compared,
         [[0, 0, 0, 0], [0, 0, 0, 1], [0, 0, 0, 1], [0, 1, 1, 0]],
     )
+
+
+def test_kendall_table(r_reference: dict[str, Any]) -> None:
+    """Scale only the selected pairs, then append every relative diagonal."""
+    case = r_reference["matrices"]["selection"]
+    data = pd.DataFrame(case["data"], columns=case["labels"])
+    expected = pd.DataFrame(case["long"])
+    table = icikt.ici_kendalltau(
+        data, include_only=pd.DataFrame(case["pairs"]), return_matrix=False
+    )
+    assert isinstance(table, icikt.ICIKendallTauTable)
+    assert table.samples == tuple(data.columns)
+    assert table.s1 == tuple(expected.s1)
+    assert table.s2 == tuple(expected.s2)
+    np.testing.assert_array_equal(table.compared, expected.s1 != expected.s2)
+    np.testing.assert_allclose(table.cor, expected.cor, rtol=1e-12)
+    np.testing.assert_allclose(table.raw, expected.raw, rtol=1e-12)
+    np.testing.assert_allclose(table.pvalue, expected.pvalue, rtol=1e-12)
+    np.testing.assert_allclose(table.tau_max, expected.taumax, rtol=1e-12)
+    np.testing.assert_allclose(table.completeness, expected.completeness)
 
 
 def test_undefined_pairs(r_reference: dict[str, Any]) -> None:

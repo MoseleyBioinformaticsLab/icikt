@@ -119,6 +119,13 @@ Use ``icikt.pairwise_completeness(data)`` to get missing counts and
 completeness without computing correlations. It uses all features as
 the denominator, even when both samples lack the same feature.
 
+Pass ``return_matrix=False`` to either function for a long table.
+For example, ``table.s1[i]``, ``table.s2[i]``, and ``table.completeness[i]``
+give the two sample identifiers and their completeness in row ``i``.
+Skipped pairs have no row. With ``ici_kendalltau()``, the default
+relative diagonal adds a row for each sample with ``compared=False``.
+Use ``diag_good=False`` to return only the requested comparisons.
+
 Running through command line :
 
 .. code:: bash
