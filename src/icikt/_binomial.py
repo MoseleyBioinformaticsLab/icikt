@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Compute upper tail probabilities of the fair-coin binomial distribution."""
+"""Compute point and tail probabilities for fair coin flips."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def _decreasing_terms(start: int, trials: int) -> Iterator[float]:
     """
     total = 0.0
     for anchor in range(start, trials + 1, _TERMS_PER_ANCHOR):
-        term = _probability(anchor, trials)
+        term = probability(anchor, trials)
         for count in range(anchor, min(anchor + _TERMS_PER_ANCHOR, trials + 1)):
             yield term
             total += term
@@ -97,7 +97,7 @@ def _decreasing_terms(start: int, trials: int) -> Iterator[float]:
             term *= ratio
 
 
-def _probability(successes: int, trials: int) -> float:
+def probability(successes: int, trials: int) -> float:
     """Return the probability of exactly ``successes`` in fair coin flips.
 
     Loader's expansion ``exp(e(n) - e(x) - e(n - x) - d) * sqrt(n / (2 pi x

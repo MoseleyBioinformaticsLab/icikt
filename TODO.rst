@@ -20,17 +20,17 @@ Add
 Add
 ~~~
 
-- Add ``cor_fast()`` for Pearson and Spearman correlations.
-  Accept two vectors or a matrix.
+- Expose Pearson correlations and add Spearman correlations through
+  ``cor_fast()``. Accept two vectors or a matrix.
   Return coefficients and p-values in matrix or long form, elapsed time,
   and the number of observations used per pair.
 - Match ``everything``, ``all.obs``, ``complete.obs``, and
   ``pairwise.complete.obs`` for ``cor_fast()``. Reject unsupported
   policies. Test a missing value in an unrelated column, insufficient
   observations, and selection by sample or pair in ``cor_fast()``.
-- Verify Pearson and Spearman inference against ``stats::cor.test()``.
-  Test that changing a supported alternative or continuity correction
-  changes the appropriate p-values.
+- Verify Spearman inference against ``stats::cor.test()`` with and without
+  ties. Check that ``cor_fast()`` honors all three alternatives for both
+  methods and applies the continuity correction only where R does.
 - Expose row and column medians with configurable missing-value handling
   as in ``calculate_matrix_medians()``. Reproduce ``add_uniform_noise()``
   with a controllable random generator, replicate count, and centering.

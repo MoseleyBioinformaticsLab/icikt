@@ -457,6 +457,12 @@ Added
   ``stats::cor.test(exact = FALSE)`` with and without ties. For two
   untied observations, used the score variance of one as in ``ici_kt()``.
   ``kt_fast()`` in ICIKendallTau 1.2.21 returns NaN for this p-value.
+- Added the internal Pearson coefficient and p-value calculation for
+  ``cor_fast()``. Preserved differences between large integers and scaled
+  floating-point samples before centering. Reused the fair-coin binomial
+  probability to normalize the null density without SciPy. Checked all
+  three alternatives against ``stats::cor.test()`` and extreme tails
+  against high-precision references.
 
 Changed
 ~~~~~~~

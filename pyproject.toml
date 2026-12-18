@@ -229,6 +229,7 @@ banned-from = [
   "icikt._kendall",
   "icikt._missing",
   "icikt._ordinary",
+  "icikt._pearson",
   "icikt._reshape",
   "icikt._results",
   "icikt._selection",
