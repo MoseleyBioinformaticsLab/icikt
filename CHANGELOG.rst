@@ -85,11 +85,12 @@ Breaking changes
   ``ICIKendallTau`` 1.2.21 and added regression tests for vectors and
   matrix columns.
 - Fixed ``--include`` and NumPy scalar indices silently selecting every
-  pair. Use ``--include=1`` or ``includeOnly=1`` to compare the second
-  sample with the others. Negative indices count from the end. Omit
-  the option to compare all samples. Invalid indices now fail before
-  filtering or starting workers. Single-column selections generate
-  only the requested pairs in the same order as a full comparison.
+  pair. Use ``--include=1`` or ``include_only=1`` to compare the second
+  sample with the others. Negative indices count from the end. Python
+  1.x also ignored lists and arrays passed to ``includeOnly``. In 2.0,
+  ``include_only=[1, 3]`` restricts comparisons to pairs involving the
+  second or fourth sample. Omit the option to compare all samples.
+  Invalid indices now fail before filtering or starting workers.
 - Fixed false ties between missing values and large observations in
   ``icikt()``. NaNs now share a rank below every observation, even when
   subtracting 0.1 from the minimum would round back to the minimum.
@@ -400,6 +401,14 @@ Added
   reuse the native counts without a second comparison. Checked the counts
   by direct enumeration, the variance against all permutations of small
   tied samples, and the z-scores against R's ``cor.test()``.
+- Extended ``ici_kendalltau(include_only=...)`` to lists and one-dimensional
+  arrays of sample indices or labels. For example, ``[0, 2]`` selects every
+  pair involving column 0 or 2, including their mutual comparison just
+  once. Use ``([0], [2])`` for that pair alone. Repeated samples have no
+  effect. An empty list starts no workers. The pair generator builds only
+  the requested comparisons in full matrix order, appending the selected
+  self-comparisons when ``diag_good=False``. Checked every subset of up to
+  six columns in both diagonal modes and verified scaling against R.
 
 Changed
 ~~~~~~~

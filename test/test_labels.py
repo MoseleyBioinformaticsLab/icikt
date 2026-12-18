@@ -131,10 +131,29 @@ def test_selection_by_label() -> None:
     )
 
 
+def test_sample_labels() -> None:
+    """Treat an array of integer labels as sample names in a labeled table."""
+    frame = pd.DataFrame(_VALUES, columns=[30, 20, 10, 0])
+    result = icikt.ici_kendalltau(frame, include_only=np.array([0, 20, 0]))
+    np.testing.assert_array_equal(
+        result.compared,
+        [[0, 1, 0, 1], [1, 0, 1, 1], [0, 1, 0, 1], [1, 1, 1, 0]],
+    )
+
+
+def test_tuple_label_in_list() -> None:
+    table = _Table(_VALUES, columns=[("x", 1), ("x", 2), ("y", 1), ("y", 2)])
+    result = icikt.ici_kendalltau(table, include_only=[("x", 2)])
+    np.testing.assert_array_equal(
+        result.compared, icikt.ici_kendalltau(_VALUES, include_only=1).compared
+    )
+
+
 @pytest.mark.parametrize(
     ("selection", "error", "message"),
     [
         ("s9", KeyError, "'s9' is not a sample label"),
+        (["s1", "s9"], KeyError, "'s9' is not a sample label"),
         (0, KeyError, "0 is not a sample label"),
         ((["s1"], ["s9"]), KeyError, "'s9'"),
         (("s1", "s2"), ValueError, "two sequences"),
@@ -144,6 +163,7 @@ def test_selection_by_label() -> None:
     ],
     ids=[
         "unknown",
+        "unknown-in-list",
         "position",
         "unknown-pair",
         "two-labels",

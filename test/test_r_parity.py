@@ -40,6 +40,7 @@ import math
 from typing import Any, Literal
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import icikt
@@ -164,6 +165,18 @@ def test_missing_markers(r_reference: dict[str, Any]) -> None:
         )
 
         _assert_matrices(result, expected)
+
+
+def test_sample_selection(r_reference: dict[str, Any]) -> None:
+    """An unselected pair with a higher maximum must not influence scaling."""
+    case = r_reference["matrices"]["selection"]
+    data = pd.DataFrame(case["data"], columns=case["labels"])
+    result = icikt.ici_kendalltau(data, include_only=case["include"])
+    _assert_matrices(result, case["result"])
+    np.testing.assert_array_equal(
+        result.compared,
+        [[0, 0, 1, 1], [0, 0, 1, 1], [1, 1, 0, 1], [1, 1, 1, 0]],
+    )
 
 
 def test_undefined_pairs(r_reference: dict[str, Any]) -> None:

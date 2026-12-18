@@ -254,6 +254,7 @@ def column_index(
     *,
     name: str = "include_only",
     parse_text: bool = False,
+    allow_float: bool = True,
 ) -> int:
     """Resolve one sample position using NumPy's negative indexing rules."""
     message = f"Invalid {name} {value!r}. Use an integer column index."
@@ -262,7 +263,7 @@ def column_index(
             index = int(value)
         except ValueError as exc:
             raise ValueError(message) from exc
-    elif isinstance(value, (float, np.floating)):
+    elif allow_float and isinstance(value, (float, np.floating)):
         if not value.is_integer():
             raise ValueError(message)
         index = int(value)

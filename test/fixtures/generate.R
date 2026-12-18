@@ -65,6 +65,15 @@ for (name in names(marker_sets)) {
 }
 matrices$markers <- markers
 
+selection <- cbind(a = 1:5, b = 5:1, c = c(1, 1, 2, 2, 3), d = c(2, 3, 3, 4, 4))
+include <- c("d", "c", "d")
+matrices$selection <- list(
+  data = selection,
+  labels = colnames(selection),
+  include = include,
+  result = ici_kendalltau(selection, include_only = include)[statistics]
+)
+
 # R warns about the constant sample and about having no maximum to scale by.
 constant <- cbind(a = c(1, 1, 1), b = c(1, 2, 3), c = c(3, 1, 2))
 missing <- matrix(NA_real_, 3, 3, dimnames = list(NULL, colnames(constant)))

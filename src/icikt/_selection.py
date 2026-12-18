@@ -39,8 +39,7 @@
 from __future__ import annotations
 
 from collections.abc import Hashable, Iterable, Sequence
-import itertools
-from typing import Any, TypeAlias
+from typing import Any, TypeAlias, TypeGuard
 
 import numpy as np
 from numpy.typing import NDArray
@@ -49,20 +48,43 @@ from icikt import _validation
 
 Indices: TypeAlias = Sequence[int] | NDArray[np.integer[Any]]
 ColumnSelection: TypeAlias = (
-    int | float | np.integer[Any] | np.floating[Any] | tuple[Indices, Indices]
+    int
+    | float
+    | np.integer[Any]
+    | np.floating[Any]
+    | Indices
+    | tuple[Indices, Indices]
 )
 LabelSelection: TypeAlias = (
-    Hashable | tuple[Iterable[Hashable], Iterable[Hashable]]
+    Hashable
+    | Sequence[Hashable]
+    | NDArray[Any]
+    | tuple[Iterable[Hashable], Iterable[Hashable]]
 )
+
+
+def _is_sample_sequence(
+    selection: object,
+) -> TypeGuard[Sequence[Any] | NDArray[Any]]:
+    """Identify a sample sequence, reserving tuples for explicit pairs."""
+    if isinstance(selection, np.ndarray):
+        if selection.ndim != 1:
+            raise ValueError(
+                "include_only sample arrays must be one-dimensional"
+            )
+        return True
+    return isinstance(selection, Sequence) and not isinstance(
+        selection, (str, bytes, tuple)
+    )
 
 
 def label_positions(
     selection: LabelSelection, labels: tuple[Hashable, ...]
-) -> int | tuple[list[int], list[int]]:
+) -> int | list[int] | tuple[list[int], list[int]]:
     """Translate the sample labels in a selection to column positions.
 
-    A tuple always holds two sequences of labels, so select a sample whose
-    label is itself a tuple through that form.
+    A tuple always holds two sequences of labels. Wrap a tuple label in a
+    list to select all comparisons involving that sample.
     """
     positions = {label: index for index, label in enumerate(labels)}
 
@@ -78,6 +100,8 @@ def label_positions(
                 f"include_only label {label!r} is not hashable"
             ) from exc
 
+    if _is_sample_sequence(selection):
+        return [position(label) for label in selection]
     if not isinstance(selection, tuple):
         return position(selection)
     if len(selection) != 2 or not all(
@@ -91,6 +115,42 @@ def label_positions(
         [position(label) for label in group] for group in selection
     )
     return first, second
+
+
+def _sample_pairs(
+    size: int, columns: NDArray[np.intp], *, include_diagonal: bool
+) -> NDArray[np.intp]:
+    """Generate pairs involving sorted, distinct columns in all-pairs order.
+
+    For each selected column, first pair the preceding unselected columns
+    with all remaining selected columns. Then pair the selected column
+    with every later column. This visits each requested pair once and
+    skips pairs between unselected columns.
+    """
+    count = len(columns)
+    total = count * (size - count) + count * (count - 1) // 2
+    if include_diagonal:
+        total += count
+    pairs = np.empty((2, total), dtype=np.intp)
+    first = start = 0
+    for index, column in enumerate(columns):
+        if first < column:
+            remaining = columns[index:]
+            stop = start + (column - first) * len(remaining)
+            block = pairs[:, start:stop].reshape(
+                2, column - first, len(remaining)
+            )
+            block[0] = np.arange(first, column)[:, None]
+            block[1] = remaining
+            start = stop
+        first = column + 1
+        stop = start + size - first
+        pairs[0, start:stop] = column
+        pairs[1, start:stop] = np.arange(first, size)
+        start = stop
+    if include_diagonal:
+        pairs[:, start:] = columns
+    return pairs
 
 
 def column_pairs(
@@ -128,21 +188,16 @@ def column_pairs(
             )
         return pairs
 
-    if selection is not None:
-        column = _validation.column_index(selection, size)
-        pairs = np.full(
-            (2, size if include_diagonal else size - 1), column, dtype=np.intp
+    if selection is None:
+        columns = np.arange(size, dtype=np.intp)
+    elif _is_sample_sequence(selection):
+        selected = {
+            _validation.column_index(value, size, allow_float=False)
+            for value in selection
+        }
+        columns = np.array(sorted(selected), dtype=np.intp)
+    else:
+        columns = np.array(
+            [_validation.column_index(selection, size)], dtype=np.intp
         )
-        pairs[0, :column] = np.arange(column)
-        pairs[1, column : size - 1] = np.arange(column + 1, size)
-        return pairs
-
-    pairs = np.empty((2, size * (size - 1) // 2), dtype=np.intp)
-    for index, pair in enumerate(itertools.combinations(range(size), 2)):
-        pairs[:, index] = pair
-
-    if include_diagonal:
-        diagonal = np.tile(np.arange(size), (2, 1))
-        pairs = np.concatenate((pairs, diagonal), axis=1)
-
-    return pairs
+    return _sample_pairs(size, columns, include_diagonal=include_diagonal)

@@ -201,14 +201,20 @@ def ici_kendalltau(
             divided by the largest such count, as described in
             :class:`ICIKendallTauResult`. If false, include
             self-comparisons in the default selection.
-        include_only: A zero-based column index selects pairs involving
-            that sample. Negative indices count from the end. A single
-            index may also be a whole-valued float. A tuple of two
-            equal-length sequences of integer indices selects pairs at
-            corresponding positions, including self-comparisons when
-            ``diag_good`` is false. For a table, use sample labels in
-            place of indices. A tuple always holds two sequences. By
-            default compare all sample pairs.
+        include_only: A sample, list of samples, or one-dimensional array
+            selects every pair involving at least one listed sample.
+            Repeated samples have no effect. An empty list selects no
+            pairs. A tuple of two equal-length sequences selects only the
+            pairs at corresponding positions. For example, ``[0, 2]``
+            compares columns 0 and 2 with every other column and each
+            other, while ``([0], [2])`` compares just those two columns.
+            With ``diag_good=False``, a sample list includes the listed
+            samples' self-comparisons. By default compare all pairs.
+
+            For an array, use zero-based integer indices. Negative indices
+            count from the end. A scalar index may also be a whole-valued
+            float. For a table, use sample labels, even when numeric.
+            Wrap a tuple label in a list.
         method: How to compute each p-value, as in :func:`ici_kt`.
         alternative: Alternative hypothesis, as in :func:`ici_kt`.
         continuity: Continuity correction, as in :func:`ici_kt`.
@@ -227,11 +233,12 @@ def ici_kendalltau(
             table repeats a sample label, a marker array is not
             one-dimensional, the worker count or chunk size is nonpositive
             or an unrecognized string, a scalar index is fractional or
-            nonfinite, the ``include_only`` tuple does not contain two
-            one-dimensional sequences of equal length, or it compares a
-            sample with itself while ``diag_good`` is true.
+            nonfinite, an ``include_only`` array is not one-dimensional,
+            or a tuple does not contain two one-dimensional sequences of
+            equal length or compares a sample with itself while
+            ``diag_good`` is true.
         TypeError: If the input does not hold integer or floating-point
-            values, the selection has an unsupported type, paired indices
+            values, the selection has an unsupported type, index sequences
             contain noninteger values, ``global_na`` is not an iterable of
             numeric scalars, ``scale_max``, ``diag_good``, or
             ``continuity`` is not a boolean, or the worker count or chunk

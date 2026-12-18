@@ -20,10 +20,10 @@ Add
 Add
 ~~~
 
-- Support ``include_only`` selection by one or several samples, paired
-  sequences, or a two-column table. Distinguish all pairs involving a
-  sample from explicitly listed pairs. Cover reversed pairs, duplicates,
-  self-comparisons, one-to-many requests, and empty selections.
+- Accept a two-column table of explicit pairs in ``include_only`` alongside
+  paired sequences. Compare each unordered pair once. Cover reversed
+  pairs, duplicates, self-comparisons, one-to-many requests, and empty
+  selections in both forms.
 - Add standalone ``pairwise_completeness()`` with missing counts and
   fractions over all features, including the diagonal. Check agreement
   with global ICI results where defined and test the different denominator

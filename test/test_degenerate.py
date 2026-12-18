@@ -191,13 +191,17 @@ def test_no_samples() -> None:
 
 @pytest.mark.parametrize(
     "data, include_only",
-    [(np.array([[1.0], [2.0]]), None), (np.ones((2, 3)), ([], []))],
-    ids=["one-sample", "empty-selection"],
+    [
+        (np.array([[1.0], [2.0]]), None),
+        (np.ones((2, 3)), ([], [])),
+        (np.ones((2, 3)), []),
+    ],
+    ids=["one-sample", "empty-pairs", "empty-samples"],
 )
 def test_no_pairs(
     monkeypatch: pytest.MonkeyPatch,
     data: np.ndarray,
-    include_only: tuple[list[int], list[int]] | None,
+    include_only: tuple[list[int], list[int]] | list[int] | None,
 ) -> None:
     """Without pairs to compare, only the diagonal is filled."""
 

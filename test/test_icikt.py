@@ -1022,14 +1022,56 @@ def test_selected_column_pairs(
     np.testing.assert_array_equal(with_self[:, -1], [int(selection) % 4] * 2)
 
 
+@pytest.mark.parametrize("include_diagonal", [False, True])
+def test_sample_subsets(*, include_diagonal: bool) -> None:
+    """Each subset preserves all-pairs order and selects each pair once."""
+    for size in range(7):
+        columns = range(size)
+        pairs = list(itertools.combinations(columns, 2))
+        if include_diagonal:
+            pairs.extend((i, i) for i in columns)
+        for count in range(size + 1):
+            for subset in itertools.combinations(columns, count):
+                selection = [*reversed(subset), *subset]
+                expected = [
+                    (i, j) for i, j in pairs if i in subset or j in subset
+                ]
+                actual = _selection.column_pairs(
+                    size, selection, include_diagonal=include_diagonal
+                )
+                assert actual.dtype == np.intp
+                assert actual.shape == (2, len(expected))
+                np.testing.assert_array_equal(
+                    actual.T, np.array(expected, dtype=np.intp).reshape(-1, 2)
+                )
+
+
+def test_sample_array() -> None:
+    """Negative and positive positions can name the same sample."""
+    indices = np.array([-1, 1, 3], dtype=np.int64)
+    indices.flags.writeable = False
+    result = icikt.ici_kendalltau(
+        np.arange(1, 13).reshape(3, 4), include_only=indices, diag_good=False
+    )
+    np.testing.assert_array_equal(
+        result.compared,
+        [[0, 1, 0, 1], [1, 1, 1, 1], [0, 1, 0, 1], [1, 1, 1, 1]],
+    )
+
+
 @pytest.mark.parametrize(
     "selection, error",
     [
         (True, TypeError),
         (np.bool_(False), TypeError),
         ("1", TypeError),
-        ([1], TypeError),
-        (np.array([1]), TypeError),
+        ([1, True], TypeError),
+        ([1.0], TypeError),
+        (np.array([1.5]), TypeError),
+        (np.array(1), ValueError),
+        (np.array([[1, 2]]), ValueError),
+        ([1, -4], IndexError),
+        (np.array([2**64 - 1], dtype=np.uint64), IndexError),
         (1.5, ValueError),
         (np.nan, ValueError),
         (np.inf, ValueError),
