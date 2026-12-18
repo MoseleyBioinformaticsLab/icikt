@@ -55,6 +55,7 @@ def _is_array(hint: object) -> bool:
 
 
 _FUNCTIONS = (
+    icikt.cor_fast,
     icikt.cor_matrix_to_long,
     icikt.ici_kt,
     icikt.ici_kendalltau,
@@ -66,6 +67,8 @@ _FUNCTIONS = (
 _RESULTS = (
     icikt.CorrelationMatrix,
     icikt.CorrelationTable,
+    icikt.CorrelationTestResult,
+    icikt.CorrelationTestTable,
     icikt.ICIKtResult,
     icikt.ICIKendallTauResult,
     icikt.ICIKendallTauTable,
@@ -105,7 +108,7 @@ def test_function_annotations(function: typing.Callable[..., object]) -> None:
     for name, parameter in parameters.items():
         if typing.get_origin(hints[name]) is typing.Literal:
             assert parameter.default in typing.get_args(hints[name]), name
-        if function is icikt.kt_fast and name in ("x", "y"):
+        if function in (icikt.kt_fast, icikt.cor_fast) and name in ("x", "y"):
             array, vector, other = typing.get_args(hints[name])
             assert _is_array(array)
             assert vector.__name__ == "LabeledVector"
@@ -127,6 +130,8 @@ def test_function_annotations(function: typing.Callable[..., object]) -> None:
 
 
 def test_option_choices() -> None:
+    methods = typing.get_type_hints(icikt.cor_fast)["method"]
+    assert typing.get_args(methods) == ("pearson", "spearman")
     hints = typing.get_type_hints(icikt.ici_kendalltau)
     assert typing.get_args(hints["perspective"]) == ("global", "local")
     assert typing.get_args(hints["method"]) == ("auto", "asymptotic", "exact")
@@ -146,6 +151,10 @@ def test_option_choices() -> None:
         (icikt.ici_kt, icikt.ICIKtResult),
         (icikt.kt_fast, icikt.KendallTauResult | icikt.KendallTauTable),
         (
+            icikt.cor_fast,
+            icikt.CorrelationTestResult | icikt.CorrelationTestTable,
+        ),
+        (
             icikt.ici_kendalltau,
             icikt.ICIKendallTauResult | icikt.ICIKendallTauTable,
         ),
@@ -159,7 +168,8 @@ def test_option_choices() -> None:
         "to-long",
         "to-matrix",
         "pair",
-        "ordinary",
+        "kendall",
+        "pearson-spearman",
         "matrix",
         "completeness",
         "censoring",

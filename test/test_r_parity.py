@@ -85,6 +85,23 @@ def test_ordinary_kendall(r_reference: dict[str, Any], use: str) -> None:
     np.testing.assert_array_equal(result.n_values, expected["n_values"])
 
 
+@pytest.mark.parametrize("method", ["pearson", "spearman"])
+@pytest.mark.parametrize("use", ["complete.obs", "pairwise.complete.obs"])
+def test_cor_fast(r_reference: dict[str, Any], method, use) -> None:
+    """Filtering b removes the only tie in a. Other pairs may retain it."""
+    case = r_reference["matrices"]["correlations"]
+    data = pd.DataFrame(case["data"], columns=case["labels"], dtype=float)
+    expected = case[use][method]
+    result = icikt.cor_fast(data, method=method, use=use, return_matrix=False)
+    assert result.s1 == tuple(expected["s1"])
+    assert result.s2 == tuple(expected["s2"])
+    np.testing.assert_array_equal(result.n_values, expected["n_values"])
+    np.testing.assert_allclose(result.rho, expected["rho"], rtol=1e-13)
+    np.testing.assert_allclose(
+        result.pvalue, expected["pvalue"], rtol=1e-13, atol=1e-22
+    )
+
+
 @pytest.mark.parametrize("case", ["untied", "tied"])
 def test_ordinary_inference(r_reference: dict[str, Any], case: str) -> None:
     """Check all six alternative and correction settings against cor.test."""

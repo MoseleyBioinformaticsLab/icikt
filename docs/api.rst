@@ -30,6 +30,15 @@ Ordinary Kendall correlations
 
 .. autoclass:: KendallTauTable
 
+Pearson and Spearman correlations
+---------------------------------
+
+.. autofunction:: cor_fast
+
+.. autoclass:: CorrelationTestResult
+
+.. autoclass:: CorrelationTestTable
+
 Reshaping correlations
 ----------------------
 

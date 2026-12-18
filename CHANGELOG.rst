@@ -470,6 +470,15 @@ Added
   the AS 89 approximation from 10 through 1,290. Reused the Student t
   calculation for larger samples and for ties. Only that calculation
   uses the optional continuity correction.
+- Added ``cor_fast()`` for Pearson and Spearman correlations between two
+  vectors or selected pairs of sample columns. Both matrix and long
+  results include coefficients, p-values, observation counts, selected
+  pairs, and elapsed comparison time. Both work with the reshaping
+  functions. Shared the four missing-value policies with ``kt_fast()``
+  and verified that Spearman ranks and ties reflect the rows retained
+  for each pair. Pairs with fewer than three observations keep their
+  own counts and return NaN for both statistics. In ICIKendallTau 1.2.21
+  such pairs can overwrite other pairs' counts or stop the calculation.
 
 Changed
 ~~~~~~~

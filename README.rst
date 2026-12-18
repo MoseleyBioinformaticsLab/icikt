@@ -131,6 +131,23 @@ uses the rows observed in both samples of each pair. Only NaN counts as
 missing. The result includes ``tau``, ``pvalue``, and ``n_values``.
 With two vectors, ``icikt.kt_fast(x, y).tau[0, 1]`` gives their correlation.
 
+Use ``icikt.cor_fast(x, y).rho[0, 1]`` for Pearson correlation or pass
+``method="spearman"`` for rank correlation. For example, to compare one
+sample with every column of a labeled table using the observations
+available for each pair, including the sample itself, run
+
+.. code:: python
+
+    table = icikt.cor_fast(
+        data, method="spearman", use="pairwise.complete.obs",
+        include_only="sample_A", return_matrix=False,
+    )
+
+Each row gives ``s1``, ``s2``, ``rho``, ``pvalue``, and ``n_values``.
+Spearman ranks are calculated after dropping missing observations.
+By default, both ``cor_fast()`` and ``kt_fast()`` return NaN for all
+selected statistics if any input is NaN.
+
 Use ``icikt.cor_matrix_to_long(result)`` to list every cell of a
 correlation matrix, including both directions of each pair.
 ``icikt.long_to_cor_matrix(table)`` accepts either long format and

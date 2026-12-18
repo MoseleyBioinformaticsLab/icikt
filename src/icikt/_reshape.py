@@ -88,6 +88,7 @@ def cor_matrix_to_long(
         | _validation.LabeledMatrix
         | _results.ICIKendallTauResult
         | _results.KendallTauResult
+        | _results.CorrelationTestResult
         | _results.CorrelationMatrix
     ),
 ) -> _results.CorrelationTable:
@@ -96,7 +97,7 @@ def cor_matrix_to_long(
     Like R's ``cor_matrix_2_long_df()``, this includes both directions and
     the diagonal. A matrix result contributes its entire coefficient array,
     including zeros for skipped pairs. For selected comparisons only,
-    request ``return_matrix=False`` directly from :func:`ici_kendalltau`.
+    pass ``return_matrix=False`` to the correlation function.
 
     Args:
         matrix: Two-dimensional numeric array, labeled table, or matrix
@@ -119,6 +120,9 @@ def cor_matrix_to_long(
         rows = columns = matrix.samples
     elif isinstance(matrix, _results.KendallTauResult):
         values = matrix.tau
+        rows = columns = matrix.samples
+    elif isinstance(matrix, _results.CorrelationTestResult):
+        values = matrix.rho
         rows = columns = matrix.samples
     elif isinstance(matrix, _results.CorrelationMatrix):
         values = matrix.cor
@@ -147,6 +151,7 @@ def long_to_cor_matrix(
         _results.CorrelationTable
         | _results.ICIKendallTauTable
         | _results.KendallTauTable
+        | _results.CorrelationTestTable
         | Mapping[str, Any]
         | _NamedTable
     ),
@@ -164,8 +169,8 @@ def long_to_cor_matrix(
         table: A long correlation result or a mapping or table with
             columns ``s1``, ``s2``, and ``cor``. Each ordered pair must
             appear at most once. Additional columns are ignored.
-        is_square: By default use the same labels on both axes. A Kendall
-            table keeps all input samples in their original order.
+        is_square: By default use the same labels on both axes. A table
+            from a correlation test keeps all samples in input order.
             Otherwise take labels in order of first appearance in ``s1``
             and then ``s2``. Pass False to keep the axes independent and
             leave missing cells unfilled, including reverse pairs.
@@ -187,6 +192,8 @@ def long_to_cor_matrix(
         first, second, values = table.s1, table.s2, table.cor
     elif isinstance(table, _results.KendallTauTable):
         first, second, values = table.s1, table.s2, table.tau
+    elif isinstance(table, _results.CorrelationTestTable):
+        first, second, values = table.s1, table.s2, table.rho
     else:
         names = tuple(
             table
@@ -211,7 +218,12 @@ def long_to_cor_matrix(
     if isinstance(table, _results.CorrelationTable):
         rows, columns = table.rows, table.columns
     elif is_square and isinstance(
-        table, (_results.ICIKendallTauTable, _results.KendallTauTable)
+        table,
+        (
+            _results.ICIKendallTauTable,
+            _results.KendallTauTable,
+            _results.CorrelationTestTable,
+        ),
     ):
         rows = columns = table.samples
     else:

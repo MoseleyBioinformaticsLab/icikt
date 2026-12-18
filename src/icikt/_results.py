@@ -292,6 +292,64 @@ class KendallTauTable:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class CorrelationTestResult:
+    """Symmetric Pearson or Spearman matrices from :func:`cor_fast`.
+
+    Unselected entries are zero. A selected pair with fewer than three
+    observations or a constant sample has NaN for both statistics, as
+    does a Pearson comparison containing an infinity.
+
+    Attributes:
+        samples: Column labels or zero-based positions in input order.
+        rho: Pearson or Spearman correlation coefficients.
+        pvalue: P-values for the chosen method and alternative.
+        n_values: Observation counts after applying the missing-value
+            policy. Zero when the policy excludes the entire input.
+        compared: Boolean matrix marking selected pairs, including those
+            with undefined statistics.
+        run_time: Elapsed comparison time in seconds, including pairwise
+            filtering. Zero when no comparisons were run.
+    """
+
+    samples: tuple[Hashable, ...]
+    rho: NDArray[np.float64]
+    pvalue: NDArray[np.float64]
+    n_values: NDArray[np.intp]
+    compared: NDArray[np.bool_]
+    run_time: float
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class CorrelationTestTable:
+    """Selected Pearson or Spearman comparisons from :func:`cor_fast`.
+
+    Each pair appears once in input column order, earlier sample first.
+    Self-comparisons come last. The statistics are one-dimensional arrays
+    with the same values as the corresponding :class:`CorrelationTestResult`
+    entries, including undefined statistics and their observation counts.
+
+    Attributes:
+        samples: All column labels or zero-based positions in input order.
+        s1: First sample identifier in each row.
+        s2: Second sample identifier in each row.
+        rho: Pearson or Spearman correlation coefficients.
+        pvalue: P-values for the chosen method and alternative.
+        n_values: Observation counts after applying the missing-value policy.
+        compared: Boolean array, true for every row.
+        run_time: Elapsed comparison time in seconds.
+    """
+
+    samples: tuple[Hashable, ...]
+    s1: tuple[Hashable, ...]
+    s2: tuple[Hashable, ...]
+    rho: NDArray[np.float64]
+    pvalue: NDArray[np.float64]
+    n_values: NDArray[np.intp]
+    compared: NDArray[np.bool_]
+    run_time: float
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
 class PairwiseCompletenessResult:
     """Symmetric sample-by-sample matrices from :func:`pairwise_completeness`.
 

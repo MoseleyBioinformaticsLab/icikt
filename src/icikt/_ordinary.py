@@ -38,6 +38,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Hashable
+import dataclasses
 from time import perf_counter
 from typing import Any, Literal, overload, TypeAlias, TypeVar
 
@@ -47,13 +49,19 @@ from numpy.typing import NDArray
 from icikt import _defaults
 from icikt import _kendall
 from icikt import _missing
+from icikt import _pearson
 from icikt import _results
 from icikt import _selection
+from icikt import _spearman
 from icikt import _validation
 
 _Array: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
 _Vector: TypeAlias = _Array | _validation.LabeledVector
 _Boolean: TypeAlias = bool | np.bool_
+_Method: TypeAlias = Literal["pearson", "spearman"]
+_Selection: TypeAlias = (
+    _selection.ColumnSelection | _selection.LabelSelection | None
+)
 _DType = TypeVar("_DType", bound=np.generic)
 
 
@@ -151,85 +159,282 @@ def kt_fast(
         ValueError: If a policy or alternative is invalid, input dimensions
             or vector labels disagree, or a table repeats a sample label.
     """
-    policy = _missing_policy(use)
-    continuity = _validation.inference_options(
-        "asymptotic", alternative, continuity
-    )
     return_matrix = _validation.boolean_option(
         return_matrix, name="return_matrix"
     )
+    result = _compare(
+        x,
+        y,
+        use=use,
+        method="kendall",
+        alternative=alternative,
+        continuity=continuity,
+        include_only=None,
+    )
+    if not return_matrix:
+        return _results.KendallTauTable(
+            samples=result.samples,
+            s1=result.labels(result.first),
+            s2=result.labels(result.second),
+            tau=result.coefficient,
+            pvalue=result.pvalue,
+            n_values=result.n_values,
+            run_time=result.run_time,
+        )
+    return _results.KendallTauResult(
+        samples=result.samples,
+        tau=result.symmetric(result.coefficient),
+        pvalue=result.symmetric(result.pvalue),
+        n_values=result.symmetric(result.n_values),
+        run_time=result.run_time,
+    )
+
+
+@overload
+def cor_fast(
+    x: _Vector | _validation.LabeledMatrix,
+    y: _Vector | None = ...,
+    *,
+    use: str = ...,
+    method: _Method = ...,
+    alternative: _validation.Alternative = ...,
+    continuity: _Boolean = ...,
+    include_only: _Selection = ...,
+    return_matrix: Literal[True] = ...,
+) -> _results.CorrelationTestResult: ...
+
+
+@overload
+def cor_fast(
+    x: _Vector | _validation.LabeledMatrix,
+    y: _Vector | None = ...,
+    *,
+    use: str = ...,
+    method: _Method = ...,
+    alternative: _validation.Alternative = ...,
+    continuity: _Boolean = ...,
+    include_only: _Selection = ...,
+    return_matrix: Literal[False],
+) -> _results.CorrelationTestTable: ...
+
+
+@overload
+def cor_fast(
+    x: _Vector | _validation.LabeledMatrix,
+    y: _Vector | None = ...,
+    *,
+    use: str = ...,
+    method: _Method = ...,
+    alternative: _validation.Alternative = ...,
+    continuity: _Boolean = ...,
+    include_only: _Selection = ...,
+    return_matrix: _Boolean,
+) -> _results.CorrelationTestResult | _results.CorrelationTestTable: ...
+
+
+def cor_fast(
+    x: _Vector | _validation.LabeledMatrix,
+    y: _Vector | None = None,
+    *,
+    use: str = _defaults.USE,
+    method: _Method = _defaults.CORRELATION_METHOD,
+    alternative: _validation.Alternative = _defaults.ALTERNATIVE,
+    continuity: _Boolean = _defaults.CONTINUITY,
+    include_only: _Selection = None,
+    return_matrix: _Boolean = _defaults.RETURN_MATRIX,
+) -> _results.CorrelationTestResult | _results.CorrelationTestTable:
+    """Calculate Pearson or Spearman correlations and test for zero correlation.
+
+    Only NaN counts as missing. Each pair needs at least three observations
+    and two nonconstant samples. Infinities make Pearson results undefined
+    but retain their ranks for Spearman. Comparisons run in the calling
+    process.
+
+    Args:
+        x: Numeric NumPy matrix or labeled table with features in rows and
+            samples in columns. With ``y``, pass a one-dimensional array
+            or labeled vector instead.
+        y: Second vector of the same length. When both vectors are labeled,
+            their feature labels must match in order. Two vectors give
+            samples 0 and 1, so ``cor_fast(x, y).rho[0, 1]`` is their
+            correlation.
+        use: As in :func:`kt_fast`, ``"everything"`` and ``"all.obs"`` give
+            NaN for all selected statistics if any input is missing.
+            ``"complete.obs"`` drops rows missing in any sample, even
+            unselected ones. ``"pairwise.complete.obs"`` drops rows missing
+            in either sample of each pair. Unique prefixes also work.
+        method: ``"pearson"`` tests the linear correlation using Student's
+            t distribution. ``"spearman"`` correlates average ranks after
+            filtering. With no ties it uses exact permutation probabilities
+            through nine observations and the AS 89 approximation from
+            10 through 1,290. Larger or tied samples use a t approximation.
+        alternative: ``"two-sided"``, ``"less"`` for negative correlation,
+            or ``"greater"`` for positive correlation.
+        continuity: Apply R's continuity correction only to the Spearman
+            t approximation. The reported coefficient is unchanged.
+        include_only: Select samples or explicit pairs as in
+            :func:`ici_kendalltau` with ``diag_good=False``. Use labels
+            for tables and zero-based positions for arrays. By default,
+            compare every pair including each sample with itself.
+        return_matrix: Return square matrices by default. Pass False for
+            one row per selected pair, with self-comparisons last.
+
+    Returns:
+        A :class:`CorrelationTestResult` or :class:`CorrelationTestTable`
+        with coefficients, p-values, counts, selected pairs and elapsed time.
+
+    Raises:
+        TypeError: If data or selections have unsupported types, or a
+            boolean option is not a boolean.
+        ValueError: If a method, policy, alternative or shape is invalid,
+            vector labels disagree, or a table repeats a sample label.
+        IndexError: If a selected column index is out of bounds.
+        KeyError: If a selected label is absent from the table.
+    """
+    _validation.validate_choice(method, _Method, name="method")
+    return_matrix = _validation.boolean_option(
+        return_matrix, name="return_matrix"
+    )
+    result = _compare(
+        x,
+        y,
+        use=use,
+        method=method,
+        alternative=alternative,
+        continuity=continuity,
+        include_only=include_only,
+    )
+    compared = np.ones(result.first.size, dtype=bool)
+    if not return_matrix:
+        return _results.CorrelationTestTable(
+            samples=result.samples,
+            s1=result.labels(result.first),
+            s2=result.labels(result.second),
+            rho=result.coefficient,
+            pvalue=result.pvalue,
+            n_values=result.n_values,
+            compared=compared,
+            run_time=result.run_time,
+        )
+    return _results.CorrelationTestResult(
+        samples=result.samples,
+        rho=result.symmetric(result.coefficient),
+        pvalue=result.symmetric(result.pvalue),
+        n_values=result.symmetric(result.n_values),
+        compared=result.symmetric(compared),
+        run_time=result.run_time,
+    )
+
+
+@dataclasses.dataclass(slots=True)
+class _Comparisons:
+    """Store each selected pair once until the output format is known."""
+
+    samples: tuple[Hashable, ...]
+    first: NDArray[np.intp]
+    second: NDArray[np.intp]
+    coefficient: NDArray[np.float64]
+    pvalue: NDArray[np.float64]
+    n_values: NDArray[np.intp]
+    run_time: float
+
+    def labels(self, indices: NDArray[np.intp]) -> tuple[Hashable, ...]:
+        """Translate one column of pair indices to sample identifiers."""
+        return tuple(self.samples[i] for i in indices)
+
+    def symmetric(self, column: NDArray[_DType]) -> NDArray[_DType]:
+        """Mirror selected entries and leave skipped cells at zero."""
+        size = len(self.samples)
+        matrix = np.zeros((size, size), dtype=column.dtype)
+        matrix[self.first, self.second] = column
+        matrix[self.second, self.first] = column
+        return matrix
+
+
+def _compare(
+    x: _Vector | _validation.LabeledMatrix,
+    y: _Vector | None,
+    *,
+    use: str,
+    method: _Method | Literal["kendall"],
+    alternative: _validation.Alternative,
+    continuity: _Boolean,
+    include_only: _Selection,
+) -> _Comparisons:
+    """Apply the missing-value policy before ranking or centering each pair."""
+    policy = _missing_policy(use)
+    _validation.validate_choice(
+        alternative, _validation.Alternative, name="alternative"
+    )
+    continuity = _validation.boolean_option(continuity, name="continuity")
+    columns: _Array | tuple[_Array, _Array]
     if y is None:
         if not isinstance(x, (np.ndarray, _validation.LabeledMatrix)):
             raise TypeError("Provide a sample matrix or two vectors")
         data, labels = _validation.sample_matrix(x)
-        values = _missing.as_float64(data)
-        samples = (
-            labels if labels is not None else tuple(range(values.shape[1]))
-        )
+        if method == "kendall":
+            data = _missing.as_float64(data)
+        columns = data.T
+        missing = np.isnan(columns)
     else:
         if not isinstance(x, (np.ndarray, _validation.LabeledVector)):
             raise TypeError("Provide two vectors when y is given")
         left, right = _validation.sample_vectors(x, y)
-        values = np.column_stack(
-            (_missing.as_float64(left), _missing.as_float64(right))
-        )
-        samples = (0, 1)
+        if method == "kendall":
+            left, right = _missing.as_float64(left), _missing.as_float64(right)
+        columns = (left, right)
+        missing = np.stack((np.isnan(left), np.isnan(right)))
+        labels = None
 
-    missing = np.isnan(values)
+    size, features = missing.shape
+    samples = labels if labels is not None else tuple(range(size))
+    first, second = _selection.column_pairs(
+        size, include_only, include_diagonal=True, labels=labels
+    )
+    coefficient = np.full(first.size, np.nan)
+    pvalue = np.full(first.size, np.nan)
+    counts = np.zeros(first.size, dtype=np.intp)
     has_missing = missing.any()
     pairwise = policy == "pairwise.complete.obs" and has_missing
     if has_missing and not pairwise:
-        values = (
-            values[~missing.any(axis=1)]
-            if policy == "complete.obs"
-            else values[:0]
-        )
+        if policy == "complete.obs":
+            keep = ~missing.any(axis=0)
+            if isinstance(columns, tuple):
+                columns = (columns[0][keep], columns[1][keep])
+            else:
+                columns = columns[:, keep]
+            features = columns[0].size
+        else:
+            features = 0
 
-    size = len(samples)
-    first, second = _selection.column_pairs(size, None, include_diagonal=True)
-    tau = np.full(first.size, np.nan)
-    pvalue = np.full(first.size, np.nan)
-    counts = np.zeros(first.size, dtype=np.intp)
     run_time = 0.0
-    if values.size:
+    if features and first.size:
         start = perf_counter()
         for index, (i, j) in enumerate(zip(first, second, strict=True)):
-            a, b = values[:, i], values[:, j]
+            a, b = columns[i], columns[j]
             if pairwise:
-                keep = ~(missing[:, i] | missing[:, j])
+                keep = ~(missing[i] | missing[j])
                 a, b = a[keep], b[keep]
             counts[index] = a.size
-            (tau[index], pvalue[index], _, _), _ = _kendall.tau_b(
-                a,
-                b,
-                perspective="global",
-                method="asymptotic",
-                alternative=alternative,
-                continuity=continuity,
-                diagnostics=False,
-            )
+            if method == "pearson":
+                coefficient[index], pvalue[index] = _pearson.pearson(
+                    a, b, alternative=alternative
+                )
+            elif method == "spearman":
+                coefficient[index], pvalue[index] = _spearman.spearman(
+                    a, b, alternative=alternative, continuity=continuity
+                )
+            else:
+                (coefficient[index], pvalue[index], _, _), _ = _kendall.tau_b(
+                    a,
+                    b,
+                    perspective="global",
+                    method="asymptotic",
+                    alternative=alternative,
+                    continuity=continuity,
+                    diagnostics=False,
+                )
         run_time = perf_counter() - start
-
-    if not return_matrix:
-        return _results.KendallTauTable(
-            samples=samples,
-            s1=tuple(samples[i] for i in first),
-            s2=tuple(samples[i] for i in second),
-            tau=tau,
-            pvalue=pvalue,
-            n_values=counts,
-            run_time=run_time,
-        )
-
-    def symmetric(column: NDArray[_DType]) -> NDArray[_DType]:
-        matrix = np.empty((size, size), dtype=column.dtype)
-        matrix[first, second] = matrix[second, first] = column
-        return matrix
-
-    return _results.KendallTauResult(
-        samples=samples,
-        tau=symmetric(tau),
-        pvalue=symmetric(pvalue),
-        n_values=symmetric(counts),
-        run_time=run_time,
+    return _Comparisons(
+        samples, first, second, coefficient, pvalue, counts, run_time
     )

@@ -32,6 +32,24 @@ for (use in c("complete.obs", "pairwise.complete.obs")) {
     n_values = crossprod(!is.na(observed))
   )
 }
+correlations <- cbind(
+  a = c(1, 1, 2, 3, 4, 5),
+  b = c(NA, 2, 4, 1, 5, 3),
+  c = c(0, 1, 2, 5, 3, 4)
+)
+matrices$correlations <- list(
+  data = correlations, labels = colnames(correlations)
+)
+for (use in c("complete.obs", "pairwise.complete.obs")) {
+  for (method in c("pearson", "spearman")) {
+    result <- suppressWarnings(cor_fast(
+      correlations, use = use, method = method, return_matrix = FALSE
+    ))$rho
+    matrices$correlations[[use]][[method]] <- as.list(
+      result[c("s1", "s2", "rho", "pvalue", "n_values")]
+    )
+  }
+}
 asymmetric <- matrix(
   c(1, -0.2, NA, 0.4, 1, 0, 0.6, 0.7, 1), nrow = 3,
   dimnames = list(letters[1:3], letters[1:3])

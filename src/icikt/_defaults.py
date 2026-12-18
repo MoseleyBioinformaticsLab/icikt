@@ -52,6 +52,7 @@ CHUNK_SIZE: Final = "auto"
 TASKS_PER_WORKER: Final = 64
 WORKERS: Final = 1
 METHOD: Final = "auto"
+CORRELATION_METHOD: Final = "pearson"
 ALTERNATIVE: Final = "two-sided"
 CONTINUITY: Final = False
 DIAGNOSTICS: Final = False

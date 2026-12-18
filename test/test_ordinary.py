@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Check ordinary Kendall correlations and missing-value policies."""
+"""Check ordinary correlations and missing-value policies."""
 
 import dataclasses
 import math
@@ -49,12 +49,15 @@ pytestmark = pytest.mark.filterwarnings("error")
 
 
 @pytest.mark.parametrize("use", ["everything", "all.obs", "all"])
-def test_global_missing(use: str) -> None:
+@pytest.mark.parametrize(
+    ("function", "field"), [(icikt.kt_fast, "tau"), (icikt.cor_fast, "rho")]
+)
+def test_global_missing(use: str, function, field) -> None:
     """A single NaN suppresses even unrelated self-comparisons."""
     data = np.array([[0, 3, np.nan], [1, 2, 4], [2, 1, 5]])
     for output in (True, False):
-        result = icikt.kt_fast(data, use=use, return_matrix=output)
-        assert np.isnan(result.tau).all()
+        result = function(data, use=use, return_matrix=output)
+        assert np.isnan(getattr(result, field)).all()
         assert np.isnan(result.pvalue).all()
         assert not result.n_values.any()
         assert result.run_time == 0.0
@@ -147,35 +150,196 @@ def test_short_matrix(shape: tuple[int, int]) -> None:
         np.testing.assert_array_equal(result.n_values, n)
 
 
-def test_vector_alignment() -> None:
+@pytest.mark.parametrize(
+    ("function", "field"), [(icikt.kt_fast, "tau"), (icikt.cor_fast, "rho")]
+)
+def test_vector_alignment(function, field) -> None:
     x = pd.Series([1, 2, 3], index=["a", "b", "c"])
     y = pd.Series([3, 2, 1], index=x.index)
-    assert icikt.kt_fast(x, y).tau[0, 1] == -1
+    assert getattr(function(x, y), field)[0, 1] == -1
     with pytest.raises(ValueError, match="same features"):
-        icikt.kt_fast(x, y[::-1])
+        function(x, y[::-1])
     with pytest.raises(ValueError, match="same length"):
-        icikt.kt_fast(x, np.arange(2))
+        function(x, np.arange(2))
     with pytest.raises(TypeError, match="two vectors"):
-        icikt.kt_fast(x)
+        function(x)
     with pytest.raises(TypeError, match="two vectors"):
-        icikt.kt_fast([1, 2, 3], y)
+        function([1, 2, 3], y)
     with pytest.raises(ValueError, match="one-dimensional"):
-        icikt.kt_fast(np.ones((3, 2)), y)
+        function(np.ones((3, 2)), y)
     with pytest.raises(ValueError, match="two-dimensional"):
-        icikt.kt_fast(np.arange(3))
+        function(np.arange(3))
 
 
 @pytest.mark.parametrize("use", ["", "na.or.complete", "ALL", "missing", None])
-def test_invalid_policy(use: object) -> None:
+@pytest.mark.parametrize("function", [icikt.kt_fast, icikt.cor_fast])
+def test_invalid_policy(use: object, function) -> None:
     with pytest.raises(ValueError, match="Invalid use"):
-        icikt.kt_fast(np.ones((3, 2)), use=use)
+        function(np.ones((3, 2)), use=use)
 
 
-def test_invalid_options() -> None:
+@pytest.mark.parametrize("function", [icikt.kt_fast, icikt.cor_fast])
+def test_invalid_options(function) -> None:
     data = np.ones((3, 2))
     with pytest.raises(ValueError, match="alternative"):
-        icikt.kt_fast(data, alternative="larger")
+        function(data, alternative="larger")
     with pytest.raises(TypeError, match="continuity"):
-        icikt.kt_fast(data, continuity=1)
+        function(data, continuity=1)
     with pytest.raises(TypeError, match="return_matrix"):
-        icikt.kt_fast(data, return_matrix="False")
+        function(data, return_matrix="False")
+
+
+def test_pearson_vectors() -> None:
+    """Unequally spaced large integers must retain their original distances."""
+    x = np.array([2**63 + i for i in (0, 1, 4, 7)], dtype=np.uint64)
+    x.flags.writeable = False
+    y = np.arange(4, dtype=np.float32)
+    result = icikt.cor_fast(x, y)
+    assert isinstance(result, icikt.CorrelationTestResult)
+    assert result.samples == (0, 1)
+    rho = 12 / math.sqrt(150)
+    np.testing.assert_allclose(result.rho, [[1, rho], [rho, 1]])
+    np.testing.assert_allclose(result.pvalue, [[0, 1 - rho], [1 - rho, 0]])
+    np.testing.assert_array_equal(result.n_values, 4)
+    assert result.compared.all()
+    assert 0 < result.run_time < math.inf
+    y[0] = np.nan
+    complete = icikt.cor_fast(x, y, use="complete")
+    np.testing.assert_array_equal(complete.rho, 1)
+    np.testing.assert_array_equal(complete.n_values, 3)
+
+
+@pytest.mark.parametrize("method", ["pearson", "spearman"])
+def test_selected_correlations(method) -> None:
+    data = pd.DataFrame(
+        {"b": [2, 1, 4, 6], "a": [3, 1, 0, 6], "c": [3, 2, 1, 1]}
+    )
+    before = data.copy()
+    dense = icikt.cor_fast(data, method=method, include_only="a")
+    assert dense.samples == ("b", "a", "c")
+    np.testing.assert_array_equal(
+        dense.compared,
+        [[False, True, False], [True, True, True], [False, True, False]],
+    )
+    table = icikt.cor_fast(
+        data,
+        method=method,
+        include_only=(["c", "b", "a", "a"], ["a", "a", "b", "a"]),
+        return_matrix=np.bool_(False),
+    )
+    assert isinstance(table, icikt.CorrelationTestTable)
+    assert table.samples == dense.samples
+    assert table.s1 == ("b", "a", "a")
+    assert table.s2 == ("a", "c", "a")
+    assert table.compared.all()
+    assert 0 < table.run_time < math.inf
+    for field in ("rho", "pvalue", "n_values"):
+        matrix = getattr(dense, field)
+        np.testing.assert_array_equal(matrix, matrix.T)
+        np.testing.assert_array_equal(matrix[~dense.compared], 0)
+        np.testing.assert_array_equal(
+            matrix[[0, 1, 1], [1, 2, 1]], getattr(table, field)
+        )
+    pd.testing.assert_frame_equal(data, before)
+    restored = icikt.long_to_cor_matrix(table)
+    assert restored.rows == restored.columns == table.samples
+    np.testing.assert_array_equal(
+        restored.cor, np.where(dense.compared, dense.rho, np.nan)
+    )
+    full = icikt.cor_matrix_to_long(dense)
+    assert full.rows == full.columns == dense.samples
+    np.testing.assert_array_equal(full.cor, dense.rho.T.ravel())
+
+
+@pytest.mark.parametrize("method", ["pearson", "spearman"])
+def test_sparse_correlations(method) -> None:
+    """A short pair cannot overwrite any other pair's observation count."""
+    data = np.array([[3, 0, np.nan], [2, 1, np.nan], [1, 2, 3], [0, np.nan, 4]])
+    table = icikt.cor_fast(
+        data, method=method, use="pairwise", return_matrix=False
+    )
+    np.testing.assert_array_equal(table.n_values, [3, 2, 1, 4, 3, 2])
+    np.testing.assert_array_equal(table.rho, [-1, np.nan, np.nan, 1, 1, np.nan])
+    np.testing.assert_array_equal(np.isnan(table.pvalue), table.n_values < 3)
+    for use, count in (
+        ("everything", 0),
+        ("all.obs", 0),
+        ("complete", 1),
+        ("pairwise", 3),
+    ):
+        selected = icikt.cor_fast(
+            data,
+            method=method,
+            use=use,
+            include_only=np.array([[1, 0]]),
+            return_matrix=False,
+        )
+        assert selected.s1 == (0,)
+        assert selected.s2 == (1,)
+        assert selected.n_values[0] == count
+        np.testing.assert_equal(selected.rho[0], -1 if count == 3 else np.nan)
+
+
+@pytest.mark.parametrize("shape", [(0, 3), (3, 0), (1, 1), (2, 2), (4, 2)])
+def test_undefined_correlations(shape) -> None:
+    rows, size = shape
+    result = icikt.cor_fast(np.ones(shape))
+    assert result.rho.shape == (size, size)
+    assert result.compared.all()
+    assert np.isnan(result.rho).all()
+    assert np.isnan(result.pvalue).all()
+    np.testing.assert_array_equal(result.n_values, rows)
+
+
+def test_empty_correlation_selection() -> None:
+    table = icikt.cor_fast(
+        np.ones((5, 3)), include_only=[], return_matrix=False
+    )
+    assert table.run_time == 0
+    assert table.rho.size == table.compared.size == 0
+    assert table.samples == (0, 1, 2)
+    np.testing.assert_array_equal(
+        icikt.long_to_cor_matrix(table).cor, np.full((3, 3), np.nan)
+    )
+
+
+@pytest.mark.parametrize(
+    ("alternative", "pearson", "spearman", "corrected"),
+    [
+        (
+            "two-sided",
+            0.8941634879502908,
+            0.8617852751596029,
+            0.9070271944955829,
+        ),
+        ("less", 0.4470817439751454, 0.43089263757980145, 0.45351359724779144),
+        ("greater", 0.5529182560248547, 0.5691073624201986, 0.5464864027522085),
+    ],
+)
+def test_cor_fast_inference(alternative, pearson, spearman, corrected) -> None:
+    """Match stats::cor.test() with ties for both continuity settings."""
+    x = np.array([5, 2, 8, 9, 2, 2])
+    y = np.array([3, 1, 2, 4, 4, 5])
+    for continuity in (False, True):
+        for method, expected in (
+            ("pearson", pearson),
+            ("spearman", corrected if continuity else spearman),
+        ):
+            result = icikt.cor_fast(
+                x,
+                y,
+                method=method,
+                alternative=alternative,
+                continuity=continuity,
+            )
+            assert result.pvalue[0, 1] == pytest.approx(expected, abs=2e-15)
+
+
+def test_invalid_correlation_options() -> None:
+    data = np.ones((3, 2))
+    with pytest.raises(ValueError, match="method"):
+        icikt.cor_fast(data, method="kendall")
+    with pytest.raises(IndexError, match="include_only"):
+        icikt.cor_fast(data, include_only=2)
+    with pytest.raises(KeyError, match="include_only"):
+        icikt.cor_fast(pd.DataFrame(data), include_only="missing")
