@@ -446,6 +446,17 @@ Added
   label order. Repeated ordered pairs raise ``ValueError``. Checked
   column order and triangular inputs against R and tested round trips
   with mixed labels, empty axes, and selected Kendall comparisons.
+- Added ``kt_fast()`` for ordinary Kendall tau-b between two vectors or
+  all pairs of sample columns. Matrix and long results include asymptotic
+  p-values, observation counts, and elapsed comparison time. Both work
+  with the reshaping functions. Reused the native pair counter in the
+  calling process and computed the NaN mask once. Matched all four
+  missing-value policies in R, including the effect of a missing value in
+  an unrelated column. Honored ``alternative`` and ``continuity``, which
+  R's ``kt_fast()`` ignores. Verified all six combinations against
+  ``stats::cor.test(exact = FALSE)`` with and without ties. For two
+  untied observations, used the score variance of one as in ``ici_kt()``.
+  ``kt_fast()`` in ICIKendallTau 1.2.21 returns NaN for this p-value.
 
 Changed
 ~~~~~~~

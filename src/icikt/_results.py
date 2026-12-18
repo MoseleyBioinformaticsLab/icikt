@@ -239,6 +239,59 @@ class ICIKendallTauTable:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class KendallTauResult:
+    """Ordinary Kendall correlations from :func:`kt_fast`.
+
+    The symmetric matrices have one row and column per sample, including
+    actual self-comparisons. Tau and its p-value are NaN for fewer than
+    two observations or a constant sample.
+
+    Attributes:
+        samples: Column labels or zero-based positions in input order.
+        tau: Kendall's tau-b.
+        pvalue: Asymptotic p-values adjusted for ties.
+        n_values: Observation counts after applying the missing-value
+            policy. Zero when the policy excludes the entire input.
+        run_time: Elapsed comparison time in seconds, including pairwise
+            filtering. Zero when no comparisons were run.
+    """
+
+    samples: tuple[Hashable, ...]
+    tau: NDArray[np.float64]
+    pvalue: NDArray[np.float64]
+    n_values: NDArray[np.intp]
+    run_time: float
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class KendallTauTable:
+    """Ordinary Kendall comparisons from :func:`kt_fast` in long form.
+
+    Each pair appears once in input column order, earlier sample first.
+    Self-comparisons come last. Each statistic is a one-dimensional array
+    with the same values as the corresponding :class:`KendallTauResult`
+    entries, including undefined statistics and their observation counts.
+
+    Attributes:
+        samples: Column labels or zero-based positions in input order.
+        s1: First sample identifier in each row.
+        s2: Second sample identifier in each row.
+        tau: Kendall's tau-b.
+        pvalue: Asymptotic p-values adjusted for ties.
+        n_values: Observation counts after applying the missing-value policy.
+        run_time: Elapsed comparison time in seconds.
+    """
+
+    samples: tuple[Hashable, ...]
+    s1: tuple[Hashable, ...]
+    s2: tuple[Hashable, ...]
+    tau: NDArray[np.float64]
+    pvalue: NDArray[np.float64]
+    n_values: NDArray[np.intp]
+    run_time: float
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
 class PairwiseCompletenessResult:
     """Symmetric sample-by-sample matrices from :func:`pairwise_completeness`.
 

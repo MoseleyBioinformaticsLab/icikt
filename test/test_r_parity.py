@@ -72,6 +72,35 @@ def test_reshape(r_reference: dict[str, Any]) -> None:
     )
 
 
+@pytest.mark.parametrize("use", ["complete.obs", "pairwise.complete.obs"])
+def test_ordinary_kendall(r_reference: dict[str, Any], use: str) -> None:
+    """A gap in c affects a versus b only with complete-case deletion."""
+    case = r_reference["matrices"]["ordinary"]
+    data = pd.DataFrame(case["data"], columns=case["labels"], dtype=float)
+    expected = case[use]
+    result = icikt.kt_fast(data, use=use)
+    assert result.samples == tuple(data.columns)
+    np.testing.assert_allclose(result.tau, expected["tau"], rtol=1e-12)
+    np.testing.assert_allclose(result.pvalue, expected["pvalue"], rtol=1e-12)
+    np.testing.assert_array_equal(result.n_values, expected["n_values"])
+
+
+@pytest.mark.parametrize("case", ["untied", "tied"])
+def test_ordinary_inference(r_reference: dict[str, Any], case: str) -> None:
+    """Check all six alternative and correction settings against cor.test."""
+    reference = r_reference["inference"][case]
+    x, y = np.array(reference["x"]), np.array(reference["y"])
+    for expected in reference["pvalues"]:
+        result = icikt.kt_fast(
+            x,
+            y,
+            alternative=expected["alternative"],
+            continuity=expected["continuity"],
+            return_matrix=False,
+        )
+        assert result.pvalue[0] == pytest.approx(expected["pvalue"], rel=1e-12)
+
+
 @pytest.mark.parametrize("perspective", ["global", "local"])
 def test_vector(
     r_reference: dict[str, Any], perspective: Literal["global", "local"]

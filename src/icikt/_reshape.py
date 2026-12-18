@@ -86,13 +86,14 @@ def cor_matrix_to_long(
         NDArray[_Real]
         | _validation.LabeledMatrix
         | _results.ICIKendallTauResult
+        | _results.KendallTauResult
         | _results.CorrelationMatrix
     ),
 ) -> _results.CorrelationTable:
     """Stack every cell of a correlation matrix in column order.
 
     Like R's ``cor_matrix_2_long_df()``, this includes both directions and
-    the diagonal. A matrix result contributes its entire ``cor`` array,
+    the diagonal. A matrix result contributes its entire coefficient array,
     including zeros for skipped pairs. For selected comparisons only,
     request ``return_matrix=False`` directly from :func:`ici_kendalltau`.
 
@@ -114,6 +115,9 @@ def cor_matrix_to_long(
     """
     if isinstance(matrix, _results.ICIKendallTauResult):
         values = matrix.cor
+        rows = columns = matrix.samples
+    elif isinstance(matrix, _results.KendallTauResult):
+        values = matrix.tau
         rows = columns = matrix.samples
     elif isinstance(matrix, _results.CorrelationMatrix):
         values = matrix.cor
@@ -141,6 +145,7 @@ def long_to_cor_matrix(
     table: (
         _results.CorrelationTable
         | _results.ICIKendallTauTable
+        | _results.KendallTauTable
         | Mapping[str, Any]
         | _NamedTable
     ),
@@ -179,6 +184,8 @@ def long_to_cor_matrix(
         table, (_results.CorrelationTable, _results.ICIKendallTauTable)
     ):
         first, second, values = table.s1, table.s2, table.cor
+    elif isinstance(table, _results.KendallTauTable):
+        first, second, values = table.s1, table.s2, table.tau
     else:
         names = tuple(
             table
@@ -202,7 +209,9 @@ def long_to_cor_matrix(
 
     if isinstance(table, _results.CorrelationTable):
         rows, columns = table.rows, table.columns
-    elif is_square and isinstance(table, _results.ICIKendallTauTable):
+    elif is_square and isinstance(
+        table, (_results.ICIKendallTauTable, _results.KendallTauTable)
+    ):
         rows = columns = table.samples
     else:
         rows, columns = _axis(first), _axis(second)

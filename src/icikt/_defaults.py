@@ -40,6 +40,7 @@ import math
 from typing import Final
 
 MISSING_MARKERS: Final = (math.nan, math.inf, 0)
+USE: Final = "everything"
 PAIR_PERSPECTIVE: Final = "local"
 MATRIX_PERSPECTIVE: Final = "global"
 SCALE_MAX: Final = True

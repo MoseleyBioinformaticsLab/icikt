@@ -21,6 +21,15 @@ Results
 
 .. autoclass:: ICIKendallTauTable
 
+Ordinary Kendall correlations
+-----------------------------
+
+.. autofunction:: kt_fast
+
+.. autoclass:: KendallTauResult
+
+.. autoclass:: KendallTauTable
+
 Reshaping correlations
 ----------------------
 

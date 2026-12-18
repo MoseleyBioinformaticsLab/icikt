@@ -20,18 +20,17 @@ Add
 Add
 ~~~
 
-- Add equivalents of ``kt_fast()`` for ordinary Kendall tau and ``cor_fast()``
-  for Pearson and Spearman correlations. Accept two vectors or a matrix.
+- Add ``cor_fast()`` for Pearson and Spearman correlations.
+  Accept two vectors or a matrix.
   Return coefficients and p-values in matrix or long form, elapsed time,
   and the number of observations used per pair.
 - Match ``everything``, ``all.obs``, ``complete.obs``, and
-  ``pairwise.complete.obs`` for ordinary correlations. Reject unsupported
+  ``pairwise.complete.obs`` for ``cor_fast()``. Reject unsupported
   policies. Test a missing value in an unrelated column, insufficient
   observations, and selection by sample or pair in ``cor_fast()``.
-- Verify inference against ``stats::cor.test()`` for each method. Resolve
-  how to handle options accepted by R's ``kt_fast()`` but omitted from
-  the underlying call. Test that changing a supported alternative or
-  continuity correction actually changes the appropriate p-values.
+- Verify Pearson and Spearman inference against ``stats::cor.test()``.
+  Test that changing a supported alternative or continuity correction
+  changes the appropriate p-values.
 - Expose row and column medians with configurable missing-value handling
   as in ``calculate_matrix_medians()``. Reproduce ``add_uniform_noise()``
   with a controllable random generator, replicate count, and centering.

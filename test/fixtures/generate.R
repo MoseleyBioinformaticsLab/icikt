@@ -18,6 +18,20 @@ samples <- cbind(
 vectors <- list(x = x, y = y)
 statistics <- c("cor", "raw", "pvalue", "taumax", "completeness")
 matrices <- list(data = samples)
+ordinary <- cbind(
+  a = 0:5,
+  b = c(1, 3, 2, 4, 5, 6),
+  c = c(NA, 2, 3, 1, 5, 6)
+)
+matrices$ordinary <- list(data = ordinary, labels = colnames(ordinary))
+for (use in c("complete.obs", "pairwise.complete.obs")) {
+  result <- kt_fast(ordinary, use = use)
+  observed <- if (use == "complete.obs") na.omit(ordinary) else ordinary
+  matrices$ordinary[[use]] <- list(
+    tau = result$tau, pvalue = result$pvalue,
+    n_values = crossprod(!is.na(observed))
+  )
+}
 asymmetric <- matrix(
   c(1, -0.2, NA, 0.4, 1, 0, 0.6, 0.7, 1), nrow = 3,
   dimnames = list(letters[1:3], letters[1:3])
@@ -181,6 +195,10 @@ untied$pvalues <- p_values(
   function(...) ici_kt(..., perspective = "local")[["pvalue"]],
   untied$x, untied$y
 )
+stopifnot(isTRUE(all.equal(untied$pvalues, p_values(
+  function(...) cor.test(..., method = "kendall", exact = FALSE)$p.value,
+  untied$x, untied$y
+))))
 
 # ici_kt() understates the variance for tie groups of three or more in both
 # samples, so base R provides the reference for this case.

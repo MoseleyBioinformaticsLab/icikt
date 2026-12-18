@@ -126,6 +126,11 @@ Skipped pairs have no row. With ``ici_kendalltau()``, the default
 relative diagonal adds a row for each sample with ``compared=False``.
 Use ``diag_good=False`` to return only the requested comparisons.
 
+For ordinary Kendall tau-b, ``icikt.kt_fast(data, use="pairwise.complete.obs")``
+uses the rows observed in both samples of each pair. Only NaN counts as
+missing. The result includes ``tau``, ``pvalue``, and ``n_values``.
+With two vectors, ``icikt.kt_fast(x, y).tau[0, 1]`` gives their correlation.
+
 Use ``icikt.cor_matrix_to_long(result)`` to list every cell of a
 correlation matrix, including both directions of each pair.
 ``icikt.long_to_cor_matrix(table)`` accepts either long format and

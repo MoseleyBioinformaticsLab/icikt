@@ -58,6 +58,7 @@ _FUNCTIONS = (
     icikt.cor_matrix_to_long,
     icikt.ici_kt,
     icikt.ici_kendalltau,
+    icikt.kt_fast,
     icikt.long_to_cor_matrix,
     icikt.pairwise_completeness,
     icikt.test_left_censorship,
@@ -68,6 +69,8 @@ _RESULTS = (
     icikt.ICIKtResult,
     icikt.ICIKendallTauResult,
     icikt.ICIKendallTauTable,
+    icikt.KendallTauResult,
+    icikt.KendallTauTable,
     icikt.PairwiseCompletenessResult,
     icikt.PairwiseCompletenessTable,
     icikt.LeftCensorshipResult,
@@ -102,7 +105,17 @@ def test_function_annotations(function: typing.Callable[..., object]) -> None:
     for name, parameter in parameters.items():
         if typing.get_origin(hints[name]) is typing.Literal:
             assert parameter.default in typing.get_args(hints[name]), name
-        if name in ("x", "y", "data_matrix"):
+        if function is icikt.kt_fast and name in ("x", "y"):
+            array, vector, other = typing.get_args(hints[name])
+            assert _is_array(array)
+            assert vector.__name__ == "LabeledVector"
+            if name == "x":
+                assert other.__name__ == "LabeledMatrix"
+            else:
+                assert other is type(None)
+                assert parameter.default is None
+            assert parameter.kind is parameter.POSITIONAL_OR_KEYWORD
+        elif name in ("x", "y", "data_matrix"):
             array, labeled = typing.get_args(hints[name])
             assert _is_array(array), name
             assert labeled.__name__.startswith("Labeled"), name
@@ -131,6 +144,7 @@ def test_option_choices() -> None:
         (icikt.cor_matrix_to_long, icikt.CorrelationTable),
         (icikt.long_to_cor_matrix, icikt.CorrelationMatrix),
         (icikt.ici_kt, icikt.ICIKtResult),
+        (icikt.kt_fast, icikt.KendallTauResult | icikt.KendallTauTable),
         (
             icikt.ici_kendalltau,
             icikt.ICIKendallTauResult | icikt.ICIKendallTauTable,
@@ -141,7 +155,15 @@ def test_option_choices() -> None:
         ),
         (icikt.test_left_censorship, icikt.LeftCensorshipResult),
     ],
-    ids=["to-long", "to-matrix", "pair", "matrix", "completeness", "censoring"],
+    ids=[
+        "to-long",
+        "to-matrix",
+        "pair",
+        "ordinary",
+        "matrix",
+        "completeness",
+        "censoring",
+    ],
 )
 def test_return_annotations(
     function: typing.Callable[..., object], result: type | types.UnionType
