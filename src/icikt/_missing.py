@@ -189,9 +189,9 @@ def pairwise_completeness(
     first, second = _selection.column_pairs(
         size, include_only, include_diagonal=True, labels=labels
     )
-    mask = missing_value_mask(values, global_na)
+    mask = np.ascontiguousarray(missing_value_mask(values, global_na).T)
     columns = [
-        int.from_bytes(row, "little") for row in np.packbits(mask.T, axis=1)
+        int.from_bytes(row, "little") for row in np.packbits(mask, axis=1)
     ]
     counts = np.fromiter(
         (

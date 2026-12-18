@@ -744,6 +744,11 @@ Fixed
   interrupt coverage.py while saving data and cause intermittent CLI
   test failures. Added a regression test for shutdown order and checked
   that an interrupted comparison still releases shared memory promptly.
+- Fixed ``pairwise_completeness()`` raising ``ValueError`` on Python 3.15
+  for inputs with multiple samples and more than eight features. Arranged
+  each sample's missing-value mask contiguously before packing its bits
+  so ``int.from_bytes()`` can read the entire row. Tested both matrix and
+  long output across byte boundaries.
 
 Security
 ~~~~~~~~

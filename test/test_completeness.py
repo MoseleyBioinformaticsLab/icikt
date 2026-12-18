@@ -85,6 +85,19 @@ def test_counts_on_strided_input(features: int) -> None:
     np.testing.assert_array_equal(values, original)
 
 
+def test_long_table_across_byte_boundary() -> None:
+    """A shared gap in the second byte counts once for a contiguous input."""
+    data = np.ones((9, 3))
+    data[[0, 8], 0] = 0
+    data[8, 1] = 0
+    data[6, 2] = 0
+    table = icikt.pairwise_completeness(data, return_matrix=False)
+    np.testing.assert_array_equal(table.missingness, [2, 3, 2, 2, 1, 1])
+    np.testing.assert_array_equal(
+        table.completeness, np.array([7, 6, 7, 7, 8, 8]) / 9
+    )
+
+
 def test_selected_pairs() -> None:
     """Skipped entries can share a zero with a fully missing pair."""
     data = pd.DataFrame({"a": [1, 1], "b": [2, 0], "c": [0, 0]})
