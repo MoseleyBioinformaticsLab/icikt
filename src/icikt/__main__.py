@@ -134,12 +134,12 @@ def main() -> None:
                 sys.exit(1)
 
         try:
-            results = icikt.test_left_censorship(
+            result = icikt.test_left_censorship(
                 data,
                 global_na=markers,
                 sample_classes=samples,
             )
-            sys.stdout.write(f"{results}\n")
+            sys.stdout.write(f"{result}\n")
         except Exception as exc:
             if sample_path is None:
                 logging.error("leftCensor failed for %s. %s", data_path, exc)

@@ -14,18 +14,16 @@ Add
   Test that each feature names the extra to install when its dependencies
   are missing and that unrelated features still work.
 
+Remove
+~~~~~~
+
+- Drop SciPy from the runtime requirements. Its only remaining use is the
+  upper binomial tail in ``test_left_censorship()``. Compute that tail in
+  the package and check it against exact fractions and SciPy, up to a
+  billion trials, so that NumPy is the only numerical dependency.
+
 2. R feature parity
 ^^^^^^^^^^^^^^^^^^^
-
-Fix
-~~~
-
-- Match ``test_left_censorship()`` for per-class trial counts, successes
-  strictly below sample medians, and the pooled one-sided binomial test.
-  Cover complete groups, no missing values, and zero eligible trials.
-  SciPy 1.13 rejects zero trials while later versions return NaN, so do
-  not rely on ``binomtest(0, 0)``. Avoid NumPy's all-NaN median warning
-  for samples without observed values.
 
 Add
 ~~~

@@ -40,9 +40,12 @@ import subprocess
 import sys
 
 import numpy as np
+from numpy.typing import NDArray
 import pytest
 
 import icikt
+
+pytestmark = pytest.mark.filterwarnings("error")
 
 
 def test_integer_matrix() -> None:
@@ -70,15 +73,9 @@ def test_input_unchanged(dtype: type[np.floating]) -> None:
         np.ascontiguousarray(view), sample_classes=classes
     )
     for _ in range(2):
-        result, counts = icikt.test_left_censorship(
-            view, sample_classes=classes
-        )
-        assert (result.n, result.k, result.pvalue) == (
-            expected[0].n,
-            expected[0].k,
-            expected[0].pvalue,
-        )
-        assert counts == expected[1] == [(1, 1, "a"), (0, 0, "b")]
+        result = icikt.test_left_censorship(view, sample_classes=classes)
+        assert result == expected
+        assert result.class_counts == {"a": (1, 1), "b": (0, 0)}
         np.testing.assert_array_equal(view, original)
 
 
@@ -87,12 +84,10 @@ def test_left_censor(data_dir: pathlib.Path) -> None:
     test_data = np.genfromtxt(
         data_dir / "example_left_missing.csv", delimiter=",", skip_header=1
     )
-    result, class_counts = icikt.test_left_censorship(test_data)
+    result = icikt.test_left_censorship(test_data)
 
-    assert class_counts == [(1900, 1520, "A")]
-    assert (result.n, result.k) == (1900, 1520)
-    assert result.statistic == 0.8
-    assert result.alternative == "greater"
+    assert result.class_counts == {"A": (1900, 1520)}
+    assert (result.trials, result.successes) == (1900, 1520)
     tail = sum(math.comb(1900, k) for k in range(1520, 1901)) / 2**1900
     assert result.pvalue == pytest.approx(tail, rel=1e-10, abs=0)
 
@@ -102,13 +97,52 @@ def test_left_censor_class_counts(order: list[int]) -> None:
     """A missing case value must never trigger a trial in the controls."""
     data = np.array([[1, 0, 8, 7], [2, 3, 2, 3], [3, 4, 3, 4]], dtype=float)
     classes = np.array(["case", "case", "control", "control"])
-    result, counts = icikt.test_left_censorship(
+    result = icikt.test_left_censorship(
         data[:, order], sample_classes=classes[order]
     )
 
-    expected = [(1, 1, "case"), (0, 0, "control")]
-    assert counts == (expected if order[0] == 0 else expected[::-1])
-    assert (result.n, result.k, result.pvalue) == (1, 1, 0.5)
+    expected = [("case", (1, 1)), ("control", (0, 0))]
+    assert list(result.class_counts.items()) == (
+        expected if order[0] == 0 else expected[::-1]
+    )
+    assert (result.trials, result.successes, result.pvalue) == (1, 1, 0.5)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        np.array([[1.0, 2], [3, 4]]),
+        np.array([[np.nan, np.nan], [1, 2]]),
+        np.empty((0, 3)),
+        np.empty((3, 0)),
+    ],
+    ids=["complete", "absent-feature", "no-features", "no-samples"],
+)
+def test_no_trials(data: NDArray[np.float64]) -> None:
+    """Leave the p-value undefined, without a warning, if nothing is testable.
+
+    R returns NULL for complete data and fails in ``binom.test()`` for the
+    wholly missing feature.
+    """
+    result = icikt.test_left_censorship(data)
+
+    assert (result.trials, result.successes) == (0, 0)
+    assert math.isnan(result.pvalue)
+    assert result.class_counts == {"A": (0, 0)}
+
+
+def test_one_trial() -> None:
+    """One observed value beside a missing one is enough to run the test."""
+    result = icikt.test_left_censorship(np.array([[np.nan, 3], [1, 2]]))
+    assert (result.trials, result.successes, result.pvalue) == (1, 0, 1.0)
+
+
+def test_sample_without_observed_values() -> None:
+    """Such a sample has no median and no trials, and emits no warning."""
+    data = np.array([[1, np.nan], [2, np.nan], [np.nan, np.nan]])
+    result = icikt.test_left_censorship(data)
+    assert result.class_counts == {"A": (2, 1)}
+    assert result.pvalue == 0.75
 
 
 @pytest.mark.parametrize(

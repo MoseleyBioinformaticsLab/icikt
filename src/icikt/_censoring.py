@@ -39,7 +39,8 @@
 from __future__ import annotations
 
 from collections.abc import Hashable
-from typing import Any, Literal, Protocol, TypeAlias
+import math
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -47,27 +48,8 @@ from scipy import stats
 
 from icikt import _defaults
 from icikt import _missing
+from icikt import _results
 from icikt import _validation
-
-
-class _BinomialResult(Protocol):
-    """Public attributes of SciPy's binomial test result."""
-
-    k: int
-    n: int
-    alternative: str
-    statistic: float
-    pvalue: float
-
-    def proportion_ci(
-        self, confidence_level: float = 0.95, method: str = "exact"
-    ) -> tuple[float, float]:
-        """Return the confidence bounds for the proportion of successes."""
-        ...
-
-
-_Count: TypeAlias = int | np.intp
-_ClassCounts: TypeAlias = tuple[_Count, _Count, Hashable]
 
 
 def test_left_censorship(
@@ -75,14 +57,17 @@ def test_left_censorship(
     *,
     global_na: _validation.Markers = _defaults.MISSING_MARKERS,  # noqa: PT028
     sample_classes: NDArray[np.generic] | None = None,  # noqa: PT028
-) -> tuple[_BinomialResult, list[_ClassCounts]]:
+) -> _results.LeftCensorshipResult:
     """Test whether incomplete features tend to have low observed values.
 
     Within each class, select features with at least one missing value.
     Each observed value in those features counts as a trial. A success is
-    a value strictly below its sample's median across all observed features.
-    The one-sided binomial test pools trials across classes and tests
-    whether the probability of success exceeds 0.5.
+    a value strictly below its sample's median across all observed values
+    of the sample. A sample without observed values has no median and no
+    trials. The one-sided binomial test pools trials across classes and
+    tests whether the probability of success exceeds 0.5. Without trials
+    the p-value is NaN. In that case R returns NULL if nothing is missing
+    and fails otherwise.
 
     Despite its name, pytest does not collect this function as a test when
     it is imported into a test module.
@@ -100,9 +85,7 @@ def test_left_censorship(
             samples belong to class ``"A"``.
 
     Returns:
-        The SciPy binomial test result and a list of
-        ``(trials, successes, class_label)`` tuples in order of first
-        appearance in the columns.
+        The pooled counts and p-value with the counts of each class.
 
     Raises:
         TypeError: If the input does not hold floating-point values,
@@ -115,58 +98,51 @@ def test_left_censorship(
     """
     values, _ = _validation.sample_matrix(data_matrix, floating_only=True)
     class_indices = _validation.sample_groups(sample_classes, values.shape[1])
+    missing = _missing.missing_value_mask(values, global_na) | np.isnan(values)
 
-    missing_mask = _missing.missing_value_mask(values, global_na)
-    data = np.where(missing_mask, np.nan, values)
-
-    class_counts: list[_ClassCounts] = []
+    class_counts: dict[Hashable, tuple[int, int]] = {}
     for class_label, sample_indices in class_indices.items():
-        class_data = data[:, sample_indices]
-        missing_counts = np.sum(np.isnan(class_data), axis=1)
-
-        if np.sum(missing_counts) == 0:
-            class_counts.append((0, 0, class_label))
-            continue
-
-        incomplete_rows = class_data[missing_counts > 0, :]
-
-        sample_medians = calculate_matrix_medians(class_data)
-
-        median_matrix = np.tile(sample_medians, (incomplete_rows.shape[0], 1))
-        below_median = incomplete_rows < median_matrix
-
-        trials = np.prod(np.shape(below_median)) - np.sum(
-            np.isnan(incomplete_rows)
+        class_values = values[:, sample_indices]
+        class_missing = missing[:, sample_indices]
+        incomplete = class_missing.any(axis=1)
+        observed = ~class_missing[incomplete]
+        below = class_values[incomplete] < _sample_medians(
+            class_values, class_missing
         )
-        successes = np.nansum(below_median)
-        class_counts.append((trials, successes, class_label))
+        class_counts[class_label] = (
+            int(np.count_nonzero(observed)),
+            int(np.count_nonzero(observed & below)),
+        )
 
-    total_trials = int(sum(count[0] for count in class_counts))
-    total_successes = int(sum(count[1] for count in class_counts))
-    binomial_result = stats.binomtest(
-        total_successes, total_trials, p=0.5, alternative="greater"
+    trials = sum(count for count, _ in class_counts.values())
+    successes = sum(count for _, count in class_counts.values())
+    return _results.LeftCensorshipResult(
+        trials=trials,
+        successes=successes,
+        pvalue=(
+            float(stats.binom.sf(successes - 1, trials, 0.5))
+            if trials
+            else math.nan
+        ),
+        class_counts=class_counts,
     )
-
-    return binomial_result, class_counts
 
 
 test_left_censorship.__test__ = False
 
 
-def calculate_matrix_medians(
-    data: NDArray[np.integer[Any] | np.floating[Any]],
-    use: Literal["row", "col"] = "col",
+def _sample_medians(
+    values: NDArray[np.floating[Any]], missing: NDArray[np.bool_]
 ) -> NDArray[np.floating[Any]]:
-    """Calculate sample or feature medians, ignoring NaNs.
+    """Return each sample's median of observed values, or NaN if it has none.
 
-    Args:
-        data: Matrix with features in rows and samples in columns.
-        use: Select ``"col"`` for sample medians or ``"row"`` for feature
-            medians.
-
-    Returns:
-        A vector with one median per selected column or row. An all-NaN
-        column or row has a NaN median.
+    Samples without observed values are skipped to avoid NumPy's all-NaN
+    warning.
     """
-    matrix = data.T if use == "row" else data
-    return np.nanmedian(matrix, axis=0)
+    medians = np.full(values.shape[1], np.nan)
+    observed = ~missing.all(axis=0)
+    if observed.any():
+        medians[observed] = np.nanmedian(
+            np.where(missing[:, observed], np.nan, values[:, observed]), axis=0
+        )
+    return medians

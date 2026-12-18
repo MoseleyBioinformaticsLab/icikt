@@ -236,17 +236,9 @@ def test_censoring_table() -> None:
     original = frame.copy()
     classes = np.array(["a", "a", "b", "b"])
 
-    result, counts = icikt.test_left_censorship(frame, sample_classes=classes)
-    expected, expected_counts = icikt.test_left_censorship(
-        _VALUES, sample_classes=classes
-    )
+    result = icikt.test_left_censorship(frame, sample_classes=classes)
 
-    assert counts == expected_counts
-    assert (result.n, result.k, result.pvalue) == (
-        expected.n,
-        expected.k,
-        expected.pvalue,
-    )
+    assert result == icikt.test_left_censorship(_VALUES, sample_classes=classes)
     pd.testing.assert_frame_equal(frame, original)
 
 

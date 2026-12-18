@@ -37,6 +37,7 @@
 """Check cases adapted from ICIKendallTau's Kendall and censoring tests."""
 
 import dataclasses
+import math
 from typing import Any, Literal
 
 import numpy as np
@@ -180,17 +181,42 @@ def test_relative_diagonal(r_reference: dict[str, Any], scaling: str) -> None:
     np.testing.assert_array_equal(result.compared, 1 - np.eye(3))
 
 
-def test_left_censoring(r_reference: dict[str, Any]) -> None:
-    """Both zero and NaN mark incomplete features in the same matrix."""
-    case = r_reference["censoring"]
-    result, counts = icikt.test_left_censorship(
-        np.array(case["data"], dtype=float)
+@pytest.mark.parametrize("name", ["mixed", "classes"])
+def test_left_censoring(r_reference: dict[str, Any], name: str) -> None:
+    """Match per-class trials, successes, and the pooled p-value.
+
+    The classes case has a complete class, a sample without observed
+    values, a wholly missing feature, and a singleton class without
+    eligible trials.
+    """
+    case = r_reference["censoring"][name]
+    classes = case.get("classes")
+    result = icikt.test_left_censorship(
+        np.array(case["data"], dtype=float),
+        sample_classes=None if classes is None else np.array(classes),
     )
 
-    expected = [
-        (row["trials"], row["success"], row["class"]) for row in case["counts"]
-    ]
-    assert sorted(counts) == sorted(expected)
-    assert result.n == sum(trials for trials, _, _ in expected)
-    assert result.k == sum(successes for _, successes, _ in expected)
+    expected = {
+        row["class"]: (row["trials"], row["success"]) for row in case["counts"]
+    }
+    assert result.class_counts == expected
+    assert result.trials == sum(trials for trials, _ in expected.values())
+    assert result.successes == sum(count for _, count in expected.values())
     assert result.pvalue == pytest.approx(case["pvalue"], rel=1e-12, abs=1e-15)
+
+
+@pytest.mark.parametrize("name", ["complete", "zero_trials"])
+def test_left_censoring_without_trials(
+    r_reference: dict[str, Any], name: str
+) -> None:
+    """Return NaN where R returns NULL or fails in ``binom.test()``."""
+    case = r_reference["censoring"][name]
+    if name == "complete":
+        assert case["null"]
+    else:
+        assert "positive integer" in case["error"]
+
+    result = icikt.test_left_censorship(np.array(case["data"], dtype=float))
+
+    assert (result.trials, result.successes) == (0, 0)
+    assert math.isnan(result.pvalue)

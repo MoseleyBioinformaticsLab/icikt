@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Named results for single pairs and matrices of sample comparisons."""
+"""Named results of sample comparisons and the censoring test."""
 
 from __future__ import annotations
 
@@ -96,6 +96,27 @@ class ICIKendallTauResult:
     pvalue: NDArray[np.float64]
     tau_max: NDArray[np.float64]
     compared: NDArray[np.bool_]
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class LeftCensorshipResult:
+    """Counts and p-value from :func:`test_left_censorship`.
+
+    Attributes:
+        trials: Observed values in features with a missing value, pooled
+            over classes.
+        successes: Trials strictly below their sample's median.
+        pvalue: Exact one-sided binomial p-value for a success probability
+            above 0.5. It is NaN, without a warning, if there are no
+            trials, for example because nothing is missing.
+        class_counts: Trials and successes for each class label, in order
+            of first appearance among the columns.
+    """
+
+    trials: int
+    successes: int
+    pvalue: float
+    class_counts: dict[Hashable, tuple[int, int]]
 
 
 def matrix_result(

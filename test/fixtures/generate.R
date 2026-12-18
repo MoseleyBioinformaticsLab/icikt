@@ -83,10 +83,39 @@ mixed <- cbind(
   c = c(4, 5, 3, 1, NA)
 )
 censor <- test_left_censorship(mixed)
-censoring <- list(
+censoring <- list(mixed = list(
   data = mixed,
   counts = censor$values,
   pvalue = censor$binomial_test$p.value
+))
+
+# Class x has a sample without observed values and a wholly missing row,
+# class y is complete, and the singleton class z has no eligible trials.
+grouped <- cbind(
+  a = c(1, 0, 3, NA, 5, 2),
+  b = c(2, 4, NA, NA, 1, 6),
+  c = c(NA, NA, NA, NA, NA, NA),
+  d = c(5, 3, 4, 2, 1, 6),
+  e = c(1, 2, 3, 4, 5, 6),
+  f = c(3, NA, 1, 2, 6, 5)
+)
+classes <- c("x", "x", "x", "y", "y", "z")
+censor <- test_left_censorship(grouped, sample_classes = classes)
+censoring$classes <- list(
+  data = grouped,
+  classes = classes,
+  counts = censor$values,
+  pvalue = censor$binomial_test$p.value
+)
+complete <- cbind(a = c(1, 2, 3), b = c(3, 1, 2))
+censoring$complete <- list(
+  data = complete,
+  null = is.null(suppressMessages(test_left_censorship(complete)))
+)
+absent <- rbind(absent = c(NA, NA), complete = c(1, 2))
+censoring$zero_trials <- list(
+  data = absent,
+  error = tryCatch(test_left_censorship(absent), error = conditionMessage)
 )
 
 alternatives <- c(

@@ -31,7 +31,7 @@ Breaking changes
      matrices = icikt.ici_kendalltau(
          data, global_na=[0], scale_max=False, workers=2
      )
-     test, counts = icikt.test_left_censorship(data, sample_classes=classes)
+     censoring = icikt.test_left_censorship(data, sample_classes=classes)
 
 - ``ici_kt()`` returns an ``ICIKtResult`` and ``ici_kendalltau()`` returns
   an ``ICIKendallTauResult`` instead of a tuple. Read the statistics by
@@ -195,6 +195,32 @@ Breaking changes
   ``kendall_dis()`` function with the private ``icikt._discordance``
   module. Use ``icikt.ici_kt()`` for pair statistics.
 
+- ``test_left_censorship()`` returns a ``LeftCensorshipResult`` instead of
+  SciPy's binomial test result and a list of
+  ``(trials, successes, class_label)`` tuples. Read the pooled
+  ``trials``, ``successes``, and ``pvalue`` by name. ``class_counts``
+  maps each class label to its trials and successes, in order of first
+  appearance. Without trials, including data without missing values, the
+  p-value is NaN with every supported SciPy version. SciPy 1.13 used to
+  raise ``ValueError`` and later versions returned NaN. R returns NULL
+  for complete data and fails in ``binom.test()`` otherwise. For the
+  proportion and its confidence interval, pass the counts to SciPy.
+  ``icikt leftCensor`` prints the new result.
+
+  .. code:: python
+
+     # 1.x
+     test, counts = icikt.leftCensorTest(data, sampleClasses=classes)
+     trials, successes, p_value = test.n, test.k, test.pvalue
+
+     # 2.0
+     result = icikt.test_left_censorship(data, sample_classes=classes)
+     trials, successes = result.trials, result.successes
+     p_value = result.pvalue
+     interval = scipy.stats.binomtest(
+         successes, trials, alternative="greater"
+     ).proportion_ci()
+
 Added
 ~~~~~
 
@@ -347,8 +373,15 @@ Added
 - Tested the native discordance counter against the independent pair
   counter on every aligned pair of vectors of up to four features over
   NaN, 0, and 1, and on seeded samples of up to 400 features with and
-  without ties. Tests also cover invalid ranks and buffers, and the
+  without ties. Tests also cover unequal lengths and buffers, and the
   Cython coverage build reaches every line of the counter.
+- Extended the R fixture with censoring cases for several classes: a
+  complete class, a sample without observed values, a wholly missing
+  feature, and a singleton class without eligible trials. Tests compare
+  the counts of each class and the pooled p-value with R. They also
+  check that complete data and data without eligible trials give a NaN
+  p-value where R returns NULL or fails. The censoring tests now fail on
+  any warning.
 
 Changed
 ~~~~~~~
@@ -604,15 +637,19 @@ Fixed
   for example from 0.2059055 to 0.2058988 for two tie groups of 50,000
   in each sample. Pair counts and their products are now exact integers.
   Results for shorter samples are unchanged.
+- Fixed NumPy's all-NaN median warning from ``test_left_censorship()``
+  for a sample without observed values in its class. Such a sample still
+  adds no trials, as in R.
 
 Security
 ~~~~~~~~
 
-- The discordance counter now checks lengths, order, and rank range
-  before entering its unchecked loops. The previous counter looped
-  indefinitely on a zero rank and read past the end of ``y`` when it
-  was shorter than ``x``. The package always passed valid ranks, but the
-  extension could be called directly.
+- The discordance counting no longer accepts ranks from its caller. The
+  previous counter looped indefinitely on a zero rank and read past the
+  end of ``y`` when it was shorter than ``x``. The package always passed
+  valid ranks, but the extension could be called directly. The native
+  pass now ranks the values itself and checks that both samples have the
+  same length before entering its unchecked loops.
 
 1.7.1 (2026-12-09)
 ------------------

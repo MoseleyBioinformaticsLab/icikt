@@ -21,3 +21,5 @@ Left censoring
 --------------
 
 .. autofunction:: test_left_censorship
+
+.. autoclass:: LeftCensorshipResult

@@ -231,9 +231,9 @@ def test_left_censor_stdout(
     result = _run_cli("leftCensor", str(data), *options)
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
-    assert f"k={successes}," in result.stdout
-    assert f"n={trials}," in result.stdout
-    assert f"pvalue={p_value})" in result.stdout
+    assert f"trials={trials}," in result.stdout
+    assert f"successes={successes}," in result.stdout
+    assert f"pvalue={p_value}," in result.stdout
 
 
 @pytest.mark.parametrize(
@@ -282,9 +282,7 @@ def test_sample_class_order(tmp_path: pathlib.Path, labels: str) -> None:
     result = _run_cli("leftCensor", str(data), f"--samples={samples}")
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
-    assert "k=1," in result.stdout
-    assert "n=1," in result.stdout
-    assert "pvalue=0.5)" in result.stdout
+    assert "trials=1, successes=1, pvalue=0.5," in result.stdout
 
 
 @pytest.mark.parametrize(

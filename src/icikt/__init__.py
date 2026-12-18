@@ -45,11 +45,13 @@ from icikt._correlations import ici_kendalltau
 from icikt._correlations import ici_kt
 from icikt._results import ICIKendallTauResult
 from icikt._results import ICIKtResult
+from icikt._results import LeftCensorshipResult
 from icikt.version import __version__
 
 __all__ = [
     "ICIKendallTauResult",
     "ICIKtResult",
+    "LeftCensorshipResult",
     "__version__",
     "ici_kendalltau",
     "ici_kt",
