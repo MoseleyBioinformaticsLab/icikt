@@ -72,3 +72,52 @@ worker processes:
         np.savetxt('pValArray.csv', result.pvalue, delimiter=',')
         np.savetxt('tMaxArray.csv', result.tau_max, delimiter=',')
         np.savetxt('completeness.csv', result.completeness, delimiter=',')
+
+Testing for left censoring with the example datasets
+----------------------------------------------------
+
+Both examples are included with icikt. Robert M. Flight's
+``missing_dataset`` has 1,000 features and 20 samples. For each feature
+with missing values, the test counts its observed values as trials.
+A trial is a success when the value is below its sample's median.
+
+.. doctest::
+
+   >>> import icikt
+   >>> data = icikt.load_example("missing_dataset")
+   >>> result = icikt.test_left_censorship(data)
+   >>> result.successes, result.trials
+   (1520, 1900)
+
+In ``yeast_missing``, each row represents a gene. The first 48 samples
+come from the SNF2 deletion strain and the next 48 from wild-type yeast.
+The default missing markers include zero. Pass the class labels to
+identify incomplete genes separately in each strain.
+
+.. doctest::
+
+   >>> yeast = icikt.load_example("yeast_missing")
+   >>> classes = yeast.sample_classes
+   >>> result = icikt.test_left_censorship(yeast, sample_classes=classes)
+   >>> result.class_counts["snf2"]
+   (18336, 18336)
+   >>> result.class_counts["wt"]
+   (20424, 20424)
+   >>> groups = icikt.rank_order_data(yeast, sample_classes=classes)
+   >>> groups["snf2"].ordered.shape
+   (6880, 48)
+   >>> groups["wt"].ordered.shape
+   (6881, 48)
+
+Each pair in ``class_counts`` gives trials followed by successes. The
+ordered matrices have different row counts because each class excludes
+genes missing from all its samples.
+
+Both examples follow `ICIKendallTau 1.2.21
+<https://github.com/MoseleyBioinformaticsLab/ICIKendallTau/tree/366796a7a0b8bb04d7e26bea68c2a5b1432e8253/data>`_.
+Its yeast matrix summarizes the `Gierliński et al. experiment
+<https://doi.org/10.1093/bioinformatics/btv425>`_ using the
+`SNF2 deletion <https://doi.org/10.6084/m9.figshare.1425502.v1>`_ and
+`wild-type <https://doi.org/10.6084/m9.figshare.1425503.v1>`_ read counts
+published by Barton et al. under `CC BY 4.0
+<https://creativecommons.org/licenses/by/4.0/>`_.

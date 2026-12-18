@@ -66,6 +66,24 @@ def test_noise_centers(r_reference: dict[str, Any], *, use_zero: bool) -> None:
     np.testing.assert_array_equal(result, np.array(expected, dtype=float))
 
 
+def test_yeast_missing() -> None:
+    yeast = icikt.load_example("yeast_missing")
+    result = icikt.test_left_censorship(
+        yeast, sample_classes=yeast.sample_classes
+    )
+    assert result.class_counts == {
+        "snf2": (18336, 18336),
+        "wt": (20424, 20424),
+    }
+    assert (result.trials, result.successes) == (38760, 38760)
+    ranked = icikt.rank_order_data(yeast, sample_classes=yeast.sample_classes)
+    assert ranked["snf2"].ordered.shape == (6880, 48)
+    assert ranked["wt"].ordered.shape == (6881, 48)
+    assert ranked["snf2"].samples == yeast.columns[:48]
+    assert ranked["wt"].samples == yeast.columns[48:]
+    assert ranked["wt"].features[0] == yeast.index[0]
+
+
 def test_rank_order_data(r_reference: dict[str, Any]) -> None:
     case = r_reference["matrices"]["ranking"]
     data = pd.DataFrame(case["data"], columns=case["labels"], dtype=float)

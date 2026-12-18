@@ -500,6 +500,13 @@ Added
   both matrices, labels, axis permutations, missing counts and median
   ranks, even with a single sample or no retained features. Added an
   R reference case for interleaved classes and ties.
+- Added ``load_example()`` and ``ExampleDataset`` for offline access to
+  both ICIKendallTau examples, with labels, sample classes, source credits
+  and license notices. Reused the existing CSV for ``missing_dataset``
+  and verified 1,520 successes in 1,900 trials. Preserved all values and
+  labels from ``yeast_missing`` in a compressed NumPy archive. Added
+  regression tests for the censoring counts and retained gene counts
+  in both yeast classes.
 
 Changed
 ~~~~~~~

@@ -63,6 +63,7 @@ _FUNCTIONS = (
     icikt.ici_kt,
     icikt.ici_kendalltau,
     icikt.kt_fast,
+    icikt.load_example,
     icikt.long_to_cor_matrix,
     icikt.pairwise_completeness,
     icikt.rank_order_data,
@@ -73,6 +74,7 @@ _RESULTS = (
     icikt.CorrelationTable,
     icikt.CorrelationTestResult,
     icikt.CorrelationTestTable,
+    icikt.ExampleDataset,
     icikt.ICIKtResult,
     icikt.ICIKendallTauResult,
     icikt.ICIKendallTauTable,
@@ -111,7 +113,10 @@ def test_function_annotations(function: typing.Callable[..., object]) -> None:
     assert set(hints) == {*parameters, "return"}
 
     for name, parameter in parameters.items():
-        if typing.get_origin(hints[name]) is typing.Literal:
+        if (
+            parameter.default is not inspect.Parameter.empty
+            and typing.get_origin(hints[name]) is typing.Literal
+        ):
             assert parameter.default in typing.get_args(hints[name]), name
         if function in (icikt.kt_fast, icikt.cor_fast) and name in ("x", "y"):
             array, vector, other = typing.get_args(hints[name])
@@ -128,13 +133,15 @@ def test_function_annotations(function: typing.Callable[..., object]) -> None:
             assert _is_array(array), name
             assert labeled.__name__.startswith("Labeled"), name
             assert parameter.kind is parameter.POSITIONAL_OR_KEYWORD, name
-        elif name in ("matrix", "table", "value"):
+        elif name in ("matrix", "table", "value", "name"):
             assert parameter.kind is parameter.POSITIONAL_OR_KEYWORD, name
         else:
             assert parameter.kind is parameter.KEYWORD_ONLY, name
 
 
 def test_option_choices() -> None:
+    examples = typing.get_type_hints(icikt.load_example)["name"]
+    assert typing.get_args(examples) == ("missing_dataset", "yeast_missing")
     axes = typing.get_type_hints(icikt.calculate_matrix_medians)["use"]
     assert typing.get_args(axes) == ("col", "row")
     methods = typing.get_type_hints(icikt.cor_fast)["method"]
@@ -163,6 +170,7 @@ def test_array_return_annotation(function) -> None:
     [
         (icikt.cor_matrix_to_long, icikt.CorrelationTable),
         (icikt.long_to_cor_matrix, icikt.CorrelationMatrix),
+        (icikt.load_example, icikt.ExampleDataset),
         (icikt.ici_kt, icikt.ICIKtResult),
         (icikt.kt_fast, icikt.KendallTauResult | icikt.KendallTauTable),
         (
@@ -183,6 +191,7 @@ def test_array_return_annotation(function) -> None:
     ids=[
         "to-long",
         "to-matrix",
+        "example",
         "pair",
         "kendall",
         "pearson-spearman",
@@ -206,7 +215,15 @@ def test_result_annotations(result: type) -> None:
     fields = [field.name for field in dataclasses.fields(result)]
     assert list(hints) == fields
     for name in fields:
-        if name in ("features", "samples", "s1", "s2", "rows", "columns"):
+        if name in (
+            "features",
+            "samples",
+            "s1",
+            "s2",
+            "rows",
+            "columns",
+            "index",
+        ):
             assert typing.get_origin(hints[name]) is tuple
         elif name == "diagnostics":
             assert hints[name] == icikt.ICIKtDiagnostics | None

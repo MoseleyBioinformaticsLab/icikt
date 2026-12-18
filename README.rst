@@ -102,6 +102,10 @@ The `contributing guide`_ covers the ``dev`` and ``docs`` extras.
 Basic usage
 -----------
 
+To try the examples offline, use ``data = icikt.load_example("missing_dataset")``
+or ``data = icikt.load_example("yeast_missing")``. Both tables work directly
+with the matrix functions. Use ``data.to_numpy()`` for the underlying array.
+
 To use the ``icikt`` package, input a 2d array with n columns each representing
 an array of data for a variable. ``ici_kendalltau`` returns n x n arrays of
 output correlations (``cor``), raw tau-b values (``raw``), p-values

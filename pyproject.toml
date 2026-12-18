@@ -17,7 +17,7 @@ dependencies = [
 readme = { file = "README.rst", content-type = "text/x-rst" }
 requires-python = ">=3.10"
 license = "LicenseRef-Modified-Clear-BSD"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "LICENSE-data"]
 authors = [
   { name = "Praneeth S. Bhatt" },
   { name = "Robert M. Flight" },
@@ -75,7 +75,7 @@ where = ["src"]
 include = ["icikt*"]
 
 [tool.setuptools.package-data]
-icikt = ["py.typed"]
+icikt = ["py.typed", "data/*.csv", "data/*.npz"]
 
 [tool.setuptools.exclude-package-data]
 icikt = ["*.c"]
@@ -223,6 +223,7 @@ banned-from = [
   "icikt._binomial",
   "icikt._censoring",
   "icikt._correlations",
+  "icikt._datasets",
   "icikt._defaults",
   "icikt._discordance",
   "icikt._execution",

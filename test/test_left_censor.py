@@ -79,11 +79,9 @@ def test_input_unchanged(dtype: type[np.floating]) -> None:
         np.testing.assert_array_equal(view, original)
 
 
-def test_left_censor(data_dir: pathlib.Path) -> None:
+def test_left_censor() -> None:
     """Check the pooled result against the exact upper binomial tail."""
-    test_data = np.genfromtxt(
-        data_dir / "example_left_missing.csv", delimiter=",", skip_header=1
-    )
+    test_data = icikt.load_example("missing_dataset")
     result = icikt.test_left_censorship(test_data)
 
     assert result.class_counts == {"A": (1900, 1520)}

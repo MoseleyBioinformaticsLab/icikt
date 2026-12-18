@@ -3,6 +3,14 @@ The icikt API Reference
 
 .. currentmodule:: icikt
 
+Example datasets
+----------------
+
+.. autofunction:: load_example
+
+.. autoclass:: ExampleDataset
+   :members: to_numpy
+
 Correlations
 ------------
 

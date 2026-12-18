@@ -44,6 +44,8 @@ from icikt._censoring import calculate_matrix_medians
 from icikt._censoring import test_left_censorship
 from icikt._correlations import ici_kendalltau
 from icikt._correlations import ici_kt
+from icikt._datasets import ExampleDataset
+from icikt._datasets import load_example
 from icikt._missing import pairwise_completeness
 from icikt._noise import add_uniform_noise
 from icikt._ordinary import cor_fast
@@ -72,6 +74,7 @@ __all__ = [
     "CorrelationTable",
     "CorrelationTestResult",
     "CorrelationTestTable",
+    "ExampleDataset",
     "ICIKendallTauResult",
     "ICIKendallTauTable",
     "ICIKtDiagnostics",
@@ -90,6 +93,7 @@ __all__ = [
     "ici_kendalltau",
     "ici_kt",
     "kt_fast",
+    "load_example",
     "long_to_cor_matrix",
     "pairwise_completeness",
     "rank_order_data",

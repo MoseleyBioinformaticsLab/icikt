@@ -14,18 +14,7 @@ Add
   Test that each feature names the extra to install when its dependencies
   are missing and that unrelated features still work.
 
-2. R feature parity
-^^^^^^^^^^^^^^^^^^^
-
-Add
-~~~
-
-- Make the ``missing_dataset`` and ``yeast_missing`` examples reproducible
-  in Python with source and attribution. Reuse the matching censoring
-  fixture and check 1,520 successes in 1,900 trials. Include regression
-  tests for the verified censoring counts in both yeast sample classes.
-
-3. Cython optimization, matrix execution and diagnostics
+2. Cython optimization, matrix execution and diagnostics
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change
@@ -88,7 +77,7 @@ Add
   progress controls. Test file output, memory pressure warnings, and
   platforms without memory counters. Keep library calls quiet by default.
 
-4. Command line and compatibility
+3. Command line and compatibility
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change
@@ -121,7 +110,7 @@ Add
   precision, and missing-value encoding. Define output naming, overwrite
   behavior, and cleanup after failed writes. Keep progress on stderr.
 
-5. Benchmarks and documentation
+4. Benchmarks and documentation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Add
@@ -177,7 +166,7 @@ Change
   relevant guide sections from the changelog. Restate unreleased entries
   that refer to 1.x names in terms of the 2.0 API.
 
-6. Release verification and publication
+5. Release verification and publication
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change
