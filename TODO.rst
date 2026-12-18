@@ -20,10 +20,6 @@ Add
 Add
 ~~~
 
-- Support ``cor_matrix_2_long_df()`` and ``long_df_2_cor_matrix()``
-  workflows. Round-trip full and triangular inputs, preserve asymmetric
-  values and labels, and allow rectangular output. Define how to handle
-  duplicate pairs and missing cells.
 - Add equivalents of ``kt_fast()`` for ordinary Kendall tau and ``cor_fast()``
   for Pearson and Spearman correlations. Accept two vectors or a matrix.
   Return coefficients and p-values in matrix or long form, elapsed time,

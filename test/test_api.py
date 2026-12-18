@@ -55,12 +55,16 @@ def _is_array(hint: object) -> bool:
 
 
 _FUNCTIONS = (
+    icikt.cor_matrix_to_long,
     icikt.ici_kt,
     icikt.ici_kendalltau,
+    icikt.long_to_cor_matrix,
     icikt.pairwise_completeness,
     icikt.test_left_censorship,
 )
 _RESULTS = (
+    icikt.CorrelationMatrix,
+    icikt.CorrelationTable,
     icikt.ICIKtResult,
     icikt.ICIKendallTauResult,
     icikt.ICIKendallTauTable,
@@ -103,6 +107,8 @@ def test_function_annotations(function: typing.Callable[..., object]) -> None:
             assert _is_array(array), name
             assert labeled.__name__.startswith("Labeled"), name
             assert parameter.kind is parameter.POSITIONAL_OR_KEYWORD, name
+        elif name in ("matrix", "table"):
+            assert parameter.kind is parameter.POSITIONAL_OR_KEYWORD, name
         else:
             assert parameter.kind is parameter.KEYWORD_ONLY, name
 
@@ -122,6 +128,8 @@ def test_option_choices() -> None:
 @pytest.mark.parametrize(
     ("function", "result"),
     [
+        (icikt.cor_matrix_to_long, icikt.CorrelationTable),
+        (icikt.long_to_cor_matrix, icikt.CorrelationMatrix),
         (icikt.ici_kt, icikt.ICIKtResult),
         (
             icikt.ici_kendalltau,
@@ -133,7 +141,7 @@ def test_option_choices() -> None:
         ),
         (icikt.test_left_censorship, icikt.LeftCensorshipResult),
     ],
-    ids=["pair", "matrix", "completeness", "censoring"],
+    ids=["to-long", "to-matrix", "pair", "matrix", "completeness", "censoring"],
 )
 def test_return_annotations(
     function: typing.Callable[..., object], result: type | types.UnionType
@@ -148,7 +156,7 @@ def test_result_annotations(result: type) -> None:
     fields = [field.name for field in dataclasses.fields(result)]
     assert list(hints) == fields
     for name in fields:
-        if name in ("samples", "s1", "s2"):
+        if name in ("samples", "s1", "s2", "rows", "columns"):
             assert typing.get_origin(hints[name]) is tuple
         elif name == "diagnostics":
             assert hints[name] == icikt.ICIKtDiagnostics | None

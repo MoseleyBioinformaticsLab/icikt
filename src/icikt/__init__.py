@@ -44,6 +44,10 @@ from icikt._censoring import test_left_censorship
 from icikt._correlations import ici_kendalltau
 from icikt._correlations import ici_kt
 from icikt._missing import pairwise_completeness
+from icikt._reshape import cor_matrix_to_long
+from icikt._reshape import long_to_cor_matrix
+from icikt._results import CorrelationMatrix
+from icikt._results import CorrelationTable
 from icikt._results import ICIKendallTauResult
 from icikt._results import ICIKendallTauTable
 from icikt._results import ICIKtDiagnostics
@@ -54,6 +58,8 @@ from icikt._results import PairwiseCompletenessTable
 from icikt.version import __version__
 
 __all__ = [
+    "CorrelationMatrix",
+    "CorrelationTable",
     "ICIKendallTauResult",
     "ICIKendallTauTable",
     "ICIKtDiagnostics",
@@ -62,8 +68,10 @@ __all__ = [
     "PairwiseCompletenessResult",
     "PairwiseCompletenessTable",
     "__version__",
+    "cor_matrix_to_long",
     "ici_kendalltau",
     "ici_kt",
+    "long_to_cor_matrix",
     "pairwise_completeness",
     "test_left_censorship",
 ]

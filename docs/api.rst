@@ -21,6 +21,17 @@ Results
 
 .. autoclass:: ICIKendallTauTable
 
+Reshaping correlations
+----------------------
+
+.. autofunction:: cor_matrix_to_long
+
+.. autofunction:: long_to_cor_matrix
+
+.. autoclass:: CorrelationTable
+
+.. autoclass:: CorrelationMatrix
+
 Pairwise completeness
 ---------------------
 

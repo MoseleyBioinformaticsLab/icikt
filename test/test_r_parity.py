@@ -46,6 +46,32 @@ import pytest
 import icikt
 
 
+def test_reshape(r_reference: dict[str, Any]) -> None:
+    """Check R's column order, asymmetric values, and triangle expansion."""
+    case = r_reference["matrices"]["reshape"]
+    labels = case["labels"]
+    matrix = pd.DataFrame(
+        case["data"], index=labels, columns=labels, dtype=float
+    )
+    expected = pd.DataFrame(case["long"])
+    table = icikt.cor_matrix_to_long(matrix)
+    assert table.s1 == tuple(expected.s1)
+    assert table.s2 == tuple(expected.s2)
+    np.testing.assert_array_equal(table.cor, expected.cor)
+    np.testing.assert_array_equal(icikt.long_to_cor_matrix(table).cor, matrix)
+
+    triangle = pd.DataFrame(case["triangle"])
+    square = icikt.long_to_cor_matrix(triangle)
+    assert square.rows == square.columns == tuple(labels)
+    np.testing.assert_array_equal(square.cor, np.array(case["square"], float))
+    independent = icikt.long_to_cor_matrix(triangle, is_square=False)
+    assert independent.rows == tuple(labels[:-1])
+    assert independent.columns == tuple(labels[1:])
+    np.testing.assert_array_equal(
+        independent.cor, np.array(case["independent"], float)
+    )
+
+
 @pytest.mark.parametrize("perspective", ["global", "local"])
 def test_vector(
     r_reference: dict[str, Any], perspective: Literal["global", "local"]

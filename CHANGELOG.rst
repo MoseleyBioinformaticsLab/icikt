@@ -438,6 +438,14 @@ Added
   checked row order and statistics against R and the matrix results.
   Added type overloads for the two output formats and simplified
   the API reference to show one signature per function.
+- Added ``cor_matrix_to_long()`` and ``long_to_cor_matrix()`` for
+  labeled correlations. Full tables include every cell in column order.
+  Square reconstruction mirrors only absent reverse pairs, preserving
+  asymmetric values and explicit NaNs. Pass ``is_square=False`` for
+  independent row and column labels. External tables use first-seen
+  label order. Repeated ordered pairs raise ``ValueError``. Checked
+  column order and triangular inputs against R and tested round trips
+  with mixed labels, empty axes, and selected Kendall comparisons.
 
 Changed
 ~~~~~~~

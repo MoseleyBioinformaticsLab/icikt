@@ -116,6 +116,41 @@ class ICIKtResult:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class CorrelationMatrix:
+    """Labeled array returned by :func:`long_to_cor_matrix`.
+
+    Attributes:
+        rows: Sample identifiers down the first axis.
+        columns: Sample identifiers along the second axis.
+        cor: Correlations of shape ``(len(rows), len(columns))``.
+            Cells with no available value are NaN.
+    """
+
+    rows: tuple[Hashable, ...]
+    columns: tuple[Hashable, ...]
+    cor: NDArray[np.float64]
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class CorrelationTable:
+    """All cells of a matrix in column order from :func:`cor_matrix_to_long`.
+
+    Attributes:
+        rows: Original row labels, retained even with no columns.
+        columns: Original column labels, retained even with no rows.
+        s1: Row identifier of each cell.
+        s2: Column identifier of each cell.
+        cor: One-dimensional array of values aligned with ``s1`` and ``s2``.
+    """
+
+    rows: tuple[Hashable, ...]
+    columns: tuple[Hashable, ...]
+    s1: tuple[Hashable, ...]
+    s2: tuple[Hashable, ...]
+    cor: NDArray[np.float64]
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
 class ICIKendallTauResult:
     """Pairwise statistics and sample information from :func:`ici_kendalltau`.
 

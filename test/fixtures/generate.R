@@ -18,6 +18,20 @@ samples <- cbind(
 vectors <- list(x = x, y = y)
 statistics <- c("cor", "raw", "pvalue", "taumax", "completeness")
 matrices <- list(data = samples)
+asymmetric <- matrix(
+  c(1, -0.2, NA, 0.4, 1, 0, 0.6, 0.7, 1), nrow = 3,
+  dimnames = list(letters[1:3], letters[1:3])
+)
+long <- cor_matrix_2_long_df(asymmetric)
+triangle <- long[long$s1 < long$s2, ]
+matrices$reshape <- list(
+  labels = rownames(asymmetric),
+  data = asymmetric,
+  long = long,
+  triangle = triangle,
+  square = long_df_2_cor_matrix(triangle),
+  independent = long_df_2_cor_matrix(triangle, is_square = FALSE)
+)
 for (perspective in c("global", "local")) {
   pair <- ici_kt(x, y, perspective = perspective)
   vectors[[perspective]] <- as.list(pair)

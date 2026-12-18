@@ -126,6 +126,12 @@ Skipped pairs have no row. With ``ici_kendalltau()``, the default
 relative diagonal adds a row for each sample with ``compared=False``.
 Use ``diag_good=False`` to return only the requested comparisons.
 
+Use ``icikt.cor_matrix_to_long(result)`` to list every cell of a
+correlation matrix, including both directions of each pair.
+``icikt.long_to_cor_matrix(table)`` accepts either long format and
+returns ``rows``, ``columns``, and ``cor``. It mirrors one-sided pairs
+by default. Pass ``is_square=False`` to keep the two axes independent.
+
 Running through command line :
 
 .. code:: bash
