@@ -139,6 +139,9 @@ def _check_pair(
     if not math.isnan(tau):
         assert 0 < maximum <= 1, (x, y, counts)
         assert abs(tau) <= maximum, (x, y, counts)
+        assert result.completeness == counts.completeness, (x, y, counts)
+    else:
+        assert math.isnan(result.completeness), (x, y, counts)
     return counts
 
 
@@ -257,7 +260,7 @@ def test_random_vectors(perspective: Literal["global", "local"]) -> None:
 
 @pytest.mark.parametrize("perspective", ["global", "local"])
 def test_rank_invariance(perspective: Literal["global", "local"]) -> None:
-    """All three statistics depend only on paired ranks and missingness."""
+    """All four statistics depend only on paired ranks and missingness."""
     rng = np.random.default_rng(42)
     for size in range(4, 20):
         x, y = rng.choice([math.nan, -2, 0, 1, 3], size=(2, size))
@@ -315,6 +318,7 @@ def _check_native(x: Sequence[float], y: Sequence[float]) -> None:
         y_term,
         x_triples,
         y_triples,
+        counts.complete,
     )
     statistics = _discordance.pair_statistics(
         np.array(x, dtype=float), np.array(y, dtype=float)
@@ -360,7 +364,8 @@ def test_native_buffers() -> None:
     data.flags.writeable = False
     x, y = data.T
 
-    assert _discordance.pair_statistics(x, y[::-1]) == (6, 0, 0, 0, 0, 0, 0, 0)
+    statistics = _discordance.pair_statistics(x, y[::-1])
+    assert statistics == (6, 0, 0, 0, 0, 0, 0, 0, 4)
     with pytest.raises(ValueError, match="dtype mismatch"):
         _discordance.pair_statistics(x.astype(np.float32), y)
 

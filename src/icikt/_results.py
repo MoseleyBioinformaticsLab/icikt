@@ -50,7 +50,7 @@ from numpy.typing import NDArray
 class ICIKtResult:
     """Statistics for one pair of samples, returned by :func:`ici_kt`.
 
-    All three values are NaN, without a warning, if either sample has no
+    All four values are NaN, without a warning, if either sample has no
     observed values or only one rank after features are dropped for the
     perspective. This includes empty and single-feature samples.
 
@@ -58,11 +58,15 @@ class ICIKtResult:
         tau: Kendall's tau-b.
         pvalue: P-value for the chosen method and alternative.
         tau_max: Upper bound on tau-b given the ties.
+        completeness: Fraction of features observed in both samples. The
+            denominator includes all features in the global perspective
+            and excludes jointly missing features in the local perspective.
     """
 
     tau: float
     pvalue: float
     tau_max: float
+    completeness: float
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
@@ -79,6 +83,8 @@ class ICIKendallTauResult:
     sample's unmarked count divided by the largest such count, or NaN if
     no sample has an unmarked value. The ``pvalue`` diagonal is zero, the
     ``tau_max`` diagonal is one, and the ``compared`` diagonal is false.
+    The ``completeness`` diagonal divides each sample's unmarked count by
+    the total number of features, or is NaN if there are no features.
 
     Attributes:
         samples: Labels of the rows and columns: a table's column labels
@@ -87,6 +93,8 @@ class ICIKendallTauResult:
         raw: Kendall's tau-b.
         pvalue: P-values for the chosen method and alternative.
         tau_max: Upper bounds on tau-b given the ties, ``taumax`` in R.
+        completeness: Fraction of retained features observed in both
+            samples for each comparison, as in :class:`ICIKtResult`.
         compared: Boolean matrix that is true for each compared pair.
     """
 
@@ -95,6 +103,7 @@ class ICIKendallTauResult:
     raw: NDArray[np.float64]
     pvalue: NDArray[np.float64]
     tau_max: NDArray[np.float64]
+    completeness: NDArray[np.float64]
     compared: NDArray[np.bool_]
 
 
@@ -122,9 +131,10 @@ class LeftCensorshipResult:
 def matrix_result(
     samples: tuple[Hashable, ...],
     pairs: NDArray[np.integer[Any]],
-    results: Iterable[tuple[float, float, float]],
+    results: Iterable[tuple[float, float, float, float]],
     *,
     scale_max: bool,
+    feature_count: int,
     observed_counts: NDArray[np.integer[Any]] | None,
 ) -> ICIKendallTauResult:
     """Place each pair's statistics symmetrically and derive the output.
@@ -132,10 +142,11 @@ def matrix_result(
     Args:
         samples: Sample labels in column order.
         pairs: Two rows of sample indices with one comparison per column.
-        results: Tau-b, p-value, and maximum tau for each comparison, in
-            the same order.
+        results: Tau-b, p-value, maximum tau, and completeness for each
+            comparison, in the same order.
         scale_max: Divide the output by the largest non-NaN maximum tau
             among compared pairs, if any, before filling the diagonal.
+        feature_count: Total number of features before local filtering.
         observed_counts: Number of observed features in each sample. Pass
             None to keep the diagonal of compared or skipped pairs.
 
@@ -143,15 +154,18 @@ def matrix_result(
         The matrices in sample order.
     """
     size = len(samples)
-    raw, pvalue, tau_max = (np.zeros((size, size)) for _ in range(3))
+    raw, pvalue, tau_max, completeness = (
+        np.zeros((size, size)) for _ in range(4)
+    )
     compared = np.zeros((size, size), dtype=bool)
 
-    for (first, second), (tau, p_value, maximum) in zip(
+    for (first, second), (tau, p_value, maximum, fraction) in zip(
         pairs.T, results, strict=True
     ):
         raw[first, second] = raw[second, first] = tau
         pvalue[first, second] = pvalue[second, first] = p_value
         tau_max[first, second] = tau_max[second, first] = maximum
+        completeness[first, second] = completeness[second, first] = fraction
         compared[first, second] = compared[second, first] = True
 
     cor = raw.copy()
@@ -167,6 +181,10 @@ def matrix_result(
         np.fill_diagonal(raw, relative)
         np.fill_diagonal(pvalue, 0)
         np.fill_diagonal(tau_max, 1)
+        np.fill_diagonal(
+            completeness,
+            observed_counts / feature_count if feature_count else np.nan,
+        )
 
     return ICIKendallTauResult(
         samples=samples,
@@ -174,5 +192,6 @@ def matrix_result(
         raw=raw,
         pvalue=pvalue,
         tau_max=tau_max,
+        completeness=completeness,
         compared=compared,
     )

@@ -34,10 +34,10 @@ Breaking changes
      censoring = icikt.test_left_censorship(data, sample_classes=classes)
 
 - ``ici_kt()`` returns an ``ICIKtResult`` and ``ici_kendalltau()`` returns
-  an ``ICIKendallTauResult`` instead of a tuple. Read the statistics by
-  name: ``tau``, ``pvalue``, and ``tau_max`` for a pair, and ``cor``,
-  ``raw``, ``pvalue``, and ``tau_max`` for a matrix, where R uses
-  ``taumax``. The new boolean ``compared`` matrix is true for each compared
+  an ``ICIKendallTauResult`` instead of a tuple. Both results expose
+  ``pvalue``, ``tau_max`` (R's ``taumax`` for matrices), and ``completeness``.
+  Read ``tau`` for a pair and ``cor`` and ``raw`` for a matrix.
+  The new boolean ``compared`` matrix is true for each compared
   pair. It distinguishes the zeros left for skipped pairs, as in R, from
   measured zeros. Pair statistics are Python floats. The matrices no longer
   share storage, so with ``scale_max=False``, changes to ``cor`` leave
@@ -382,6 +382,15 @@ Added
   check that complete data and data without eligible trials give a NaN
   p-value where R returns NULL or fails. The censoring tests now fail on
   any warning.
+- Added ``completeness`` to ``ici_kt()`` and ``ici_kendalltau()``. It is the
+  fraction of retained features observed in both samples, or NaN for an
+  undefined comparison. The local perspective excludes jointly missing
+  features from the denominator. With ``diag_good=True``, each diagonal
+  entry is the sample's unmarked count divided by the total number of
+  features. The native counter reuses the sort orders to count complete
+  features without another mask. Extended the independent pair checks
+  and R fixtures to cover completeness in both perspectives and both
+  diagonal modes.
 
 Changed
 ~~~~~~~

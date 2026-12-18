@@ -241,12 +241,12 @@ def test_integer_precision() -> None:
 
 @pytest.mark.parametrize(
     "perspective, expected",
-    [("global", (0.0, 1.0, 1.0)), ("local", (-1.0, 1 / 3, 1.0))],
+    [("global", (0, 1, 1, 3 / 4)), ("local", (-1, 1 / 3, 1, 1))],
     ids=["global", "local"],
 )
 def test_jointly_missing_feature(
     perspective: Literal["global", "local"],
-    expected: tuple[float, float, float],
+    expected: tuple[float, float, float, float],
 ) -> None:
     """The jointly missing feature adds three concordant pairs globally."""
     x = np.array([np.nan, 1, 2, 3])
@@ -263,14 +263,15 @@ def test_default_perspectives() -> None:
     y = np.array([np.nan, 3, 2, 1])
 
     assert dataclasses.astuple(icikt.ici_kt(x, y)) == pytest.approx(
-        (-1, 1 / 3, 1)
+        (-1, 1 / 3, 1, 1)
     )
     result = icikt.ici_kendalltau(np.c_[x, y], global_na=())
     assert (
         result.raw[0, 1],
         result.pvalue[0, 1],
         result.tau_max[0, 1],
-    ) == pytest.approx((0, 1, 1))
+        result.completeness[0, 1],
+    ) == pytest.approx((0, 1, 1, 3 / 4))
 
 
 def test_pair_result() -> None:
@@ -278,9 +279,10 @@ def test_pair_result() -> None:
     x = np.array([1, 2, 3, 4, 5], dtype=float)
     result = icikt.ici_kt(x, np.array([1, 3, 2, 5, 4], dtype=float))
 
-    assert [type(value) for value in dataclasses.astuple(result)] == [float] * 3
+    assert [type(value) for value in dataclasses.astuple(result)] == [float] * 4
     assert repr(result) == (
-        f"ICIKtResult(tau=0.6, pvalue={result.pvalue!r}, tau_max=1.0)"
+        f"ICIKtResult(tau=0.6, pvalue={result.pvalue!r}, "
+        "tau_max=1.0, completeness=1.0)"
     )
     with pytest.raises(dataclasses.FrozenInstanceError):
         result.tau = 0
@@ -342,7 +344,7 @@ def test_missing_rank_after_translation(
 
     assert dataclasses.astuple(
         icikt.ici_kt(x, y, perspective=perspective)
-    ) == pytest.approx((1, 1 / 12, 1))
+    ) == pytest.approx((1, 1 / 12, 1, 3 / 4))
 
 
 @pytest.mark.parametrize("perspective", ["global", "local"])
@@ -354,7 +356,7 @@ def test_read_only_vectors(perspective: Literal["global", "local"]) -> None:
 
     assert dataclasses.astuple(
         icikt.ici_kt(x, y, perspective=perspective)
-    ) == pytest.approx((1, 1 / 3, 1))
+    ) == pytest.approx((1, 1 / 3, 1, 2 / 3))
 
 
 def test_missing_rank_below_negative_infinity() -> None:
@@ -366,7 +368,7 @@ def test_missing_rank_below_negative_infinity() -> None:
 
     for _ in range(2):
         assert dataclasses.astuple(icikt.ici_kt(x, y)) == pytest.approx(
-            (1, 1 / 60, 1)
+            (1, 1 / 60, 1, 4 / 5)
         )
         np.testing.assert_array_equal(x, original)
 
@@ -383,8 +385,8 @@ def test_large_monotone_vectors(
     increasing = icikt.ici_kt(x, x, method=method)
     reversed_ = icikt.ici_kt(x, x[::-1], method=method)
 
-    assert dataclasses.astuple(increasing) == (1, 0, 1)
-    assert dataclasses.astuple(reversed_) == (-1, 0, 1)
+    assert dataclasses.astuple(increasing) == (1, 0, 1, 1)
+    assert dataclasses.astuple(reversed_) == (-1, 0, 1, 1)
 
 
 @pytest.mark.filterwarnings("error")
@@ -424,6 +426,7 @@ def test_large_tie_groups() -> None:
             score / normalization,
             math.erfc(score / math.sqrt(2 * variance)),
             (cells[0] * cells[3] + cells[1] * cells[2]) / normalization,
+            1,
         ),
         rel=1e-12,
     )
@@ -462,7 +465,7 @@ def test_nonvector_inputs(
 
 @pytest.mark.parametrize("perspective", ["global", "local"])
 def test_empty_vectors(perspective: Literal["global", "local"]) -> None:
-    """Two empty vectors leave all three statistics undefined."""
+    """Two empty vectors leave all four statistics undefined."""
     result = dataclasses.astuple(
         icikt.ici_kt(np.array([]), np.array([]), perspective=perspective)
     )
@@ -482,7 +485,7 @@ def test_entirely_missing_vector(
         result = dataclasses.astuple(
             icikt.ici_kt(x, y, perspective=perspective)
         )
-        np.testing.assert_array_equal(result, [np.nan, np.nan, np.nan])
+        np.testing.assert_array_equal(result, [np.nan] * 4)
 
 
 def test_constant_vector() -> None:
@@ -501,7 +504,7 @@ def test_icikt_exact_p_value(method: Literal["auto", "exact"]) -> None:
 
     assert dataclasses.astuple(
         icikt.ici_kt(x, y, method=method)
-    ) == pytest.approx((0.6, 7 / 30, 1))
+    ) == pytest.approx((0.6, 7 / 30, 1, 1))
 
 
 def test_icikt_asymptotic_p_value() -> None:
@@ -511,7 +514,7 @@ def test_icikt_asymptotic_p_value() -> None:
 
     assert dataclasses.astuple(
         icikt.ici_kt(x, y, method="asymptotic")
-    ) == pytest.approx((0.6, math.erfc(0.6 * math.sqrt(3)), 1))
+    ) == pytest.approx((0.6, math.erfc(0.6 * math.sqrt(3)), 1, 1))
 
 
 @pytest.mark.parametrize(
@@ -585,12 +588,12 @@ def test_continuity_correction() -> None:
     assert icikt.ici_kt(x, y, continuity=True) == icikt.ici_kt(x, y)
     assert dataclasses.astuple(
         icikt.ici_kt(x, y, method="asymptotic", continuity=True)
-    ) == pytest.approx((0.6, math.erfc(0.5 * math.sqrt(3)), 1))
+    ) == pytest.approx((0.6, math.erfc(0.5 * math.sqrt(3)), 1, 1))
 
     balanced = np.array([2, 4, 1, 3], dtype=float)
     assert dataclasses.astuple(
         icikt.ici_kt(x[:4], balanced, method="asymptotic", continuity=True)
-    ) == (0, 1, 1)
+    ) == (0, 1, 1, 1)
 
 
 def test_matrix_inference_options() -> None:
@@ -711,6 +714,7 @@ def test_entirely_missing_column() -> None:
         (result.raw, 0),
         (result.pvalue, 0),
         (result.tau_max, 1),
+        (result.completeness, 0),
     ):
         np.testing.assert_array_equal(matrix[1], [np.nan, diagonal, np.nan])
         np.testing.assert_array_equal(matrix[:, 1], [np.nan, diagonal, np.nan])
@@ -780,7 +784,7 @@ def test_pool_counts(
         mock.patch.object(multiprocessing, "get_context") as context,
     ):
         pool = context.return_value.Pool.return_value.__enter__.return_value
-        pool.map.return_value = [(1.0, 1.0, 1.0)]
+        pool.map.return_value = [(1.0, 1.0, 1.0, 1.0)]
         icikt.ici_kendalltau(
             np.ones((3, 2)), workers=workers, chunk_size=np.int64(2)
         )
@@ -803,7 +807,7 @@ def test_automatic_chunk_size(
         mock.patch.object(multiprocessing, "get_context") as context,
     ):
         pool = context.return_value.Pool.return_value.__enter__.return_value
-        pool.map.return_value = [(1.0, 1.0, 1.0)] * pairs
+        pool.map.return_value = [(1.0, 1.0, 1.0, 1.0)] * pairs
         icikt.ici_kendalltau(np.ones((3, samples)), workers=workers)
 
     assert pool.map.call_args.kwargs["chunksize"] == expected
@@ -1135,6 +1139,7 @@ def test_explicit_sample_pairs() -> None:
         result.pvalue, [[0, 1 / 3, 1], [1 / 3, 0, 0], [1, 0, 0]]
     )
     np.testing.assert_array_equal(result.tau_max, compared)
+    np.testing.assert_array_equal(result.completeness, compared)
     np.testing.assert_array_equal(result.compared, compared)
 
 
@@ -1152,6 +1157,7 @@ def test_icikt_array_local_missing_markers(
     )
 
     assert result.raw[0, 1] == pytest.approx(np.sqrt(2 / 3))
+    np.testing.assert_array_equal(result.completeness, [[3 / 4, 1], [1, 3 / 4]])
     np.testing.assert_array_equal(array, original)
 
 

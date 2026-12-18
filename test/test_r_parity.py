@@ -61,7 +61,12 @@ def test_vector(
 
     np.testing.assert_allclose(
         result,
-        [expected["tau"], expected["pvalue"], expected["tau_max"]],
+        [
+            expected["tau"],
+            expected["pvalue"],
+            expected["tau_max"],
+            expected["completeness"],
+        ],
         rtol=1e-12,
         atol=1e-15,
     )
@@ -100,6 +105,7 @@ def _assert_matrices(
         "raw": "raw",
         "pvalue": "pvalue",
         "taumax": "tau_max",
+        "completeness": "completeness",
     }
     for name, field in fields.items():
         actual = getattr(result, field)

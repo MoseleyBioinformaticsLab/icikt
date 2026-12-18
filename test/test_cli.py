@@ -76,6 +76,7 @@ def _identity_result(size: int) -> icikt.ICIKendallTauResult:
         raw=identity,
         pvalue=identity,
         tau_max=identity,
+        completeness=identity,
         compared=identity.astype(bool),
     )
 

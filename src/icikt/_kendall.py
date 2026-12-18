@@ -68,7 +68,7 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #
-"""Compute Kendall's tau-b, its p-value, and its upper bound for two samples."""
+"""Compute Kendall's tau-b, its p-value and upper bound, and completeness."""
 
 from __future__ import annotations
 
@@ -96,7 +96,7 @@ def tau_b(
     method: _validation.Method,
     alternative: _validation.Alternative,
     continuity: bool,
-) -> tuple[float, float, float]:
+) -> tuple[float, float, float, float]:
     """Compare two equally long samples in which NaN marks a missing value.
 
     NaNs share a rank below every observed value. Every feature takes part,
@@ -122,9 +122,10 @@ def tau_b(
             normal approximation.
 
     Returns:
-        Kendall's tau-b, its p-value, and the upper bound on tau-b given
-        the ties. All three are NaN if either sample has no observed values
-        or has only one rank.
+        Kendall's tau-b, its p-value, the upper bound on tau-b given the
+        ties, and the fraction of features observed in both samples. All
+        four are NaN if either sample has no observed values or only one
+        rank.
 
     Raises:
         ValueError: If the exact test is requested for samples with ties.
@@ -138,11 +139,12 @@ def tau_b(
         y_tie_term,
         x_tied_triples,
         y_tied_triples,
+        complete,
     ) = _extension.pair_statistics(x, y)
     size = x.size
     total_pairs = size * (size - 1) // 2
     if total_pairs in (x_ties, y_ties):
-        return math.nan, math.nan, math.nan
+        return math.nan, math.nan, math.nan, math.nan
 
     comparable_pairs = total_pairs - x_ties - y_ties + joint_ties
     score = comparable_pairs - 2 * discordant
@@ -168,7 +170,7 @@ def tau_b(
         else:
             fewer = min(discordant, total_pairs - discordant)
             p_value = min(1.0, 2 * _extension.discordant_cdf(size, fewer))
-        return tau, p_value, tau_max
+        return tau, p_value, tau_max, complete / size
 
     m = size * (size - 1.0)
     variance = (m * (2 * size + 5) - x_tie_term - y_tie_term) / 18 + (
@@ -185,4 +187,4 @@ def tau_b(
         p_value = math.erfc(z_score / math.sqrt(2)) / 2
     else:
         p_value = math.erfc(abs(z_score) / math.sqrt(2))
-    return tau, p_value, tau_max
+    return tau, p_value, tau_max, complete / size

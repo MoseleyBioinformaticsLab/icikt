@@ -20,10 +20,8 @@ Add
 Add
 ~~~
 
-- Complete ``ici_kt()`` parity with tau-b, p-value, maximum tau, and the
-  fraction observed in both vectors after perspective filtering. Expose
-  optional diagnostics for pair and tie counts, adjusted score, variance,
-  and test statistic.
+- Expose optional diagnostics from ``ici_kt()`` for pair and tie counts,
+  adjusted score, variance, and test statistic.
 - Support ``include_only`` selection by one or several samples, paired
   sequences, or a two-column table. Distinguish all pairs involving a
   sample from explicitly listed pairs. Cover reversed pairs, duplicates,
@@ -32,9 +30,8 @@ Add
   fractions over all features, including the diagonal. Check agreement
   with global ICI results where defined and test the different denominator
   after local filtering.
-- Complete ``ici_kendalltau()`` parity for completeness, including
-  per-sample values on the relative diagonal, the sample-by-feature
-  ``keep`` mask, and elapsed time. Offer a long table as a typed result
+- Return the sample-by-feature ``keep`` mask and elapsed time from
+  ``ici_kendalltau()``. Offer a long table as a typed result
   with sample identifiers and one record per comparison. Mark skipped
   and undefined comparisons as the matrices do.
 - Support ``cor_matrix_2_long_df()`` and ``long_df_2_cor_matrix()``

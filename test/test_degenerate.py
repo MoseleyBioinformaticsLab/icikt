@@ -88,16 +88,19 @@ def test_undefined_pair(
 
 
 @pytest.mark.parametrize(
-    "x, y, perspective",
+    "x, y, perspective, completeness",
     [
-        ([1, 2], [2, 1], "global"),
-        ([1, 2], [2, 1], "local"),
-        ([np.nan, 1, np.nan], [np.nan, np.nan, 1], "local"),
+        ([1, 2], [2, 1], "global", 1),
+        ([1, 2], [2, 1], "local", 1),
+        ([np.nan, 1, np.nan], [np.nan, np.nan, 1], "local", 0),
     ],
     ids=["global", "local", "after-filtering"],
 )
 def test_two_observations(
-    x: list[float], y: list[float], perspective: Literal["global", "local"]
+    x: list[float],
+    y: list[float],
+    perspective: Literal["global", "local"],
+    completeness: float,
 ) -> None:
     """Two features give a score of minus one with unit variance."""
     x_values = np.array(x, dtype=float)
@@ -111,7 +114,7 @@ def test_two_observations(
 
     assert dataclasses.astuple(
         icikt.ici_kt(x_values, y_values, perspective=perspective)
-    ) == (-1, 1, 1)
+    ) == (-1, 1, 1, completeness)
     for alternative, expected, corrected in [
         ("two-sided", 2 * lower, 1),
         ("less", lower, 0.5),
@@ -124,30 +127,39 @@ def test_two_observations(
 
 @pytest.mark.parametrize("diagonal", ["relative", "computed"])
 @pytest.mark.parametrize(
-    "data, relative",
+    "data, relative, completeness",
     [
-        (np.empty((0, 3)), np.nan),
-        (np.full((3, 3), np.nan), np.nan),
-        (np.zeros((3, 3)), np.nan),
-        (np.ones((3, 3)), 1),
+        (np.empty((0, 3)), np.nan, np.nan),
+        (np.full((3, 3), np.nan), np.nan, 0),
+        (np.zeros((3, 3)), np.nan, 0),
+        (np.ones((3, 3)), 1, 1),
     ],
     ids=["no-features", "missing", "marked", "constant"],
 )
 def test_undefined_matrix(
-    data: np.ndarray, relative: float, diagonal: str
+    data: np.ndarray, relative: float, completeness: float, diagonal: str
 ) -> None:
     """Undefined pairs are NaN, and so are relative counts of zero."""
     diag_good = diagonal == "relative"
     result = icikt.ici_kendalltau(data, diag_good=diag_good)
 
     computed = ~np.eye(3, dtype=bool) if diag_good else np.ones((3, 3), bool)
-    for matrix in (result.cor, result.raw, result.pvalue, result.tau_max):
+    for matrix in (
+        result.cor,
+        result.raw,
+        result.pvalue,
+        result.tau_max,
+        result.completeness,
+    ):
         assert np.isnan(matrix[computed]).all()
     np.testing.assert_array_equal(result.compared, computed)
     if diag_good:
         np.testing.assert_array_equal(np.diag(result.cor), [relative] * 3)
         np.testing.assert_array_equal(np.diag(result.pvalue), 0)
         np.testing.assert_array_equal(np.diag(result.tau_max), 1)
+        np.testing.assert_array_equal(
+            np.diag(result.completeness), [completeness] * 3
+        )
 
 
 def test_no_samples() -> None:
@@ -180,5 +192,6 @@ def test_no_pairs(
 
     size = data.shape[1]
     np.testing.assert_array_equal(result.cor, np.eye(size))
+    np.testing.assert_array_equal(result.completeness, np.eye(size))
     np.testing.assert_array_equal(result.pvalue, 0)
     assert not result.compared.any()

@@ -105,9 +105,10 @@ Basic usage
 To use the ``icikt`` package, input a 2d array with n columns each representing
 an array of data for a variable. ``ici_kendalltau`` returns n x n arrays of
 output correlations (``cor``), raw tau-b values (``raw``), p-values
-(``pvalue``), maximum tau values (``tau_max``), and the compared pairs
-(``compared``). Each element corresponds to a pair of columns in the input
-array. A table such as a pandas DataFrame also works. Its column labels
+(``pvalue``), maximum tau values (``tau_max``), completeness
+(``completeness``), and the compared pairs (``compared``). Completeness
+is the fraction of retained features observed in both samples.
+A table such as a pandas DataFrame also works. Its column labels
 then appear in ``samples`` and select samples in ``include_only``. The same
 analysis can be run from the command-line interface given the file path for
 the data along with several optional parameters (more in docs/tutorial).
@@ -132,7 +133,7 @@ Running through python script :
 
             # comparing two samples
             pair = icikt.ici_kt(data[:, 0], data[:, 1])
-            print(pair.tau, pair.pvalue, pair.tau_max)
+            print(pair.tau, pair.pvalue, pair.tau_max, pair.completeness)
 
             # comparing all pairs of samples in worker processes
             result = icikt.ici_kendalltau(data)

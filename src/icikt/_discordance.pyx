@@ -109,7 +109,9 @@ def pair_statistics(const double[:] x, const double[:] y):
     counted. Equal ``y`` ranks fall within the counted prefix, so ``y``
     ties are not counted either. Within a run, a counter per ``y`` rank
     finds the pairs tied in both samples, so neither sort needs to be
-    stable. The sort orders are gathered into contiguous arrays before
+    stable. Both sorts put missing values first, so the missing x
+    positions within the missing y prefix identify jointly missing
+    features. The sort orders are gathered into contiguous arrays before
     the tree is used, which keeps memory access sequential where
     possible. Time is ``O(n log n)`` and extra space ``O(n)`` for ``n``
     features.
@@ -124,7 +126,8 @@ def pair_statistics(const double[:] x, const double[:] y):
         features of ``t * (t - 1) * (2 * t + 5)`` for ``x`` and ``y`` and
         of ``t * (t - 1) * (t - 2)`` for ``x`` and ``y``. The pair counts
         are exact for up to about three billion features. The sums are
-        doubles.
+        doubles. The final count is the number of features observed
+        in both samples.
 
     Raises:
         ValueError: If the samples differ in length. Cython also raises
@@ -132,7 +135,7 @@ def pair_statistics(const double[:] x, const double[:] y):
     """
     cdef:
         Py_ssize_t size = x.shape[0], y_missing, x_missing, start = 0
-        Py_ssize_t stop, i, k
+        Py_ssize_t stop, i, k, joint_missing = 0
         intp_t largest = 0, slot
         int64_t earlier = 0, discordant = 0, joint = 0
         _Ties x_ties = _Ties(0, 0, 0), y_ties = _Ties(0, 0, 0)
@@ -163,6 +166,9 @@ def pair_statistics(const double[:] x, const double[:] y):
     tree = np.zeros(largest + 1, dtype=np.int64)
     seen = np.zeros(largest + 1, dtype=np.int64)
     with nogil:
+        if y_missing:
+            for k in range(x_missing):
+                joint_missing += order[k] < y_missing
         for k in range(size):
             values[k] = x_by_y[order[k]]
             ranks[k] = y_ranks[order[k]]
@@ -204,6 +210,7 @@ def pair_statistics(const double[:] x, const double[:] y):
         y_ties.term,
         x_ties.triples,
         y_ties.triples,
+        size - x_missing - y_missing + joint_missing,
     )
 
 

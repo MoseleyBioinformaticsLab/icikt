@@ -97,7 +97,8 @@ def ici_kt(
             selects the exact test.
 
     Returns:
-        Kendall's tau-b, its p-value, and the upper bound on tau-b.
+        Kendall's tau-b, its p-value, the upper bound on tau-b, and the
+        fraction of retained features observed in both samples.
 
     Raises:
         TypeError: If either sample does not hold integer or floating-point
@@ -113,7 +114,7 @@ def ici_kt(
     )
     continuity = _validation.inference_options(method, alternative, continuity)
     x_values, y_values = _validation.sample_vectors(x, y)
-    tau, pvalue, tau_max = _compare_vectors(
+    tau, pvalue, tau_max, completeness = _compare_vectors(
         _missing.as_float64(x_values),
         _missing.as_float64(y_values),
         perspective=perspective,
@@ -122,7 +123,10 @@ def ici_kt(
         continuity=continuity,
     )
     return _results.ICIKtResult(
-        tau=float(tau), pvalue=float(pvalue), tau_max=float(tau_max)
+        tau=float(tau),
+        pvalue=float(pvalue),
+        tau_max=float(tau_max),
+        completeness=float(completeness),
     )
 
 
@@ -134,7 +138,7 @@ def _compare_vectors(
     method: _validation.Method,
     alternative: _validation.Alternative,
     continuity: bool,
-) -> tuple[float, float, float]:
+) -> tuple[float, float, float, float]:
     """Drop the features the perspective excludes, then compare the samples."""
     if perspective == "local":
         x, y = _missing.drop_jointly_missing(x, y)
@@ -202,7 +206,7 @@ def ici_kendalltau(
 
     Returns:
         Sample labels, output correlations, raw tau-b values, p-values,
-        maximum tau values, and the pairs that were compared.
+        maximum tau values, completeness, and the pairs that were compared.
 
     Raises:
         ValueError: If the perspective, method, or alternative is invalid,
@@ -264,6 +268,7 @@ def ici_kendalltau(
         pairs,
         pair_results,
         scale_max=scale_max,
+        feature_count=values.shape[0],
         observed_counts=(
             np.sum(~missing_mask, axis=0) if relative_diagonal else None
         ),

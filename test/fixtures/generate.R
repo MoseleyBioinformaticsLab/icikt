@@ -16,22 +16,21 @@ samples <- cbind(
 )
 
 vectors <- list(x = x, y = y)
+statistics <- c("cor", "raw", "pvalue", "taumax", "completeness")
 matrices <- list(data = samples)
 for (perspective in c("global", "local")) {
   pair <- ici_kt(x, y, perspective = perspective)
   vectors[[perspective]] <- as.list(pair)
 
   result <- ici_kendalltau(samples, perspective = perspective, diag_good = FALSE)
-  matrices[[perspective]] <- result[c("cor", "raw", "pvalue", "taumax", "keep")]
+  matrices[[perspective]] <- result[c(statistics, "keep")]
 }
 matrices$relative <- list(
   scaled = ici_kendalltau(samples),
   unscaled = ici_kendalltau(samples, scale_max = FALSE)
 )
 for (scaling in names(matrices$relative)) {
-  matrices$relative[[scaling]] <- matrices$relative[[scaling]][
-    c("cor", "raw", "pvalue", "taumax")
-  ]
+  matrices$relative[[scaling]] <- matrices$relative[[scaling]][statistics]
 }
 
 # jsonlite writes nonfinite numbers as strings only when asked, and NaN rather
@@ -60,7 +59,7 @@ for (name in names(marker_sets)) {
         global_na = encode(marker_sets[[name]]),
         perspective = perspective
       ),
-      result[c("cor", "raw", "pvalue", "taumax", "keep")]
+      result[c(statistics, "keep")]
     )
   }
 }
@@ -73,8 +72,8 @@ matrices$undefined <- suppressWarnings(list(
   data = constant,
   selected = ici_kendalltau(
     constant, include_only = list("a", "b"), diag_good = FALSE
-  )[c("cor", "raw", "pvalue", "taumax")],
-  missing = ici_kendalltau(missing)[c("cor", "raw", "pvalue", "taumax")]
+  )[statistics],
+  missing = ici_kendalltau(missing)[statistics]
 ))
 
 mixed <- cbind(

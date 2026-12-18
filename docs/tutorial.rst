@@ -63,10 +63,12 @@ worker processes:
 .. code:: python
 
         result = icikt.ici_kendalltau(data)
-        print(result.cor, result.raw, result.pvalue, result.tau_max, sep='\n\n')
+        print(result.cor, result.raw, result.pvalue, result.tau_max,
+              result.completeness, sep='\n\n')
 
         # saving outputs to files
         np.savetxt('outArray.csv', result.cor, delimiter=',')
         np.savetxt('corrArray.csv', result.raw, delimiter=',')
         np.savetxt('pValArray.csv', result.pvalue, delimiter=',')
         np.savetxt('tMaxArray.csv', result.tau_max, delimiter=',')
+        np.savetxt('completeness.csv', result.completeness, delimiter=',')
