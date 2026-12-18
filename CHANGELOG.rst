@@ -657,6 +657,10 @@ Changed
 - Centralized the defaults for square matrix reconstruction, CSV input,
   and automatic chunking. The CLI help and process pool now share the
   same target of 64 tasks per worker. All three values are unchanged.
+- Expanded the 2.0.0 roadmap to evaluate Cython across the numerical
+  routines and matrix operations, including Pearson and Spearman
+  inference. The plan calls for adopting even small, reproducible
+  speedups before comparing threads with processes.
 
 Removed
 ~~~~~~~

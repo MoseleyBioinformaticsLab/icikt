@@ -45,23 +45,51 @@ Add
   fixture and check 1,520 successes in 1,900 trials. Include regression
   tests for the verified censoring counts in both yeast sample classes.
 
-3. Matrix execution and diagnostics
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+3. Cython optimization, matrix execution and diagnostics
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change
 ~~~~~~
 
 - Provide a serial path that avoids a process pool and shared memory.
   Use it as the reference for parallel results and for small workloads.
+- Profile each analysis on short and long vectors and on representative
+  matrices. Separate Python call overhead, array copies, sorting,
+  numerical work, and result assembly. Keep these timings and verified
+  outputs as a baseline for each Cython change.
+- Benchmark Cython implementations against the existing Python and
+  NumPy paths in release builds. Adopt even small speedups that exceed
+  run-to-run variation. Measure both the operation and the full call,
+  including peak memory and regressions on other input sizes. Verify
+  numerical accuracy, input preservation, and supported dtypes and
+  strides before switching implementations.
+- Test whether combining Pearson centering, scaling, and accumulation
+  in Cython reduces time and temporary allocations. Measure the
+  Student t probability series and continued fraction separately.
+  Preserve precision for large offsets, extreme scales, nearly perfect
+  correlations, and small tail probabilities.
+- Benchmark Cython for Spearman ranking, averaging ties, rank products,
+  and p-values. Measure exact distribution construction separately from
+  cached lookups. Check all three inference methods at the sample size
+  cutoffs and when pairwise deletion removes the last tie.
+- Apply the same Cython comparisons to remaining Kendall calculations,
+  missing-value filtering, completeness, censoring and binomial tails,
+  medians, noise generation, and rank ordering. Recheck complexity and
+  agreement with the reference tests after each change.
 - Generate and process requested comparisons in bounded batches. Avoid
   allocating every pair or collecting every worker result at once.
 - Evaluate reusing per-column masks, ranks, and sort orders. Verify that
   local removal of shared missing rows and pairwise deletion still give
   the correct tie counts and effective sample sizes.
-- Compare threads with processes using the new extension. Measure startup,
-  data transfer, memory per worker, and throughput before choosing the
-  default. Preserve control over worker count and chunk size, including
-  the option to use all available cores.
+- Benchmark Cython for pair selection, batch processing, and result
+  assembly. Measure the effect of reusing temporary buffers and reducing
+  calls between Python and Cython, especially for many short pairs.
+  Release the GIL around native work where safe and check concurrent
+  calls for shared state and buffer lifetime errors.
+- Compare threads with processes using the optimized paths. Measure
+  startup, data transfer, memory per worker, and throughput before
+  choosing the default. Preserve control over worker count and chunk
+  size, including the option to use all available cores.
 - Check deterministic results and ordering across platforms, chunk sizes,
   concurrent calls, and worker counts. Verify cleanup after worker
   failures and interruption on each supported platform. Fail instead of
@@ -119,8 +147,8 @@ Add
 Add
 ~~~
 
-- Benchmark the new kernel, vector API, matrix API, and CLI against
-  1.7.1, R's ``ICIKendallTau``, and public SciPy routines where comparable.
+- Benchmark each optimized kernel, the vector and matrix APIs, and the
+  CLI against 1.7.1, R's ``ICIKendallTau``, and comparable SciPy routines.
   Use identical inputs, missingness rules, inference methods, and worker
   counts. Check numerical agreement before comparing speed. Keep R and
   benchmark tools out of the wheel's runtime requirements.
@@ -131,10 +159,12 @@ Add
 - Measure wall time, CPU time, comparisons per second, and peak memory
   across workers. Compare cold and warm runs, dense and long output,
   selected and exhaustive pairs, and scaling across cores and batch sizes.
-- Check time divided by ``n log n`` and memory divided by ``n`` over the
-  size range for a single pair. Explain deviations and report separate
-  costs for preprocessing, computing ``k`` requested pairs, and returning
-  dense output for ``p`` columns, which alone needs ``O(p²)`` space.
+- Check time divided by ``n`` for Pearson and by ``n log n`` for rank
+  correlations that require sorting. Measure exact inference separately.
+  Check memory divided by ``n`` for a single pair over the size range.
+  Explain deviations and report separate costs for preprocessing,
+  computing ``k`` requested pairs, and returning dense output for ``p``
+  columns, which alone needs ``O(p²)`` space.
 - Hold ``k`` fixed while increasing ``p``. Verify that selecting a handful
   of pairs in long form avoids quadratic work and storage in the number
   of columns, including during selection and result assembly.
