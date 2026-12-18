@@ -87,7 +87,7 @@ Breaking changes
 - Fixed ``--include`` and NumPy scalar indices silently selecting every
   pair. Use ``--include=1`` or ``include_only=1`` to compare the second
   sample with the others. Negative indices count from the end. Python
-  1.x also ignored lists and arrays passed to ``includeOnly``. In 2.0,
+  1.x also ignored lists, arrays, and tables passed to ``includeOnly``. In 2.0,
   ``include_only=[1, 3]`` restricts comparisons to pairs involving the
   second or fourth sample. Omit the option to compare all samples.
   Invalid indices now fail before filtering or starting workers.
@@ -409,10 +409,21 @@ Added
   the requested comparisons in full matrix order, appending the selected
   self-comparisons when ``diag_good=False``. Checked every subset of up to
   six columns in both diagonal modes and verified scaling against R.
+- Added two-column NumPy arrays and tables to ``include_only`` for explicit
+  pairs, one per row. A tuple of sequences now also accepts a single
+  sample on either side paired with several partners. For example,
+  ``([0], [1, 2])`` selects the same pairs as ``([0, 0], [1, 2])``.
+  Verified both forms against R and tested empty selections and labels
+  containing hyphens.
 
 Changed
 ~~~~~~~
 
+- Resolved explicit pairs to column positions before starting workers.
+  Each unordered pair is now compared once in full matrix order, even
+  when repeated, reversed, or specified using negative indices. Explicit
+  self-comparisons come last. Mixed Python sequences now preserve boolean
+  values during validation so they cannot silently select column 0 or 1.
 - Updated package metadata with authors, maintainer, project links, and
   classifiers for CPython 3.10 through 3.15. Declared icikt's license as
   ``LicenseRef-Modified-Clear-BSD`` and retained the full license text,

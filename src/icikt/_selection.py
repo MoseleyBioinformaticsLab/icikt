@@ -54,12 +54,14 @@ ColumnSelection: TypeAlias = (
     | np.floating[Any]
     | Indices
     | tuple[Indices, Indices]
+    | _validation.LabeledMatrix
 )
 LabelSelection: TypeAlias = (
     Hashable
     | Sequence[Hashable]
     | NDArray[Any]
     | tuple[Iterable[Hashable], Iterable[Hashable]]
+    | _validation.LabeledMatrix
 )
 
 
@@ -67,15 +69,16 @@ def _is_sample_sequence(
     selection: object,
 ) -> TypeGuard[Sequence[Any] | NDArray[Any]]:
     """Identify a sample sequence, reserving tuples for explicit pairs."""
-    if isinstance(selection, np.ndarray):
-        if selection.ndim != 1:
-            raise ValueError(
-                "include_only sample arrays must be one-dimensional"
-            )
-        return True
-    return isinstance(selection, Sequence) and not isinstance(
+    return isinstance(selection, (Sequence, np.ndarray)) and not isinstance(
         selection, (str, bytes, tuple)
     )
+
+
+def _pair_columns(table: NDArray[Any]) -> tuple[NDArray[Any], NDArray[Any]]:
+    """Read explicit pairs by row, regardless of the table's column names."""
+    if table.ndim != 2 or table.shape[1] != 2:
+        raise ValueError("include_only pair tables must have two columns")
+    return table[:, 0], table[:, 1]
 
 
 def label_positions(
@@ -153,40 +156,82 @@ def _sample_pairs(
     return pairs
 
 
-def column_pairs(
-    size: int, selection: object, *, include_diagonal: bool
-) -> NDArray[np.integer[Any]]:
-    """Return two rows of sample indices with one comparison per column.
+def _index_array(values: object) -> NDArray[Any]:
+    """Keep booleans and integers distinct in mixed Python sequences."""
+    if isinstance(values, np.ndarray):
+        return values
+    return np.asarray(values, dtype=object)
 
-    Validate the selection, which callers may pass unchecked.
-    """
-    if isinstance(selection, tuple):
-        message = (
-            "include_only must contain two one-dimensional index sequences "
-            "of equal length"
-        )
-        try:
-            first, second = map(np.asarray, selection)
-        except ValueError as exc:
-            raise ValueError(message) from exc
-        if first.ndim != 1 or first.shape != second.shape:
-            raise ValueError(message)
-        for indices in (first, second):
-            if indices.size and not np.issubdtype(indices.dtype, np.integer):
-                raise TypeError("include_only requires integer column indices")
+
+def _explicit_pairs(
+    size: int, selection: tuple[Any, ...], *, include_diagonal: bool
+) -> NDArray[np.intp]:
+    """Resolve indices before deduplicating pairs in full comparison order."""
+    message = (
+        "include_only must contain two one-dimensional sequences of equal "
+        "length, or one sample paired with a nonempty sequence"
+    )
+    try:
+        first, second = map(_index_array, selection)
+    except ValueError as exc:
+        raise ValueError(message) from exc
+    if first.ndim != 1 or second.ndim != 1:
+        raise ValueError(message)
+    if first.size != second.size and min(first.size, second.size) != 1:
+        raise ValueError(message)
+
+    pairs = np.empty((2, max(first.size, second.size)), dtype=np.intp)
+    for row, indices in enumerate((first, second)):
+        if indices.dtype.kind in "iu":
             if np.any(indices >= size) or np.any(indices < -size):
                 raise IndexError(
                     f"include_only index out of bounds for {size} columns"
                 )
-        pairs = np.array((first, second), dtype=np.intp)
-        pairs[pairs < 0] += size
-        if not include_diagonal and np.any(pairs[0] == pairs[1]):
-            raise ValueError(
-                "include_only compares a sample with itself, but diag_good "
-                "replaces self-comparisons with relative counts. Pass "
-                "diag_good=False to compute them."
-            )
+            pairs[row] = indices
+        else:
+            pairs[row] = [
+                _validation.column_index(value, size, allow_float=False)
+                for value in indices
+            ]
+    pairs[pairs < 0] += size
+    pairs.sort(axis=0)
+    diagonal = pairs[0] == pairs[1]
+    if not include_diagonal and diagonal.any():
+        raise ValueError(
+            "include_only compares a sample with itself, but diag_good "
+            "replaces self-comparisons with relative counts. Pass "
+            "diag_good=False to compute them."
+        )
+    if pairs.shape[1] < 2:
         return pairs
+    order = np.lexsort((pairs[1], pairs[0], diagonal))
+    ordered = pairs[:, order]
+    distinct = np.any(ordered[:, 1:] != ordered[:, :-1], axis=0)
+    return ordered[:, np.r_[True, distinct]]
+
+
+def column_pairs(
+    size: int,
+    selection: ColumnSelection | LabelSelection | None,
+    *,
+    include_diagonal: bool,
+    labels: tuple[Hashable, ...] | None = None,
+) -> NDArray[np.intp]:
+    """Return two rows of sample indices with one comparison per column.
+
+    Resolve table rows and labels before interpreting the selection as
+    explicit pairs or as samples to compare with every other column.
+    """
+    if isinstance(selection, _validation.LabeledMatrix):
+        selection = _pair_columns(selection.to_numpy())
+    elif isinstance(selection, np.ndarray) and selection.ndim != 1:
+        selection = _pair_columns(selection)
+    if labels is not None and selection is not None:
+        selection = label_positions(selection, labels)
+    if isinstance(selection, tuple):
+        return _explicit_pairs(
+            size, selection, include_diagonal=include_diagonal
+        )
 
     if selection is None:
         columns = np.arange(size, dtype=np.intp)

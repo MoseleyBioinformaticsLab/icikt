@@ -141,6 +141,37 @@ def test_sample_labels() -> None:
     )
 
 
+def test_pair_table_with_indices() -> None:
+    """A table of pairs uses positions for an unlabeled data matrix."""
+    selection = pd.DataFrame({"from": [0, -1, 1], "to": [3, 0, 0]})
+    original = selection.copy()
+    result = icikt.ici_kendalltau(_VALUES, include_only=selection)
+    np.testing.assert_array_equal(
+        result.compared,
+        [[0, 1, 0, 1], [1, 0, 0, 0], [0, 0, 0, 0], [1, 0, 0, 0]],
+    )
+    pd.testing.assert_frame_equal(selection, original)
+
+
+def test_pair_labels_with_hyphens() -> None:
+    """The pairs ('a-b', 'c') and ('a', 'b-c') must remain distinct."""
+    data = _Table(_VALUES, columns=["a-b", "c", "a", "b-c"])
+    selection = _Table(np.array([["c", "a-b"]]), columns=["first", "second"])
+    result = icikt.ici_kendalltau(data, include_only=selection)
+    assert result.compared[0, 1]
+    assert not result.compared[2, 3]
+
+
+def test_empty_pair_table() -> None:
+    frame = pd.DataFrame(_VALUES, columns=_LABELS)
+    selection = pd.DataFrame(columns=["first", "second"])
+    result = icikt.ici_kendalltau(
+        frame, include_only=selection, diag_good=False
+    )
+    assert not result.compared.any()
+    np.testing.assert_array_equal(result.cor, 0)
+
+
 def test_tuple_label_in_list() -> None:
     table = _Table(_VALUES, columns=[("x", 1), ("x", 2), ("y", 1), ("y", 2)])
     result = icikt.ici_kendalltau(table, include_only=[("x", 2)])
@@ -159,7 +190,10 @@ def test_tuple_label_in_list() -> None:
         (("s1", "s2"), ValueError, "two sequences"),
         ((["s1"], ["s2"], ["s3"]), ValueError, "two sequences"),
         ((["s1"], [["s2"]]), TypeError, "not hashable"),
-        ((["s1", "s2"], ["s3"]), ValueError, "equal length"),
+        ((["s1", "s2"], ["s3", "s4", "s1"]), ValueError, "equal length"),
+        (pd.DataFrame([["s1", "s9"]]), KeyError, "s9"),
+        (pd.DataFrame([["s1"]]), ValueError, "two columns"),
+        (pd.DataFrame([["s1", "s1"]]), ValueError, "diag_good=False"),
     ],
     ids=[
         "unknown",
@@ -170,6 +204,9 @@ def test_tuple_label_in_list() -> None:
         "three-groups",
         "unhashable",
         "unequal",
+        "unknown-table-label",
+        "single-column",
+        "self-comparison",
     ],
 )
 def test_invalid_label_selection(

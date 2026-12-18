@@ -67,11 +67,17 @@ matrices$markers <- markers
 
 selection <- cbind(a = 1:5, b = 5:1, c = c(1, 1, 2, 2, 3), d = c(2, 3, 3, 4, 4))
 include <- c("d", "c", "d")
+pairs <- data.frame(first = c("d", "b", "d"), second = c("c", "d", "b"))
+explicit <- ici_kendalltau(selection, include_only = pairs)[statistics]
+one_to_many <- ici_kendalltau(selection, include_only = list("d", c("b", "c")))
+stopifnot(identical(explicit, one_to_many[statistics]))
 matrices$selection <- list(
   data = selection,
   labels = colnames(selection),
   include = include,
-  result = ici_kendalltau(selection, include_only = include)[statistics]
+  result = ici_kendalltau(selection, include_only = include)[statistics],
+  pairs = pairs,
+  explicit = explicit
 )
 
 # R warns about the constant sample and about having no maximum to scale by.

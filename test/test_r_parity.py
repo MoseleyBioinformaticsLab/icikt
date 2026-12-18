@@ -179,6 +179,22 @@ def test_sample_selection(r_reference: dict[str, Any]) -> None:
     )
 
 
+@pytest.mark.parametrize("form", ["table", "one-to-many"])
+def test_explicit_pairs(r_reference: dict[str, Any], form: str) -> None:
+    """R selects the same two comparisons from both requests."""
+    case = r_reference["matrices"]["selection"]
+    data = pd.DataFrame(case["data"], columns=case["labels"])
+    selection = (
+        pd.DataFrame(case["pairs"]) if form == "table" else (["d"], ["b", "c"])
+    )
+    result = icikt.ici_kendalltau(data, include_only=selection)
+    _assert_matrices(result, case["explicit"])
+    np.testing.assert_array_equal(
+        result.compared,
+        [[0, 0, 0, 0], [0, 0, 0, 1], [0, 0, 0, 1], [0, 1, 1, 0]],
+    )
+
+
 def test_undefined_pairs(r_reference: dict[str, Any]) -> None:
     """Keep skipped pairs at zero when no compared pair sets the scale."""
     case = r_reference["matrices"]["undefined"]

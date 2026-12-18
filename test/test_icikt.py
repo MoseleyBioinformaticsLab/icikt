@@ -1069,7 +1069,12 @@ def test_sample_array() -> None:
         ([1.0], TypeError),
         (np.array([1.5]), TypeError),
         (np.array(1), ValueError),
-        (np.array([[1, 2]]), ValueError),
+        (np.array([[1, 2, 0]]), ValueError),
+        (np.array([[1], [2]]), ValueError),
+        (np.ones((2, 1, 2)), ValueError),
+        (np.array([[0.0, 1.5]]), TypeError),
+        (np.array([[1, 3]]), IndexError),
+        (np.array([[1, 2**64 - 1]], dtype=np.uint64), IndexError),
         ([1, -4], IndexError),
         (np.array([2**64 - 1], dtype=np.uint64), IndexError),
         (1.5, ValueError),
@@ -1096,7 +1101,8 @@ def test_invalid_column_selection(
     [
         pytest.param(([0],), id="one-sequence"),
         pytest.param(([0], [1], [2]), id="three-sequences"),
-        pytest.param(([0, 1], [2]), id="unequal-lengths"),
+        pytest.param(([0, 1], [2, 1, 0]), id="unequal-lengths"),
+        pytest.param(([], [1]), id="empty-side"),
         pytest.param((0, 1), id="scalars"),
         pytest.param(([[0]], [[1]]), id="nested-sequences"),
     ],
@@ -1107,9 +1113,12 @@ def test_invalid_pair_shape(selection: tuple[object, ...]) -> None:
         icikt.ici_kendalltau(np.ones((3, 3)), include_only=selection)
 
 
-def test_noninteger_pair_indices() -> None:
+@pytest.mark.parametrize(
+    "indices", [[1.5], [1, True], [np.timedelta64(1, "D")]]
+)
+def test_noninteger_pair_indices(indices: list[object]) -> None:
     with pytest.raises(TypeError, match="include_only"):
-        icikt.ici_kendalltau(np.ones((3, 3)), include_only=([0], [1.5]))
+        icikt.ici_kendalltau(np.ones((3, 3)), include_only=([0], indices))
 
 
 @pytest.mark.parametrize("index", [-4, 3])
@@ -1120,11 +1129,11 @@ def test_pair_index_out_of_bounds(index: int) -> None:
 
 @pytest.mark.parametrize(
     "selection",
-    [([0, 1], [2, 1]), ([0, 1], [2, -2])],
-    ids=["index", "negative"],
+    [([0, 1], [2, 1]), ([0, 1], [2, -2]), np.array([[2, 0], [-2, 1]])],
+    ids=["index", "negative", "table"],
 )
 def test_self_pair_with_relative_diagonal(
-    selection: tuple[list[int], list[int]],
+    selection: tuple[list[int], list[int]] | np.ndarray,
 ) -> None:
     """Refuse to compute a self-comparison that the diagonal would replace."""
     data = np.array([[1, 3, 1], [2, 2, 3], [3, 1, 2]], dtype=float)
@@ -1194,12 +1203,34 @@ def test_wrapped_errors_keep_cause(
     assert raised.value.__cause__ is not None
 
 
-def test_explicit_sample_pairs() -> None:
+def test_distinct_pairs_in_matrix_order() -> None:
+    """Normalize positions before identifying repeated pairs in either order."""
+    table = np.array([[2, 2], [3, 1], [-3, -1], [0, 3], [0, 0], [3, 0], [0, 1]])
+    original = table.copy()
+    table.flags.writeable = False
+    for selection in (table, tuple(table.T)):
+        pairs = _selection.column_pairs(4, selection, include_diagonal=True)
+        np.testing.assert_array_equal(pairs, [[0, 0, 1, 0, 2], [1, 3, 3, 0, 2]])
+        assert pairs.dtype == np.intp
+    np.testing.assert_array_equal(table, original)
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [
+        ([1, 0], np.array([0, 2], dtype=np.uint64)),
+        ([0], [2, 1]),
+        ([1, 2], [0]),
+        np.array([[2, 0], [0, 1], [1, 0]]),
+    ],
+    ids=["paired", "one-to-many", "many-to-one", "table"],
+)
+def test_explicit_sample_pairs(selection: object) -> None:
     """Match indices by position and leave unrequested pairs alone."""
     data = np.array([[1, 3, 1], [2, 2, 3], [3, 1, 2]])
     result = icikt.ici_kendalltau(
         data,
-        include_only=([1, 0], np.array([0, 2], dtype=np.uint64)),
+        include_only=selection,
         diag_good=False,
     )
     expected = np.array([[0, -1, 1 / 3], [-1, 0, 0], [1 / 3, 0, 0]])
