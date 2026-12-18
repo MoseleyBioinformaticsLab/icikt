@@ -1,0 +1,168 @@
+# A modified Clear BSD License
+#
+# Copyright (c) 2021, Praneeth S. Bhatt, Robert M. Flight, Hunter N.B. Moseley
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted (subject to the limitations in the disclaimer
+# below) provided that the following conditions are met:
+#
+# * Redistributions of source code must retain the above copyright notice, this
+#   list of conditions and the following disclaimer.
+#
+# * Redistributions in binary form must reproduce the above copyright notice,
+#   this list of conditions and the following disclaimer in the documentation
+#   and/or other materials provided with the distribution.
+#
+# * Neither the name of the copyright holder nor the names of its contributors
+#   may be used to endorse or promote products derived from this software
+#   without specific prior written permission.
+#
+# * If the source code is used in a published work, then proper citation of the
+#   source code must be included with the published work.
+#
+# NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED BY
+# THIS LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+# CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+# LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+# PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+# CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+# EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+# PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+# BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+# IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+#
+import itertools
+import math
+
+import numpy as np
+import pytest
+
+from icikt import _spearman
+
+
+@pytest.mark.parametrize("size", range(3, 8))
+def test_permutation_distribution(size: int) -> None:
+    """Check every attainable distance against direct enumeration."""
+    distances = [
+        sum((i - rank) ** 2 for i, rank in enumerate(order))
+        for order in itertools.permutations(range(size))
+    ]
+    expected = np.bincount(distances).cumsum() / math.factorial(size)
+    np.testing.assert_array_equal(_spearman._exact_cdf(size), expected)
+
+
+@pytest.mark.parametrize(
+    ("size", "rho", "two_sided", "less", "greater"),
+    [
+        (9, 0.5, 0.17766203703703703, 0.9190999779541447, 0.08883101851851852),
+        (
+            10,
+            0.6363636363636362,
+            0.054445067937541794,
+            0.9754786841583117,
+            0.027222533968770897,
+        ),
+        (
+            1290,
+            0.025919731939025265,
+            0.3522188778629307,
+            0.8238906130075364,
+            0.17610943893146536,
+        ),
+    ],
+)
+def test_untied_inference(size, rho, two_sided, less, greater) -> None:
+    """Match stats::cor.test(method = "spearman") at the AS 89 cutoffs."""
+    x = np.arange(1, size + 1)
+    y = (
+        np.array([3, 6, 1, 4, 2, 9, 8, 7, 5, 10])[:size]
+        if size <= 10
+        else x * 37 % size
+    )
+    for continuity in (False, True):
+        for alternative, probability in (
+            ("two-sided", two_sided),
+            ("less", less),
+            ("greater", greater),
+        ):
+            result = _spearman.spearman(
+                x, y, alternative=alternative, continuity=continuity
+            )
+            assert result == pytest.approx((rho, probability), abs=2e-15)
+
+
+@pytest.mark.parametrize(
+    ("x", "y", "rho", "uncorrected", "corrected"),
+    [
+        (
+            np.array([5, 2, 8, 9, 2, 2]),
+            np.array([3, 1, 2, 4, 4, 5]),
+            -0.09240616554505461,
+            (0.8617852751596029, 0.43089263757980145, 0.5691073624201986),
+            (0.9070271944955829, 0.45351359724779144, 0.5464864027522085),
+        ),
+        (
+            np.array([-np.inf, 0, np.inf, 1, 1]),
+            np.array([1, 2, 4, 5, 3]),
+            0.8207826816681233,
+            (0.08858700531354387, 0.9557064973432281, 0.044293502656771934),
+            (0.08244722976422023, 0.9587763851178899, 0.04122361488211011),
+        ),
+        (
+            np.arange(1, 1292),
+            np.arange(1, 1292) * 37 % 1291,
+            0.02617179062567499,
+            (0.34741494746070423, 0.8262925262696479, 0.17370747373035211),
+            (0.34741489741735754, 0.8262925512913213, 0.17370744870867877),
+        ),
+    ],
+)
+def test_asymptotic_inference(x, y, rho, uncorrected, corrected) -> None:
+    """Match R with ties in one or both samples and above 1,290 pairs."""
+    for continuity, expected in ((False, uncorrected), (True, corrected)):
+        for alternative, probability in zip(
+            ("two-sided", "less", "greater"), expected, strict=True
+        ):
+            result = _spearman.spearman(
+                y, x, alternative=alternative, continuity=continuity
+            )
+            assert result == pytest.approx((rho, probability), abs=3e-15)
+
+
+def test_correction_crosses_zero() -> None:
+    """R selects the two-sided tail before applying the correction."""
+    x = np.array([1, 1, 2, 3])
+    y = np.array([1, 2, 3, 1])
+    result = _spearman.spearman(x, y, alternative="two-sided", continuity=True)
+    assert result == pytest.approx((-1 / 18, 1.0), abs=1e-15)
+
+
+@pytest.mark.parametrize(
+    ("size", "expected"),
+    [(8, 1 / math.factorial(8)), (10, 0), (25, 1.597836076501515e-7)],
+)
+def test_perfect_correlation(size, expected) -> None:
+    """Preserve distinct ranks above 2**53 and R's approximate tail values."""
+    x = (np.arange(size, dtype=np.uint64) + 2**63)[::-1]
+    x.flags.writeable = False
+    y = np.arange(size)
+    for alternative, probability in (("less", expected), ("greater", 1.0)):
+        result = _spearman.spearman(
+            x, y, alternative=alternative, continuity=False
+        )
+        assert result == pytest.approx((-1.0, probability), rel=1e-12, abs=0)
+
+
+@pytest.mark.parametrize("values", [[], [1], [0, 1], [2, 2, 2], [1, np.nan, 2]])
+def test_undefined(values) -> None:
+    x = np.array(values)
+    y = np.arange(x.size)
+    for pair in ((x, y), (y, x)):
+        rho, pvalue = _spearman.spearman(
+            *pair, alternative="two-sided", continuity=False
+        )
+        assert math.isnan(rho)
+        assert math.isnan(pvalue)

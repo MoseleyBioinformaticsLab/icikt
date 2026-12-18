@@ -463,6 +463,13 @@ Added
   probability to normalize the null density without SciPy. Checked all
   three alternatives against ``stats::cor.test()`` and extreme tails
   against high-precision references.
+- Added the internal Spearman calculation for ``cor_fast()``. Averaged
+  tied ranks and matched ``stats::cor.test()`` for all three alternatives
+  with and without continuity correction. For untied samples, cached
+  exact permutation probabilities through nine observations and used
+  the AS 89 approximation from 10 through 1,290. Reused the Student t
+  calculation for larger samples and for ties. Only that calculation
+  uses the optional continuity correction.
 
 Changed
 ~~~~~~~

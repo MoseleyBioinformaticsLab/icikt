@@ -233,6 +233,7 @@ banned-from = [
   "icikt._reshape",
   "icikt._results",
   "icikt._selection",
+  "icikt._spearman",
   "icikt._validation",
   "icikt.version",
   "numpy",
