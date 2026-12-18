@@ -36,6 +36,23 @@ matrices$noise <- list(
   centered = add_uniform_noise(centers, n_rep = 3, sd = 0),
   zero = add_uniform_noise(centers, n_rep = 3, sd = 0, use_zero = TRUE)
 )
+rank_data <- cbind(
+  a = c(4, 4, 2, 1, 0),
+  b = c(0, 2, 0, NA, 6),
+  c = c(NA, 0, 1, 2, NA),
+  d = c(5, 1, 0, 3, 2)
+)
+classes <- c("B", "A", "B", "A")
+ranked <- rank_order_data(rank_data, sample_classes = classes)
+matrices$ranking <- list(
+  data = rank_data, labels = colnames(rank_data), classes = classes,
+  groups = lapply(ranked, function(group) {
+    list(
+      original = group$original, ordered = group$ordered,
+      n_na = group$n_na_rank$n_na, median_rank = group$n_na_rank$median_rank
+    )
+  })
+)
 ordinary <- cbind(
   a = 0:5,
   b = c(1, 3, 2, 4, 5, 6),

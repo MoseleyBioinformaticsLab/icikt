@@ -126,6 +126,14 @@ Skipped pairs have no row. With ``ici_kendalltau()``, the default
 relative diagonal adds a row for each sample with ``compared=False``.
 Use ``diag_good=False`` to return only the requested comparisons.
 
+To order features by decreasing median rank and samples by decreasing
+missing fraction, use ``group = icikt.rank_order_data(data)["A"]``.
+Pass ``sample_classes`` as a NumPy array to get a result for each class.
+Each ``group.original`` omits features missing throughout that class.
+Its rows align with ``group.n_na`` and ``group.median_rank``. For the
+feature labels in ``group.ordered``, use
+``[group.features[i] for i in group.row_order]``.
+
 To simulate three replicates of a vector of feature values, use
 ``icikt.add_uniform_noise(values, n_rep=3, sd=0.1, rng=42)``. Each
 column is one replicate. Despite the name, this draws **normal noise**

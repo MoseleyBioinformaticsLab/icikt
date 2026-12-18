@@ -20,10 +20,6 @@ Add
 Add
 ~~~
 
-- Add ``rank_order_data()`` by sample class. Exclude features missing
-  throughout a class, rank missing values first, and return the masked
-  and reordered data, feature missing counts, and median ranks. Check
-  row ordering by median rank and column ordering by missing fraction.
 - Make the ``missing_dataset`` and ``yeast_missing`` examples reproducible
   in Python with source and attribution. Reuse the matching censoring
   fixture and check 1,520 successes in 1,900 trials. Include regression

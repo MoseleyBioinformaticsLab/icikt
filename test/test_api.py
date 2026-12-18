@@ -36,6 +36,7 @@
 #
 """Check the published names and their runtime annotations."""
 
+from collections.abc import Hashable
 import dataclasses
 import inspect
 import pathlib
@@ -64,6 +65,7 @@ _FUNCTIONS = (
     icikt.kt_fast,
     icikt.long_to_cor_matrix,
     icikt.pairwise_completeness,
+    icikt.rank_order_data,
     icikt.test_left_censorship,
 )
 _RESULTS = (
@@ -78,6 +80,7 @@ _RESULTS = (
     icikt.KendallTauTable,
     icikt.PairwiseCompletenessResult,
     icikt.PairwiseCompletenessTable,
+    icikt.RankOrderResult,
     icikt.LeftCensorshipResult,
 )
 
@@ -174,6 +177,7 @@ def test_array_return_annotation(function) -> None:
             icikt.pairwise_completeness,
             icikt.PairwiseCompletenessResult | icikt.PairwiseCompletenessTable,
         ),
+        (icikt.rank_order_data, dict[Hashable, icikt.RankOrderResult]),
         (icikt.test_left_censorship, icikt.LeftCensorshipResult),
     ],
     ids=[
@@ -184,11 +188,13 @@ def test_array_return_annotation(function) -> None:
         "pearson-spearman",
         "matrix",
         "completeness",
+        "ranking",
         "censoring",
     ],
 )
 def test_return_annotations(
-    function: typing.Callable[..., object], result: type | types.UnionType
+    function: typing.Callable[..., object],
+    result: type | types.UnionType | types.GenericAlias,
 ) -> None:
     assert typing.get_type_hints(function)["return"] == result
 
@@ -200,7 +206,7 @@ def test_result_annotations(result: type) -> None:
     fields = [field.name for field in dataclasses.fields(result)]
     assert list(hints) == fields
     for name in fields:
-        if name in ("samples", "s1", "s2", "rows", "columns"):
+        if name in ("features", "samples", "s1", "s2", "rows", "columns"):
             assert typing.get_origin(hints[name]) is tuple
         elif name == "diagnostics":
             assert hints[name] == icikt.ICIKtDiagnostics | None

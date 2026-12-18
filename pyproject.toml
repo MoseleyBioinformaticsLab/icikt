@@ -231,6 +231,7 @@ banned-from = [
   "icikt._noise",
   "icikt._ordinary",
   "icikt._pearson",
+  "icikt._ranking",
   "icikt._reshape",
   "icikt._results",
   "icikt._selection",

@@ -48,6 +48,7 @@ from icikt._missing import pairwise_completeness
 from icikt._noise import add_uniform_noise
 from icikt._ordinary import cor_fast
 from icikt._ordinary import kt_fast
+from icikt._ranking import rank_order_data
 from icikt._reshape import cor_matrix_to_long
 from icikt._reshape import long_to_cor_matrix
 from icikt._results import CorrelationMatrix
@@ -63,6 +64,7 @@ from icikt._results import KendallTauTable
 from icikt._results import LeftCensorshipResult
 from icikt._results import PairwiseCompletenessResult
 from icikt._results import PairwiseCompletenessTable
+from icikt._results import RankOrderResult
 from icikt.version import __version__
 
 __all__ = [
@@ -79,6 +81,7 @@ __all__ = [
     "LeftCensorshipResult",
     "PairwiseCompletenessResult",
     "PairwiseCompletenessTable",
+    "RankOrderResult",
     "__version__",
     "add_uniform_noise",
     "calculate_matrix_medians",
@@ -89,5 +92,6 @@ __all__ = [
     "kt_fast",
     "long_to_cor_matrix",
     "pairwise_completeness",
+    "rank_order_data",
     "test_left_censorship",
 ]

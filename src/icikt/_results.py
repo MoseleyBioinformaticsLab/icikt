@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Named results of sample comparisons and the censoring test."""
+"""Named results of sample comparisons, rank ordering and censoring."""
 
 from __future__ import annotations
 
@@ -416,6 +416,35 @@ class LeftCensorshipResult:
     successes: int
     pvalue: float
     class_counts: dict[Hashable, tuple[int, int]]
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class RankOrderResult:
+    """Retained features in one sample class from :func:`rank_order_data`.
+
+    Attributes:
+        features: Row labels of ``original``, or zero-based input positions.
+        samples: Column labels of ``original``, or zero-based input positions.
+        original: Values in input order with missing entries set to NaN.
+            Integer matrices with missing entries convert to float64,
+            which may round large integers after ranking.
+        ordered: The same values in decreasing order of median rank
+            down rows and missing fraction across columns.
+        n_na: Missing sample count per row of ``original``.
+        median_rank: Median rank per row of ``original``.
+        row_order: Row positions in ``original`` for each row of ``ordered``.
+        column_order: Column positions in ``original`` for each column
+            of ``ordered``.
+    """
+
+    features: tuple[Hashable, ...]
+    samples: tuple[Hashable, ...]
+    original: NDArray[np.integer[Any] | np.floating[Any]]
+    ordered: NDArray[np.integer[Any] | np.floating[Any]]
+    n_na: NDArray[np.intp]
+    median_rank: NDArray[np.float64]
+    row_order: NDArray[np.intp]
+    column_order: NDArray[np.intp]
 
 
 def kendall_result(

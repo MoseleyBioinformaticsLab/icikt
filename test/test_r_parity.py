@@ -66,6 +66,21 @@ def test_noise_centers(r_reference: dict[str, Any], *, use_zero: bool) -> None:
     np.testing.assert_array_equal(result, np.array(expected, dtype=float))
 
 
+def test_rank_order_data(r_reference: dict[str, Any]) -> None:
+    case = r_reference["matrices"]["ranking"]
+    data = pd.DataFrame(case["data"], columns=case["labels"], dtype=float)
+    groups = icikt.rank_order_data(
+        data, sample_classes=np.array(case["classes"])
+    )
+    assert list(groups) == ["B", "A"]
+    for label, result in groups.items():
+        expected = case["groups"][label]
+        for name in ("original", "ordered", "n_na", "median_rank"):
+            np.testing.assert_array_equal(
+                getattr(result, name), np.array(expected[name], dtype=float)
+            )
+
+
 def test_reshape(r_reference: dict[str, Any]) -> None:
     """Check R's column order, asymmetric values, and triangle expansion."""
     case = r_reference["matrices"]["reshape"]

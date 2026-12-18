@@ -59,6 +59,13 @@ Pairwise completeness
 
 .. autoclass:: PairwiseCompletenessTable
 
+Rank ordering
+-------------
+
+.. autofunction:: rank_order_data
+
+.. autoclass:: RankOrderResult
+
 Simulations, medians and left censoring
 ---------------------------------------
 

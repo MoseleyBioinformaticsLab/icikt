@@ -492,6 +492,14 @@ Added
   repeat in column order and zero deviations consume no random draws.
   The default of one replicate follows R's help. ICIKendallTau 1.2.21
   requires an explicit ``n_rep``.
+- Added ``rank_order_data()`` and ``RankOrderResult`` to order features by
+  decreasing median rank and samples by decreasing missing fraction
+  within each class. Features missing throughout a class are excluded.
+  Missing entries receive consecutive ranks before observed values,
+  and tied observations share their average rank. Each class retains
+  both matrices, labels, axis permutations, missing counts and median
+  ranks, even with a single sample or no retained features. Added an
+  R reference case for interleaved classes and ties.
 
 Changed
 ~~~~~~~
