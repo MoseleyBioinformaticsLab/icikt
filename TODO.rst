@@ -20,8 +20,6 @@ Add
 Add
 ~~~
 
-- Return the sample-by-feature ``keep`` mask and elapsed time from
-  ``ici_kendalltau()``.
 - Offer typed long tables from both ``ici_kendalltau()`` and
   ``pairwise_completeness()`` with sample identifiers and one record per
   comparison. Mark skipped and undefined comparisons as the matrices do.

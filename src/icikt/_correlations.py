@@ -39,6 +39,7 @@
 from __future__ import annotations
 
 import functools
+from time import perf_counter
 from typing import Any, Literal, TypeAlias
 
 import numpy as np
@@ -188,7 +189,8 @@ def ici_kendalltau(
         global_na: Iterable of integer or floating-point markers. Defaults
             to NaN, both signs of infinity, and zero. Pass an empty
             iterable to disable marker replacement. Comparisons still
-            treat NaN as missing, but diagonal counts then include it.
+            treat NaN as missing, but ``keep`` and relative diagonal
+            counts then include it.
         perspective: Both perspectives treat marked values as missing.
             ``"global"`` keeps every feature in each comparison, and
             ``"local"`` drops features missing from both samples in each
@@ -228,7 +230,8 @@ def ici_kendalltau(
 
     Returns:
         Sample labels, output correlations, raw tau-b values, p-values,
-        maximum tau values, completeness, and the pairs that were compared.
+        maximum tau values, completeness, the pairs that were compared,
+        the unmarked entries of each sample, and comparison time in seconds.
 
     Raises:
         ValueError: If the perspective, method, or alternative is invalid,
@@ -269,8 +272,10 @@ def ici_kendalltau(
     )
 
     missing_mask = _missing.missing_value_mask(values, global_na)
+    prepared = _missing.missing_as_nan(values, missing_mask)
+    start = perf_counter()
     pair_results = _execution.map_pairs(
-        _missing.missing_as_nan(values, missing_mask),
+        prepared,
         pairs.T,
         compare=functools.partial(
             _compare_columns,
@@ -282,14 +287,15 @@ def ici_kendalltau(
         workers=workers,
         chunk_size=chunk_size,
     )
+    run_time = perf_counter() - start if pair_results else 0.0
+    del prepared
 
     return _results.matrix_result(
         labels if labels is not None else tuple(range(size)),
         pairs,
         pair_results,
         scale_max=scale_max,
-        feature_count=values.shape[0],
-        observed_counts=(
-            np.sum(~missing_mask, axis=0) if relative_diagonal else None
-        ),
+        relative_diagonal=relative_diagonal,
+        keep=np.logical_not(missing_mask, out=missing_mask).T,
+        run_time=run_time,
     )

@@ -422,6 +422,13 @@ Added
   mask into bits to count shared gaps once without computing correlations
   or starting workers. Verified counts and fractions against R and
   tested how local filtering changes the denominator in ``ici_kendalltau()``.
+- Added ``keep`` and ``run_time`` to ``ici_kendalltau()`` results.
+  ``keep`` marks unmasked features in each sample before pair selection
+  and local filtering. Reused the missing-value mask for this output
+  and the relative diagonal. Checked it against R in both perspectives
+  with default and custom markers. ``run_time`` measures comparison time
+  in seconds, including worker startup and shutdown, and is zero for
+  an empty selection.
 
 Changed
 ~~~~~~~

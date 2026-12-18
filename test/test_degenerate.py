@@ -39,7 +39,6 @@
 Undefined statistics are NaN, and none of these inputs emits a warning.
 """
 
-import dataclasses
 import math
 import multiprocessing
 from typing import Literal
@@ -171,6 +170,9 @@ def test_undefined_matrix(
     ):
         assert np.isnan(matrix[computed]).all()
     np.testing.assert_array_equal(result.compared, computed)
+    np.testing.assert_array_equal(
+        result.keep, (np.isfinite(data) & (data != 0)).T
+    )
     if diag_good:
         np.testing.assert_array_equal(np.diag(result.cor), [relative] * 3)
         np.testing.assert_array_equal(np.diag(result.pvalue), 0)
@@ -185,8 +187,17 @@ def test_no_samples() -> None:
     result = icikt.ici_kendalltau(np.empty((3, 0)), diag_good=False)
 
     assert result.samples == ()
-    for field in dataclasses.fields(result)[1:]:
-        assert getattr(result, field.name).shape == (0, 0)
+    assert result.keep.shape == (0, 3)
+    assert result.run_time == 0.0
+    for matrix in (
+        result.cor,
+        result.raw,
+        result.pvalue,
+        result.tau_max,
+        result.completeness,
+        result.compared,
+    ):
+        assert matrix.shape == (0, 0)
 
 
 @pytest.mark.parametrize(
@@ -218,3 +229,5 @@ def test_no_pairs(
     np.testing.assert_array_equal(result.completeness, np.eye(size))
     np.testing.assert_array_equal(result.pvalue, 0)
     assert not result.compared.any()
+    np.testing.assert_array_equal(result.keep, np.ones_like(data.T, dtype=bool))
+    assert result.run_time == 0.0

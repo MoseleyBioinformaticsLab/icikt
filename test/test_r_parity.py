@@ -44,7 +44,6 @@ import pandas as pd
 import pytest
 
 import icikt
-from icikt import _missing
 
 
 @pytest.mark.parametrize("perspective", ["global", "local"])
@@ -132,14 +131,13 @@ def test_matrix(
     case = r_reference["matrices"]
     expected = case[perspective]
     data = np.array(case["data"], dtype=float)
-    keep = ~_missing.missing_value_mask(data).T
-    np.testing.assert_array_equal(keep, expected["keep"])
 
     result = icikt.ici_kendalltau(
         data, perspective=perspective, diag_good=False
     )
 
     _assert_matrices(result, expected)
+    np.testing.assert_array_equal(result.keep, expected["keep"])
     assert result.compared.all()
 
 
@@ -174,9 +172,6 @@ def test_missing_markers(r_reference: dict[str, Any]) -> None:
 
     for expected in reference["cases"]:
         global_na = np.array(expected["global_na"], dtype=float)
-        keep = ~_missing.missing_value_mask(data, global_na).T
-        np.testing.assert_array_equal(keep, expected["keep"])
-
         result = icikt.ici_kendalltau(
             data,
             global_na=global_na,
@@ -186,6 +181,7 @@ def test_missing_markers(r_reference: dict[str, Any]) -> None:
         )
 
         _assert_matrices(result, expected)
+        np.testing.assert_array_equal(result.keep, expected["keep"])
 
 
 def test_sample_selection(r_reference: dict[str, Any]) -> None:

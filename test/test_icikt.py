@@ -54,6 +54,7 @@ from numpy.typing import NDArray
 import pytest
 
 import icikt
+from icikt import _correlations
 from icikt import _execution
 from icikt import _missing
 from icikt import _selection
@@ -276,6 +277,7 @@ def test_default_perspectives() -> None:
 
     assert _statistics(icikt.ici_kt(x, y)) == pytest.approx((-1, 1 / 3, 1, 1))
     result = icikt.ici_kendalltau(np.c_[x, y], global_na=())
+    assert result.keep.all()
     assert (
         result.raw[0, 1],
         result.pvalue[0, 1],
@@ -328,13 +330,60 @@ def test_matrix_result_storage() -> None:
     result = icikt.ici_kendalltau(data, scale_max=False)
 
     matrices = [
-        getattr(result, field.name) for field in dataclasses.fields(result)
+        getattr(result, field.name)
+        for field in dataclasses.fields(result)
+        if field.name not in ("samples", "run_time")
     ]
     for first, second in itertools.combinations(matrices, 2):
         assert not np.shares_memory(first, second)
     assert result.compared.dtype == bool
+    assert result.keep.dtype == bool
+    assert not np.shares_memory(result.keep, data)
+    assert isinstance(result.run_time, float)
+    assert 0 < result.run_time < math.inf
     with pytest.raises(dataclasses.FrozenInstanceError):
         result.cor = result.raw
+
+
+def test_keep_before_selection_and_filtering() -> None:
+    """Keep the shared gap and the unselected sample in the full mask."""
+    data = np.array([[0, 0, 1], [1, 2, 0], [2, 1, 3], [3, 3, np.inf]])
+    result = icikt.ici_kendalltau(
+        data, include_only=([0], [1]), perspective="local"
+    )
+    np.testing.assert_array_equal(
+        result.keep, [[0, 1, 1, 1], [0, 1, 1, 1], [1, 0, 1, 0]]
+    )
+    np.testing.assert_array_equal(
+        result.completeness.diagonal(), result.keep.mean(axis=1)
+    )
+    assert result.completeness[0, 1] == 1
+
+
+def test_comparison_run_time() -> None:
+    """Measure only the elapsed seconds spent running comparisons."""
+    with (
+        mock.patch.object(
+            _correlations, "perf_counter", return_value=0.0
+        ) as clock,
+        mock.patch.object(_missing, "missing_as_nan") as prepare,
+        mock.patch.object(_execution, "map_pairs") as execute,
+    ):
+
+        def prepared(*args: object) -> None:
+            clock.return_value = 2.0
+
+        def compared(
+            *args: object, **kwargs: object
+        ) -> list[tuple[float, ...]]:
+            clock.return_value = 2.125
+            return [(1.0, 1.0, 1.0, 1.0)]
+
+        prepare.side_effect = prepared
+        execute.side_effect = compared
+        result = icikt.ici_kendalltau(np.ones((3, 2)))
+
+    assert result.run_time == 0.125
 
 
 def test_keyword_only_options() -> None:

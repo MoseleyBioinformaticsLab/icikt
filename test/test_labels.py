@@ -68,7 +68,7 @@ def _matrices(result: icikt.ICIKendallTauResult) -> list[NDArray[Any]]:
     return [
         getattr(result, field.name)
         for field in dataclasses.fields(result)
-        if field.name != "samples"
+        if field.name not in ("samples", "run_time")
     ]
 
 

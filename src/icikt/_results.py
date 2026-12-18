@@ -117,10 +117,10 @@ class ICIKtResult:
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
 class ICIKendallTauResult:
-    """Symmetric sample-by-sample matrices from :func:`ici_kendalltau`.
+    """Pairwise statistics and sample information from :func:`ici_kendalltau`.
 
-    Every matrix has shape ``(n_samples, n_samples)`` in input column order
-    and its own storage. Entries for pairs that were not compared are zero,
+    Each pairwise matrix is symmetric with shape ``(n_samples, n_samples)``
+    in input column order and has its own storage. Skipped pairs are zero,
     as in R. Use ``compared`` to tell them apart from a measured zero. A
     NaN marks a statistic that is undefined for a compared pair, as
     described in :class:`ICIKtResult`.
@@ -142,6 +142,13 @@ class ICIKendallTauResult:
         completeness: Fraction of retained features observed in both
             samples for each comparison, as in :class:`ICIKtResult`.
         compared: Boolean matrix that is true for each compared pair.
+        keep: Boolean matrix of shape ``(n_samples, n_features)``.
+            Each row marks the entries of one input column that match
+            no marker in ``global_na``. Includes all samples and features
+            before pair selection and local filtering.
+        run_time: Elapsed seconds for the comparisons, including worker
+            startup and shutdown. Excludes input preparation and result
+            assembly. Zero when no pairs were selected.
     """
 
     samples: tuple[Hashable, ...]
@@ -151,6 +158,8 @@ class ICIKendallTauResult:
     tau_max: NDArray[np.float64]
     completeness: NDArray[np.float64]
     compared: NDArray[np.bool_]
+    keep: NDArray[np.bool_]
+    run_time: float
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
@@ -201,8 +210,9 @@ def matrix_result(
     results: Iterable[tuple[float, float, float, float]],
     *,
     scale_max: bool,
-    feature_count: int,
-    observed_counts: NDArray[np.integer[Any]] | None,
+    relative_diagonal: bool,
+    keep: NDArray[np.bool_],
+    run_time: float,
 ) -> ICIKendallTauResult:
     """Place each pair's statistics symmetrically and derive the output.
 
@@ -213,9 +223,9 @@ def matrix_result(
             comparison, in the same order.
         scale_max: Divide the output by the largest non-NaN maximum tau
             among compared pairs, if any, before filling the diagonal.
-        feature_count: Total number of features before local filtering.
-        observed_counts: Number of observed features in each sample. Pass
-            None to keep the diagonal of compared or skipped pairs.
+        relative_diagonal: Fill the diagonal from counts of unmarked features.
+        keep: Unmarked entries with one row per sample.
+        run_time: Elapsed seconds for the comparisons.
 
     Returns:
         The matrices in sample order.
@@ -239,7 +249,9 @@ def matrix_result(
     maxima = tau_max[compared]
     if scale_max and not np.isnan(maxima).all():
         cor /= np.nanmax(maxima)
-    if observed_counts is not None:
+    if relative_diagonal:
+        feature_count = keep.shape[1]
+        observed_counts = keep.sum(axis=1)
         largest = observed_counts.max(initial=0)
         relative = (
             observed_counts / largest if largest else np.full(size, np.nan)
@@ -261,4 +273,6 @@ def matrix_result(
         tau_max=tau_max,
         completeness=completeness,
         compared=compared,
+        keep=keep,
+        run_time=run_time,
     )

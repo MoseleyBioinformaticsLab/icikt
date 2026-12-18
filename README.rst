@@ -108,6 +108,8 @@ output correlations (``cor``), raw tau-b values (``raw``), p-values
 (``pvalue``), maximum tau values (``tau_max``), completeness
 (``completeness``), and the compared pairs (``compared``). Completeness
 is the fraction of retained features observed in both samples.
+Each row of ``keep`` shows which features in one sample matched none of
+the missing markers. ``run_time`` gives the comparison time in seconds.
 A table such as a pandas DataFrame also works. Its column labels
 then appear in ``samples`` and select samples in ``include_only``. The same
 analysis can be run from the command-line interface given the file path for
