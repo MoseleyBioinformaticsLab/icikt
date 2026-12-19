@@ -725,6 +725,14 @@ Changed
   time for 20 features and 64 samples fell from 126 ms to 21 ms.
   For two vectors of 100,000 values each, peak traced allocations
   fell from 3.73 MB to 1.67 MB.
+- Moved the Student t probability calculation shared by Pearson and
+  Spearman to Cython. The central series and tail continued fraction
+  use compensated summation and release the GIL. Verified both sides
+  of the switch, nearly perfect correlations, and small tails against
+  high-precision values. At 68,572 observations the central series
+  was about 7 times faster and the continued fraction about 41 times
+  faster. On the same 20-by-64 matrix, median Pearson call time fell
+  from 20–22 ms to 12–13 ms across two runs.
 
 Removed
 ~~~~~~~

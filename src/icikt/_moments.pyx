@@ -34,14 +34,19 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Calculate Pearson coefficients without allocating standardized vectors."""
+"""Calculate Pearson coefficients and Student t probabilities."""
 
 cimport cython
-from libc.math cimport copysign, fabs, frexp, isfinite, ldexp, NAN, sqrt
+from libc.math cimport (
+    copysign, exp, fabs, frexp, isfinite, ldexp, log, log1p, NAN, sqrt
+)
 
 
 cdef enum:
     BLOCK = 16
+
+
+cdef const double NEGLIGIBLE = 2.0 ** -56
 
 
 cdef struct _Sum:
@@ -50,7 +55,7 @@ cdef struct _Sum:
 
 
 cdef inline void _add(_Sum *total, double term) noexcept nogil:
-    """Use Kahan summation across blocks, keeping the inner loop independent."""
+    """Add a term with Kahan compensation."""
     cdef double adjusted = term - total.error
     cdef double updated = total.value + adjusted
     total.error = (updated - total.value) - adjusted
@@ -158,3 +163,67 @@ def pearson(const double[:] x, const double[:] y):
     with nogil:
         rho = _coefficient(x, y)
     return rho
+
+
+@cython.cdivision(True)
+cdef double _central(double square, double df) noexcept nogil:
+    """Expand the central integral after factoring out r (1 - r²) ** (df/2)."""
+    cdef:
+        double term = 1.0, order = 1.0
+        _Sum total = _Sum(1, 0)
+
+    while term > NEGLIGIBLE:
+        term *= square * (df + 2 * order - 1) / (2 * order + 1)
+        _add(&total, term)
+        order += 1
+    return total.value
+
+
+@cython.cdivision(True)
+cdef double _tail(double odds, double df) noexcept nogil:
+    """Sum differences between successive continued fraction convergents.
+
+    Let J(k) integrate (u - r) ** k against the unnormalized density
+    from r to 1. Integration by parts gives the recurrence
+    k (1 - r²) J(k - 1) = (df + 2k) r J(k) + (df + k) J(k + 1).
+    Substituting successive ratios into r J(0) + J(1) = (1 - r²) ** (df/2)
+    / df gives a fraction with positive numerators. Its convergents
+    alternate about the answer, bounding the error by the last step.
+    """
+    cdef:
+        double step = 1.0, ratio = 1.0, order = 1.0
+        double width, numerator, product
+        _Sum total = _Sum(1, 0)
+
+    while fabs(step) > NEGLIGIBLE:
+        width = df + 2 * order
+        numerator = order * (df + order - 1) * odds / ((width - 2) * width)
+        product = numerator * ratio
+        ratio = 1.0 / (1.0 + product)
+        step *= -product * ratio
+        _add(&total, step)
+        order += 1
+    return total.value
+
+
+@cython.cdivision(True)
+def student_t(double r, Py_ssize_t df, double density_at_zero):
+    """Return the two-sided Student t probability for absolute correlation r.
+
+    For 0 <= r < 1, the null density is proportional to (1 - r²) ** (df/2 - 1).
+    Integrate the tails directly outside the central series region to
+    avoid cancellation.
+    """
+    cdef double square, complement, log_base, factor, probability
+    if df < 1 or not 0 <= r < 1:
+        raise ValueError("expected positive df and r in [0, 1)")
+    with nogil:
+        square = r * r
+        complement = (1 - r) * (1 + r)
+        log_base = log1p(-square) if square <= 0.5 else log(complement)
+        factor = 2 * density_at_zero * exp(df / 2.0 * log_base)
+        if square <= 2.0 / (df + 2.0):
+            probability = 1.0 - factor * r * _central(square, df)
+        else:
+            probability = factor / (df * r) * _tail(complement / square, df)
+    return probability

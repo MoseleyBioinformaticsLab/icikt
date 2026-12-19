@@ -55,6 +55,14 @@ def test_native_inputs() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("r", "df"), [(0.5, 0), (-0.5, 2), (1.0, 2), (math.nan, 2)]
+)
+def test_invalid_student_t_inputs(r: float, df: int) -> None:
+    with pytest.raises(ValueError, match="positive df"):
+        _moments.student_t(r, df, 0.5)
+
+
 @pytest.mark.parametrize("size", [15, 16, 17, 32, 33, 100_003])
 def test_native_accumulation(size: int) -> None:
     """Compare full and partial blocks with exact integer cross products."""
@@ -195,6 +203,9 @@ def test_small_samples(r: float) -> None:
         (1_000, 0.1, 0.0015441161074010931),
         (10**6, 0.0014142, 0.15730349932658982),
         (10**6, 0.0014143, 0.15727414825510916),
+        (10**9, math.nextafter(math.sqrt(2e-9), 0), 0.1572992073616158),
+        (10**9, math.sqrt(2e-9), 0.15729920736161573),
+        (10**9, math.nextafter(math.sqrt(2e-9), 1), 0.15729920736161568),
         (10**9, 0.00015, 2.1014357406368747e-06),
         (10**9, 0.001, 1.795385680939037e-219),
     ],

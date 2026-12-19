@@ -38,10 +38,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 import functools
 import math
-from typing import Any, Final, TypeAlias
+from typing import Any, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -59,7 +58,6 @@ except ImportError as exc:
     raise ImportError(msg) from exc
 
 _Vector: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
-_NEGLIGIBLE: Final = 2.0**-56
 
 
 def pearson(
@@ -110,7 +108,12 @@ def pvalue(
     rho: float, size: int, alternative: _validation.Alternative
 ) -> float:
     """Return the Student t probability with size - 2 degrees of freedom."""
-    two_sided = _two_sided(abs(rho), size - 2)
+    r = abs(rho)
+    if r == 1.0:
+        two_sided = 0.0
+    else:
+        df = size - 2
+        two_sided = _extension.student_t(r, df, _density_at_zero(df))
     if alternative == "two-sided":
         return two_sided
     if (rho > 0) == (alternative == "greater"):
@@ -124,54 +127,3 @@ def _density_at_zero(df: int) -> float:
     half = df // 2
     mass = _binomial.probability(half, 2 * half)
     return half * mass if df % 2 == 0 else 1.0 / (math.pi * mass)
-
-
-def _two_sided(r: float, df: int) -> float:
-    """Integrate the null density proportional to (1 - r²) ** (df/2 - 1).
-
-    Evaluate the central probability by a power series near zero and
-    integrate the tails directly elsewhere to avoid cancellation.
-    """
-    if r == 1.0:
-        return 0.0
-    square = r * r
-    complement = (1 - r) * (1 + r)
-    log_base = math.log1p(-square) if square <= 0.5 else math.log(complement)
-    factor = 2 * _density_at_zero(df) * math.exp(df / 2 * log_base)
-    if square <= 2 / (df + 2):
-        return 1.0 - factor * r * math.fsum(_central_terms(square, df))
-    return factor / (df * r) * math.fsum(_tail_terms(complement / square, df))
-
-
-def _central_terms(square: float, df: int) -> Iterator[float]:
-    """Expand the central integral after factoring out r (1 - r²) ** (df/2)."""
-    term = 1.0
-    yield term
-    order = 1
-    while term > _NEGLIGIBLE:
-        term *= square * (df + 2 * order - 1) / (2 * order + 1)
-        yield term
-        order += 1
-
-
-def _tail_terms(odds: float, df: int) -> Iterator[float]:
-    """Yield differences between successive continued fraction convergents.
-
-    Let J(k) integrate (u - r) ** k against the unnormalized density
-    from r to 1. Integration by parts gives the recurrence
-    k (1 - r²) J(k - 1) = (df + 2k) r J(k) + (df + k) J(k + 1).
-    Substituting successive ratios into r J(0) + J(1) = (1 - r²) ** (df/2)
-    / df gives a fraction with positive numerators. Its convergents
-    alternate about the answer, bounding the error by the last step.
-    """
-    step = ratio = 1.0
-    yield step
-    order = 1
-    while abs(step) > _NEGLIGIBLE:
-        width = df + 2 * order
-        numerator = order * (df + order - 1) * odds / ((width - 2) * width)
-        product = numerator * ratio
-        ratio = 1.0 / (1.0 + product)
-        step *= -product * ratio
-        yield step
-        order += 1

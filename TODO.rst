@@ -26,14 +26,10 @@ Change
   including peak memory and regressions on other input sizes. Verify
   numerical accuracy, input preservation, and supported dtypes and
   strides before switching implementations.
-- Benchmark Cython for the Student t probabilities shared by Pearson
-  and Spearman. Measure the central series and continued fraction
-  separately. Check both sides of the switch, nearly perfect
-  correlations, and small tail probabilities.
 - Benchmark Cython for Spearman ranking, averaging ties, rank products,
-  and p-values. Measure exact distribution construction separately from
-  cached lookups. Check all three inference methods at the sample size
-  cutoffs and when pairwise deletion removes the last tie.
+  and the AS 89 approximation. Measure exact distribution construction
+  separately from cached lookups. Check all three inference methods at
+  the sample size cutoffs and when pairwise deletion removes the last tie.
 - Apply the same Cython comparisons to remaining Kendall calculations,
   missing-value filtering, completeness, censoring and binomial tails,
   medians, noise generation, and rank ordering. Recheck complexity and
