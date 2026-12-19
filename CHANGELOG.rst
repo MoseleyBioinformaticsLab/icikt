@@ -507,6 +507,12 @@ Added
   labels from ``yeast_missing`` in a compressed NumPy archive. Added
   regression tests for the censoring counts and retained gene counts
   in both yeast classes.
+- Recorded a serial performance baseline for 54 analysis calls and
+  116 individual operations before further Cython optimization. Measured
+  call overhead, copying, sorting, numerical work and result assembly
+  separately on short and long vectors and three matrices. Checked the
+  results against SciPy, R and direct calculations. Saved the reference
+  outputs, repeated timings and peak traced allocations for comparison.
 
 Changed
 ~~~~~~~

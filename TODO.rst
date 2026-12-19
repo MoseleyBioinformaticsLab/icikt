@@ -20,10 +20,6 @@ Add
 Change
 ~~~~~~
 
-- Profile each analysis on short and long vectors and on representative
-  matrices. Separate Python call overhead, array copies, sorting,
-  numerical work, and result assembly. Keep these timings and verified
-  outputs as a baseline for each Cython change.
 - Benchmark Cython implementations against the existing Python and
   NumPy paths in release builds. Adopt even small speedups that exceed
   run-to-run variation. Measure both the operation and the full call,
