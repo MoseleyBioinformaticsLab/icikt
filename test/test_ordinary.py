@@ -44,6 +44,7 @@ import pandas as pd
 import pytest
 
 import icikt
+from icikt import _masking
 
 pytestmark = pytest.mark.filterwarnings("error")
 
@@ -61,6 +62,59 @@ def test_global_missing(use: str, function, field) -> None:
         assert np.isnan(result.pvalue).all()
         assert not result.n_values.any()
         assert result.run_time == 0.0
+
+
+def test_complete_rows() -> None:
+    """Keep complete features in order for either storage order and views."""
+    missing = np.array(
+        [
+            [False, False, False],
+            [True, False, False],
+            [False, False, False],
+            [False, False, True],
+            [False, True, False],
+        ]
+    )
+    for mask in (
+        missing,
+        np.asfortranarray(missing),
+        missing[::-1, ::-1],
+        np.broadcast_to(missing[:, :1], missing.shape),
+        missing[:0],
+        missing[:, :0],
+    ):
+        mask.flags.writeable = False
+        np.testing.assert_array_equal(
+            _masking.complete_rows(mask),
+            np.flatnonzero(~mask.any(axis=1)),
+            strict=True,
+        )
+
+
+@pytest.mark.parametrize("mask", [np.zeros(3, dtype=bool), np.zeros((2, 3))])
+def test_complete_rows_requires_boolean_matrix(mask) -> None:
+    with pytest.raises(ValueError, match="two-dimensional boolean mask"):
+        _masking.complete_rows(mask)
+
+
+@pytest.mark.parametrize("order", ["C", "F"])
+def test_listwise_deletion_before_selection(order) -> None:
+    """NaNs in unselected columns exclude rows before ranks are assigned."""
+    data = np.array(
+        [[0, 3, 1], [1, 9, np.nan], [1, 2, 0], [np.inf, 1, -np.inf]],
+        order=order,
+    )
+    data.flags.writeable = False
+    result = icikt.cor_fast(
+        data,
+        method="spearman",
+        use="complete.obs",
+        include_only=([0], [1]),
+        return_matrix=False,
+    )
+    np.testing.assert_array_equal(result.n_values, [3])
+    np.testing.assert_array_equal(result.rho, [-1])
+    np.testing.assert_allclose(result.pvalue, [1 / 3])
 
 
 def test_two_vectors() -> None:

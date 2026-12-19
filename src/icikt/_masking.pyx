@@ -39,6 +39,7 @@
 cimport cython
 cimport numpy as cnp
 from libc.math cimport isfinite, isinf, isnan
+from libc.string cimport memcmp
 
 import numpy as np
 
@@ -317,3 +318,60 @@ def custom_mask(
     for i in range(start, len(finite)):
         mask |= values == finite[i]
     return mask
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+def complete_rows(cnp.ndarray missing not None):
+    """Find features observed in every sample for listwise deletion.
+
+    Args:
+        missing: Boolean matrix with features in rows and samples in
+            columns. True marks a NaN, including in unselected samples.
+
+    Returns:
+        A one-dimensional array of complete row indices in input order.
+        With no sample columns, every row is complete.
+
+    Raises:
+        TypeError: If ``missing`` is not a NumPy array.
+        ValueError: If ``missing`` is not a two-dimensional boolean mask.
+        MemoryError: If the row mask or indices cannot be allocated.
+
+    Notes:
+        Compare each contiguous row with one all-false row. NumPy
+        reduces column-major or strided masks along the sample axis.
+        Temporary storage is linear in the number of features plus
+        the number of samples.
+
+    Examples:
+        >>> import numpy as np
+        >>> from icikt import _masking
+        >>> x = np.array([[0, 1], [2, np.nan], [np.inf, 3]])
+        >>> _masking.complete_rows(np.isnan(x)).tolist()
+        [0, 2]
+    """
+    cdef:
+        const cnp.npy_bool[:, ::1] flags
+        cnp.npy_bool[:] keep
+        Py_ssize_t i, width
+        bytes zeros
+        const char *reference
+
+    if missing.ndim != 2 or cnp.PyArray_TYPE(missing) != cnp.NPY_BOOL:
+        raise ValueError("expected a two-dimensional boolean mask")
+
+    if not cnp.PyArray_SIZE(missing) or not cnp.PyArray_ISCONTIGUOUS(missing):
+        complete = np.asarray(missing).any(axis=1)
+        np.logical_not(complete, out=complete)
+    else:
+        flags = missing
+        width = flags.shape[1]
+        zeros = bytes(width)
+        reference = zeros
+        complete = np.empty(flags.shape[0], dtype=bool)
+        keep = complete
+        with nogil:
+            for i in range(flags.shape[0]):
+                keep[i] = memcmp(&flags[i, 0], reference, width) == 0
+    return complete.nonzero()[0]

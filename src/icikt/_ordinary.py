@@ -48,6 +48,7 @@ from numpy.typing import NDArray
 
 from icikt import _defaults
 from icikt import _kendall
+from icikt import _masking
 from icikt import _missing
 from icikt import _pearson
 from icikt import _results
@@ -383,7 +384,9 @@ def _compare(
         if method == "kendall":
             left, right = _missing.as_float64(left), _missing.as_float64(right)
         columns = (left, right)
-        missing = np.stack((np.isnan(left), np.isnan(right)))
+        missing = np.empty((2, left.size), dtype=bool)
+        np.isnan(left, out=missing[0])
+        np.isnan(right, out=missing[1])
         labels = None
 
     size, features = missing.shape
@@ -398,12 +401,14 @@ def _compare(
     pairwise = policy == "pairwise.complete.obs" and has_missing
     if has_missing and not pairwise:
         if policy == "complete.obs":
-            keep = ~missing.any(axis=0)
+            rows = _masking.complete_rows(missing.T)
+            del missing
             if isinstance(columns, tuple):
-                columns = (columns[0][keep], columns[1][keep])
+                columns = (columns[0][rows], columns[1][rows])
             else:
-                columns = columns[:, keep]
-            features = columns[0].size
+                columns = columns[:, rows]
+            features = rows.size
+            del rows
         else:
             features = 0
 

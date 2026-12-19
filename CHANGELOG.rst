@@ -797,6 +797,15 @@ Changed
   as markers on 12 columns of ``yeast_missing``, median
   ``pairwise_completeness()`` time fell from 452–454 µs to 191–192 µs.
   Peak traced allocations for the mask fell from 175 KB to 83 KB.
+- Optimized listwise deletion in ``cor_fast()`` and ``kt_fast()``.
+  Cython checks contiguous rows of the NaN mask against an all-false
+  row. NumPy handles column-major masks. Two-vector calls now fill a
+  single mask directly. On a row-major matrix with 100,000 features,
+  four samples and 20% missing values, a selected Pearson comparison
+  ran about 1.7 times as fast. Peak traced allocations fell from
+  2.14 MB to 1.64 MB. For two 100,000-element vectors with only 0.1%
+  missing values, storing row indices raised the peak from 1.90 MB
+  to 2.40 MB and the Pearson call took 2–4% longer.
 
 Removed
 ~~~~~~~

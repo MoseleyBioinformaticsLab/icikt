@@ -26,10 +26,12 @@ Change
   including peak memory and regressions on other input sizes. Verify
   numerical accuracy, input preservation, and supported dtypes and
   strides before switching implementations.
-- Apply the same Cython comparisons to listwise and pairwise deletion
-  in ordinary correlations, completeness, censoring and binomial tails,
-  medians, noise generation, and rank ordering. Recheck complexity and
-  agreement with the reference tests after each change.
+- Benchmark pairwise deletion in ordinary correlations. Check whether
+  filtering both vectors together also reduces the time and memory
+  cost of listwise deletion on nearly complete vector pairs.
+- Apply the same Cython comparisons to completeness, censoring and
+  binomial tails, medians, noise generation, and rank ordering. Recheck
+  complexity and agreement with the reference tests after each change.
 - Generate and process requested comparisons in bounded batches. Avoid
   allocating every pair or collecting every worker result at once.
 - Evaluate reusing per-column masks, ranks, and sort orders. Verify that
