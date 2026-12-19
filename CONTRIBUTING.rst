@@ -55,12 +55,13 @@ Editing Python and Cython
 
 The editable install picks up changes to Python modules in ``src/icikt``
 on the next interpreter run. After editing the Cython source, rebuild the
-extension and check which binary a fresh interpreter loads.
+extensions and check which binaries a fresh interpreter loads.
 
 .. code:: bash
 
    python -m pip install --no-deps -e .
    python -c "from icikt import _discordance; print(_discordance.__file__)"
+   python -c "from icikt import _moments; print(_moments.__file__)"
 
 Edit the ``.pyx`` source directly. Leave generated C files and compiled
 extensions out of your changes.

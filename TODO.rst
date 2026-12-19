@@ -26,10 +26,9 @@ Change
   including peak memory and regressions on other input sizes. Verify
   numerical accuracy, input preservation, and supported dtypes and
   strides before switching implementations.
-- Test whether combining Pearson centering, scaling, and accumulation
-  in Cython reduces time and temporary allocations. Measure the
-  Student t probability series and continued fraction separately.
-  Preserve precision for large offsets, extreme scales, nearly perfect
+- Benchmark Cython for the Student t probabilities shared by Pearson
+  and Spearman. Measure the central series and continued fraction
+  separately. Check both sides of the switch, nearly perfect
   correlations, and small tail probabilities.
 - Benchmark Cython for Spearman ranking, averaging ties, rank products,
   and p-values. Measure exact distribution construction separately from
@@ -181,7 +180,7 @@ Change
   checkout imports disabled.
 - Build and validate the source distribution and platform wheels. Test
   clean installs from each, including wheel installs without a compiler
-  or Cython. Verify the extension, type marker, data, and license notices.
+  or Cython. Verify the extensions, type marker, data, and license notices.
 - Synchronize the package version, expected version, ``CITATION.cff``,
   and dated changelog. Reconcile the paper's volume and issue across
   the citation and README. Tag ``v2.0.0`` and deploy the documentation

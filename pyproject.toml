@@ -229,6 +229,7 @@ banned-from = [
   "icikt._execution",
   "icikt._kendall",
   "icikt._missing",
+  "icikt._moments",
   "icikt._noise",
   "icikt._ordinary",
   "icikt._pearson",

@@ -716,6 +716,15 @@ Changed
   values and the global perspective, median call time over five runs
   fell from 208 ms to 0.53 ms for 20 features and two samples, and from
   197 ms to 25 ms for 1,000 features and 20 samples.
+- Moved Pearson centering, scaling, and correlation to Cython. The
+  calculation uses constant extra space for aligned native float64
+  vectors and compensates for rounding when adding blocks of 16 terms.
+  Coefficients and p-values can differ in the last few digits. Verified
+  large offsets, extreme scales, and nearly perfect correlations.
+  With one worker and about 20% missing values, median ``cor_fast()``
+  time for 20 features and 64 samples fell from 126 ms to 21 ms.
+  For two vectors of 100,000 values each, peak traced allocations
+  fell from 3.73 MB to 1.67 MB.
 
 Removed
 ~~~~~~~

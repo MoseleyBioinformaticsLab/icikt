@@ -39,7 +39,47 @@ import math
 import numpy as np
 import pytest
 
+from icikt import _moments
 from icikt import _pearson
+
+
+def test_native_inputs() -> None:
+    with pytest.raises(ValueError, match="same length"):
+        _moments.pearson(np.zeros(3), np.ones(2))
+    with pytest.raises(ValueError, match="dtype"):
+        _moments.pearson(np.arange(4, dtype=np.float32), np.ones(4))
+    assert math.isnan(_moments.pearson(np.arange(2.0), np.arange(2.0)))
+    assert math.isnan(_moments.pearson(np.arange(4.0), np.ones(4)))
+    assert math.isnan(
+        _moments.pearson(np.arange(3.0), np.array([1, np.nan, 2]))
+    )
+
+
+@pytest.mark.parametrize("size", [15, 16, 17, 32, 33, 100_003])
+def test_native_accumulation(size: int) -> None:
+    """Compare full and partial blocks with exact integer cross products."""
+    x = np.arange(size) % 19
+    y = (np.arange(size) * 7) % 101
+    xx = size * int(x @ x) - int(x.sum()) ** 2
+    yy = size * int(y @ y) - int(y.sum()) ** 2
+    xy = size * int(x @ y) - int(x.sum()) * int(y.sum())
+    expected = xy / math.sqrt(xx * yy)
+    left = (2.0**52 + x)[::-1]
+    right = np.ldexp(y.astype(float), -1074)[::-1]
+    left.flags.writeable = right.flags.writeable = False
+    with np.errstate(all="raise"):
+        result = _moments.pearson(left, right)
+    assert result == pytest.approx(expected, abs=5e-16)
+
+
+def test_unaligned_and_swapped_storage() -> None:
+    x = np.ndarray(4, dtype=np.float64, buffer=bytearray(33), offset=1)
+    x[:] = [0, 1, 4, 7]
+    y = np.arange(4, dtype=np.dtype(float).newbyteorder("S"))
+    x.flags.writeable = y.flags.writeable = False
+    result = _pearson.pearson(x, y, alternative="two-sided")
+    rho = 12 / math.sqrt(150)
+    assert result == pytest.approx((rho, 1 - rho), abs=1e-15)
 
 
 @pytest.mark.parametrize(
@@ -123,6 +163,7 @@ def test_nearly_perfect_correlation() -> None:
     rho, pvalue = _pearson.pearson(x, y, alternative="two-sided")
     assert rho == math.nextafter(1.0, 0.0)
     assert pvalue == pytest.approx(2**-53, rel=1e-14, abs=0)
+    assert _moments.pearson(x.astype(float), -y) == -rho
 
 
 def test_perfect_correlation() -> None:

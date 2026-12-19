@@ -49,6 +49,15 @@ from numpy.typing import NDArray
 from icikt import _binomial
 from icikt import _validation
 
+try:
+    import icikt._moments as _extension
+except ImportError as exc:
+    msg = (
+        "Could not load the icikt._moments extension. Reinstall icikt "
+        "or rebuild it from the project root with 'python -m pip install -e .'."
+    )
+    raise ImportError(msg) from exc
+
 _Vector: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
 _NEGLIGIBLE: Final = 2.0**-56
 
@@ -64,43 +73,37 @@ def pearson(
     """
     if x.size < 3:
         return math.nan, math.nan
-    with np.errstate(under="ignore"):
-        left = _standardize(x)
-        right = _standardize(y)
-        if left is None or right is None:
-            return math.nan, math.nan
-        rho = float(left @ right)
-        if abs(rho) > 0.75:
-            delta = left - right if rho > 0 else left + right
-            rho = math.copysign(1.0 - 0.5 * float(delta @ delta), rho)
+    rho = _extension.pearson(_as_double(x), _as_double(y))
+    if math.isnan(rho):
+        return math.nan, math.nan
     return rho, pvalue(rho, x.size, alternative)
 
 
-def _standardize(values: _Vector) -> NDArray[np.float64] | None:
-    """Center and normalize a nonconstant finite vector to unit length.
+def _as_double(values: _Vector) -> NDArray[np.float64]:
+    """Preserve small differences before converting wide values to double.
 
     Subtract the integer minimum in unsigned arithmetic so even the full
     signed range fits and differences survive conversion to double. For
     floats, scale by a power of two before removing a common offset to
     keep the mean and sum of squares in range.
     """
-    low = values.min()
-    high = values.max()
-    if low == high or not np.isfinite(low) or not np.isfinite(high):
-        return None
-    if values.dtype.kind in "iu":
-        offsets = np.subtract(values, low, dtype=np.uint64, casting="unsafe")
-        centered = offsets.astype(np.float64)
-    else:
-        exponent = int(np.frexp(max(abs(low), abs(high)))[1])
-        centered = np.ldexp(
-            values, -exponent, dtype=np.result_type(values.dtype, np.float64)
+    if values.dtype == np.float64 and values.flags.aligned:
+        return values
+    if values.dtype.kind in "iu" and values.itemsize == 8:
+        return np.subtract(
+            values,
+            values.min(),
+            dtype=np.uint64,
+            out=np.empty(values.size),
+            casting="unsafe",
         )
-        centered -= centered[0]
-    centered -= centered.mean()
-    result = centered.astype(np.float64, copy=False)
-    result /= math.sqrt(float(result @ result))
-    return result
+    if values.itemsize > 8:
+        with np.errstate(under="ignore", invalid="ignore"):
+            exponent = int(np.frexp(np.max(np.abs(values)))[1])
+            scaled = np.ldexp(values, -exponent)
+            scaled -= scaled[0]
+            return scaled.astype(np.float64)
+    return values.astype(np.float64)
 
 
 def pvalue(

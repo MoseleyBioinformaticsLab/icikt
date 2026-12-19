@@ -72,14 +72,21 @@ def _statistics(result: icikt.ICIKtResult) -> tuple[float, float, float, float]:
     return result.tau, result.pvalue, result.tau_max, result.completeness
 
 
-def test_missing_extension(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "module, extension",
+    [("_kendall", "_discordance"), ("_pearson", "_moments")],
+)
+def test_missing_extension(
+    monkeypatch: pytest.MonkeyPatch, module: str, extension: str
+) -> None:
     """An unavailable extension should explain how to rebuild it."""
-    monkeypatch.delitem(sys.modules, "icikt._kendall")
-    monkeypatch.setitem(sys.modules, "icikt._discordance", None)
+    monkeypatch.delitem(sys.modules, f"icikt.{module}")
+    monkeypatch.setitem(sys.modules, f"icikt.{extension}", None)
 
     with pytest.raises(ImportError, match="python -m pip install") as error:
-        importlib.import_module("icikt._kendall")
+        importlib.import_module(f"icikt.{module}")
 
+    assert extension in str(error.value)
     assert isinstance(error.value.__cause__, ModuleNotFoundError)
 
 

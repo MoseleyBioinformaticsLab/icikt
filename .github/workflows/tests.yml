@@ -51,16 +51,17 @@ jobs:
           attempt_delay: 10000
       - name: Check dependencies
         run: python -m pip check
-      - name: Verify compiled extension
+      - name: Verify compiled extensions
         shell: python
         run: |
           from importlib.machinery import ExtensionFileLoader
 
           import numpy
-          from icikt import _discordance
+          from icikt import _discordance, _moments
 
           print(f"NumPy {numpy.__version__}")
-          print(_discordance.__file__)
-          assert isinstance(_discordance.__spec__.loader, ExtensionFileLoader)
+          for module in (_discordance, _moments):
+              print(module.__file__)
+              assert isinstance(module.__spec__.loader, ExtensionFileLoader)
       - name: Run tests
         run: python -m pytest --durations=10

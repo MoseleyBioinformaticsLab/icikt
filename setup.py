@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Build the Cython extension that counts discordant feature pairs."""
+"""Build the Cython extensions for Kendall and Pearson correlations."""
 
 import os
 
@@ -47,11 +47,12 @@ trace_macros = [("CYTHON_TRACE_NOGIL", "1"), ("CYTHON_USE_SYS_MONITORING", "0")]
 
 ext_modules = [
     setuptools.Extension(
-        "icikt._discordance",
-        sources=["src/icikt/_discordance.pyx"],
+        f"icikt.{module}",
+        sources=[f"src/icikt/{module}.pyx"],
         include_dirs=[np.get_include()],
         define_macros=trace_macros if trace else [],
     )
+    for module in ("_discordance", "_moments")
 ]
 
 setuptools.setup(

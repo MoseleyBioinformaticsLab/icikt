@@ -84,7 +84,7 @@ also runs with the minimum supported version of NumPy.
      - | ``docopt>=0.6.2,<0.7``
        | ``numpy>=2.0,<3.0``
    * - | Source build
-       | Compiled extension
+       | Compiled extensions
      - ✓
      - ✓
      - ✓
@@ -92,7 +92,7 @@ also runs with the minimum supported version of NumPy.
        | ``Cython>=3.0.10,<4``
        | ``numpy>=2.0,<3.0``
 
-Wheels include the compiled extension. When building from source, pip_
+Wheels include the compiled extensions. When building from source, pip_
 installs the build dependencies in an isolated environment. You also need
 a C compiler and the development headers for your Python version.
 
