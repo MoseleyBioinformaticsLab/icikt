@@ -92,24 +92,9 @@ def missing_value_mask(
     if markers is _defaults.MISSING_MARKERS:
         return _extension.default_mask(data)
 
-    validated = _validation.missing_markers(markers)
-    missing_mask = np.zeros(data.shape, dtype=bool)
-    for marker in validated:
-        floating = isinstance(marker, (float, np.floating))
-        if data.dtype.kind in "iu":
-            if floating and not marker.is_integer():
-                continue
-            missing_mask |= data == int(marker)
-        elif floating and np.isnan(marker):
-            include_nan = True
-        elif floating and np.isinf(marker):
-            missing_mask |= np.isinf(data)
-        else:
-            missing_mask |= data == marker
-
-    if include_nan and data.dtype.kind == "f":
-        missing_mask |= np.isnan(data)
-    return missing_mask
+    return _extension.custom_mask(
+        data, _validation.missing_markers(markers), include_nan
+    )
 
 
 @overload

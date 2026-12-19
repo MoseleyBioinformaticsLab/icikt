@@ -789,6 +789,14 @@ Changed
   ``yeast_missing``, median ``pairwise_completeness()`` time fell from
   432–449 µs to 185–190 µs, and peak traced allocations for the mask
   fell from 175 KB to 83 KB.
+- Moved custom missing-value masking into ``_masking``. Explicit marker
+  lists from the CLI and Python can now reuse the default scan.
+  For contiguous native float64 matrices, Cython can match a finite
+  marker and check for NaNs or infinities in one pass. Single finite
+  comparisons still use NumPy. With NaN, negative infinity and ``-99``
+  as markers on 12 columns of ``yeast_missing``, median
+  ``pairwise_completeness()`` time fell from 452–454 µs to 191–192 µs.
+  Peak traced allocations for the mask fell from 175 KB to 83 KB.
 
 Removed
 ~~~~~~~

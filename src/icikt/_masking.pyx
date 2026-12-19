@@ -38,7 +38,7 @@
 
 cimport cython
 cimport numpy as cnp
-from libc.math cimport isfinite
+from libc.math cimport isfinite, isinf, isnan
 
 import numpy as np
 
@@ -170,4 +170,150 @@ def default_mask(cnp.ndarray data not None):
         _fill[cnp.uint16_t](np.asarray(data).view(np.uint16), mask, contiguous)
     else:
         _fill[cnp.longdouble_t](data, mask, contiguous)
+    return mask
+
+
+cdef cnp.ndarray _combined_mask(
+    cnp.ndarray data, double marker, bint include_nan, bint include_inf
+):
+    """Match a finite marker and nonfinite values in one linear scan.
+
+    Args:
+        data: Contiguous, aligned native float64 matrix.
+        marker: Finite value to compare in double precision.
+        include_nan: Mark NaNs.
+        include_inf: Mark infinities of either sign.
+
+    Returns:
+        A new boolean mask in the same storage order as ``data``.
+
+    Raises:
+        MemoryError: If the mask cannot be allocated.
+
+    Notes:
+        At least one nonfinite category must be requested. Selecting the
+        loop before the scan keeps that decision out of each comparison.
+    """
+    cdef:
+        cnp.ndarray mask = cnp.PyArray_EMPTY(
+            2, cnp.PyArray_DIMS(data), cnp.NPY_BOOL, cnp.PyArray_ISFORTRAN(data)
+        )
+        const double *values = <const double *>cnp.PyArray_DATA(data)
+        cnp.npy_bool *out = <cnp.npy_bool *>cnp.PyArray_DATA(mask)
+        Py_ssize_t i, size = cnp.PyArray_SIZE(data)
+
+    with nogil:
+        if include_nan and include_inf:
+            for i in range(size):
+                out[i] = (values[i] == marker) | (not isfinite(values[i]))
+        elif include_nan:
+            for i in range(size):
+                out[i] = (values[i] == marker) | (isnan(values[i]) != 0)
+        else:
+            for i in range(size):
+                out[i] = (values[i] == marker) | (isinf(values[i]) != 0)
+    return mask
+
+
+def custom_mask(
+    cnp.ndarray data not None, tuple markers not None, bint include_nan=False
+):
+    """Build a mask from validated numeric markers.
+
+    Args:
+        data: Two-dimensional integer or floating-point array.
+        markers: Validated scalar markers. Either infinity matches both
+            signs. Finite values match by equality.
+        include_nan: Mark NaNs even when omitted from ``markers``.
+
+    Returns:
+        A new boolean array of the same shape as ``data``. An empty
+        marker tuple selects only NaNs if requested, otherwise nothing.
+
+    Raises:
+        TypeError: If ``data`` is not an array or ``markers`` is not a tuple.
+        ValueError: If ``data`` is not a real numeric matrix.
+        OverflowError: If an integer marker cannot be converted for a
+            floating-point comparison.
+        MemoryError: If the mask cannot be allocated.
+
+    Notes:
+        Compare integer data to integers to preserve adjacent large values.
+        Reuse the first comparison as the output and combine nonfinite
+        tests with a finite comparison when possible. NumPy handles mixed
+        precision, including markers wider than the input dtype.
+
+    Examples:
+        >>> import numpy as np
+        >>> from icikt import _masking
+        >>> x = np.array([[np.nan, -np.inf, 0.0, -99.0]])
+        >>> _masking.custom_mask(x, (np.inf, -99)).tolist()
+        [[False, True, False, True]]
+    """
+    cdef:
+        bint integer = cnp.PyArray_ISINTEGER(data)
+        bint include_inf = False
+        list finite = []
+        Py_ssize_t i, start = 0
+
+    if data.ndim != 2 or not (integer or cnp.PyArray_ISFLOAT(data)):
+        raise ValueError("expected a numeric matrix")
+
+    if integer:
+        include_nan = False
+        for marker in markers:
+            if (
+                isinstance(marker, (float, np.floating))
+                and not marker.is_integer()
+            ):
+                continue
+            finite.append(int(marker))
+    else:
+        for marker in markers:
+            if isinstance(marker, float):
+                if isnan(marker):
+                    include_nan = True
+                    continue
+                if isinf(marker):
+                    include_inf = True
+                    continue
+            elif isinstance(marker, np.floating):
+                if np.isnan(marker):
+                    include_nan = True
+                    continue
+                if np.isinf(marker):
+                    include_inf = True
+                    continue
+            finite.append(marker)
+
+    if not finite and not (include_nan or include_inf):
+        return cnp.PyArray_ZEROS(2, cnp.PyArray_DIMS(data), cnp.NPY_BOOL, 0)
+
+    values = np.asarray(data)
+    if include_nan or include_inf:
+        if finite and include_nan and include_inf and finite[0] == 0:
+            mask = default_mask(data)
+            start = 1
+        elif (
+            finite
+            and cnp.PyArray_TYPE(data) == cnp.NPY_DOUBLE
+            and cnp.PyArray_ISONESEGMENT(data)
+            and cnp.PyArray_ISBEHAVED_RO(data)
+            and not isinstance(finite[0], np.longdouble)
+        ):
+            mask = _combined_mask(data, finite[0], include_nan, include_inf)
+            start = 1
+        elif include_nan and include_inf:
+            mask = np.isfinite(values)
+            np.logical_not(mask, out=mask)
+        elif include_nan:
+            mask = np.isnan(values)
+        else:
+            mask = np.isinf(values)
+    else:
+        mask = values == finite[0]
+        start = 1
+
+    for i in range(start, len(finite)):
+        mask |= values == finite[i]
     return mask

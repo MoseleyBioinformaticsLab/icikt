@@ -153,11 +153,12 @@ def test_default_mask_all_float16_values() -> None:
     np.testing.assert_array_equal(_missing.missing_value_mask(data), expected)
 
 
-def test_default_mask_requires_real_matrix() -> None:
+@pytest.mark.parametrize("data", [np.ones(3), np.ones((2, 2), dtype=complex)])
+def test_mask_requires_real_matrix(data: NDArray[np.number]) -> None:
     with pytest.raises(ValueError, match="numeric matrix"):
-        _masking.default_mask(np.ones(3))
+        _masking.default_mask(data)
     with pytest.raises(ValueError, match="numeric matrix"):
-        _masking.default_mask(np.ones((2, 2), dtype=complex))
+        _masking.custom_mask(data, (np.nan, -99))
 
 
 @pytest.mark.parametrize(
@@ -210,6 +211,59 @@ def test_missing_marker_generator() -> None:
         mask, [[True, True, True, False, True, False]]
     )
     assert not _missing.missing_value_mask(data, ()).any()
+
+
+@pytest.mark.parametrize(
+    "markers, include_nan, nan, inf",
+    [
+        ((-99, 1), False, False, False),
+        ((-99, 1), True, True, False),
+        ((np.float32(np.nan), -99, 1), False, True, False),
+        ((-np.inf, -99, np.inf, 1), False, False, True),
+        ((-99, np.inf, 1), True, True, True),
+    ],
+)
+def test_custom_floating_mask(markers, include_nan, nan, inf) -> None:
+    """Combine finite markers with independent NaN and infinity policies."""
+    data = np.array([[np.nan, -np.inf, np.inf], [-99, 0, 1]])
+    expected = np.array([[nan, inf, inf], [True, False, True]])
+    for values, matches in (
+        (data, expected),
+        (data.T, expected.T),
+        (data[::-1], expected[::-1]),
+        (data.astype(data.dtype.newbyteorder()), expected),
+        (data[:0], expected[:0]),
+    ):
+        values.flags.writeable = False
+        mask = _missing.missing_value_mask(
+            values, iter(markers), include_nan=include_nan
+        )
+        np.testing.assert_array_equal(mask, matches, strict=True)
+
+
+def test_nonfinite_markers() -> None:
+    """Mark either infinity and NaN while keeping signed zeros observed."""
+    data = np.array([[np.nan, np.inf, -np.inf, 0.0, -0.0, 1.0]])
+    markers = np.array([np.nan, np.inf, -np.inf], dtype=np.float32)
+    np.testing.assert_array_equal(
+        _missing.missing_value_mask(data, markers), ~np.isfinite(data)
+    )
+
+
+def test_floating_marker_precision() -> None:
+    """Preserve NumPy scalar promotion when combining marker comparisons."""
+    data = np.array([[0.1, np.nan]], dtype=np.float32)
+    for marker in (0.1, np.float64(0.1)):
+        np.testing.assert_array_equal(
+            _missing.missing_value_mask(data, (np.nan, marker)),
+            np.isnan(data) | (data == marker),
+        )
+    wider = np.nextafter(np.longdouble(1), np.longdouble(2))
+    data = np.array([[1.0, np.inf, np.nan]])
+    np.testing.assert_array_equal(
+        _missing.missing_value_mask(data, (np.inf, wider)),
+        np.isinf(data) | (data == wider),
+    )
 
 
 @pytest.mark.parametrize("dtype", [np.int64, np.uint64])
