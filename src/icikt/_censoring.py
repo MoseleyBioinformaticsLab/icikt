@@ -38,7 +38,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Hashable
 import math
 from typing import Any, Literal, TypeAlias
 
@@ -50,6 +49,7 @@ from icikt import _defaults
 from icikt import _missing
 from icikt import _results
 from icikt import _validation
+import icikt._masking
 
 _Matrix: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
 _MedianUse: TypeAlias = Literal["col", "row"]
@@ -125,6 +125,36 @@ def _column_medians(
     return medians
 
 
+def _class_counts(
+    values: NDArray[np.floating[Any]],
+    missing: NDArray[np.bool_],
+    indices: list[int],
+) -> tuple[int, int]:
+    """Count trials and successes for one class in column order.
+
+    Only rows with both missing and observed values can contribute.
+    Compute each sample's median from all its observed values, including
+    complete rows. Reuse contiguous columns when the class is a slice.
+    """
+    if len(indices) < 2:
+        return 0, 0
+    columns: slice | list[int] = indices
+    if indices[-1] - indices[0] + 1 == len(indices):
+        columns = slice(indices[0], indices[-1] + 1)
+    mask = np.asfortranarray(missing[:, columns])
+    eligible = mask.any(axis=1) & ~mask.all(axis=1)
+    if not eligible.any():
+        return 0, 0
+
+    samples = np.require(
+        values[:, columns],
+        dtype=np.result_type(values.dtype, np.float32),
+        requirements=["F", "A"],
+    )
+    medians = _column_medians(samples, mask, na_rm=True)
+    return icikt._masking.censor_counts(samples, mask, eligible, medians)
+
+
 def test_left_censorship(
     data_matrix: NDArray[np.floating[Any]] | _validation.LabeledMatrix,
     *,
@@ -173,19 +203,10 @@ def test_left_censorship(
     class_indices = _validation.sample_groups(sample_classes, values.shape[1])
     missing = _missing.missing_value_mask(values, global_na, include_nan=True)
 
-    class_counts: dict[Hashable, tuple[int, int]] = {}
-    for class_label, sample_indices in class_indices.items():
-        class_values = values[:, sample_indices]
-        class_missing = missing[:, sample_indices]
-        incomplete = class_missing.any(axis=1)
-        observed = ~class_missing[incomplete]
-        below = class_values[incomplete] < _column_medians(
-            class_values, class_missing, na_rm=True
-        )
-        class_counts[class_label] = (
-            int(np.count_nonzero(observed)),
-            int(np.count_nonzero(observed & below)),
-        )
+    class_counts = {
+        label: _class_counts(values, missing, indices)
+        for label, indices in class_indices.items()
+    }
 
     trials = sum(count for count, _ in class_counts.values())
     successes = sum(count for _, count in class_counts.values())

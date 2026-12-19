@@ -824,6 +824,14 @@ Changed
   allocations fell from 1.40 MB to 0.86 MB. With 100,000 features
   and four samples, packing a contiguous transpose increased the
   peak from 801 KB to 858 KB while cutting run time by 15%.
+- Moved trial and success counts for ``test_left_censorship()`` into
+  Cython. Each class now skips median calculation when no feature
+  has both missing and observed values. Otherwise the counter scans
+  columns or visits eligible rows by index, avoiding copies of
+  incomplete rows. On the full yeast example, median run time fell
+  from 8.08 ms to 7.28 ms and peak traced allocations fell from
+  6.36 MB to 0.79 MB. With 100,000 features, 32 samples and 0.1%
+  missing values, counting alone took 16% longer in a repeat benchmark.
 
 Removed
 ~~~~~~~

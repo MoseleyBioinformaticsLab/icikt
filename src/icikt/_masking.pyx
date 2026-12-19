@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Build missing-value masks for feature-by-sample matrices."""
+"""Build and count missing-value masks for feature-by-sample matrices."""
 
 cimport cython
 cimport numpy as cnp
@@ -660,3 +660,135 @@ def missing_counts(
                     total += _popcount(x | y)
             counts[i] = total
     return result
+
+
+ctypedef fused _Median:
+    double
+    cnp.longdouble_t
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+cdef tuple _censor_counts(
+    const _Float[::1, :] values,
+    const cnp.npy_bool[::1, :] missing,
+    const cnp.npy_bool[::1] eligible,
+    const _Median[::1] medians,
+    const cnp.intp_t[::1] rows,
+):
+    """Accumulate counts down the columns of one sample class.
+
+    Args:
+        values: Aligned, column-major observations.
+        missing: Missing-value mask matching the observations.
+        eligible: Flags for features with both missing and observed values.
+        medians: One median per column, in at least double precision.
+        rows: Indices of the eligible features or None for a full scan.
+
+    Returns:
+        The numbers of observed and strictly below-median values among
+        eligible features, in that order.
+
+    Notes:
+        A full scan reads the flags sequentially. With explicit indices
+        only the selected rows are visited. Both loops use constant
+        additional space and release the GIL.
+    """
+    cdef:
+        Py_ssize_t i, j, k, trials = 0, successes = 0
+        bint observed
+        _Median median
+
+    with nogil:
+        for j in range(values.shape[1]):
+            median = medians[j]
+            if rows is None:
+                for i in range(values.shape[0]):
+                    observed = (eligible[i] != 0) & (not missing[i, j])
+                    trials += observed
+                    successes += observed & (values[i, j] < median)
+            else:
+                for k in range(rows.shape[0]):
+                    i = rows[k]
+                    observed = not missing[i, j]
+                    trials += observed
+                    successes += observed & (values[i, j] < median)
+    return trials, successes
+
+
+def censor_counts(
+    cnp.ndarray values not None,
+    cnp.ndarray missing not None,
+    cnp.ndarray eligible not None,
+    cnp.ndarray medians not None,
+):
+    """Count left-censoring trials and successes in one sample class.
+
+    Args:
+        values: Aligned, native, column-major float32, float64 or
+            long double feature-by-sample matrix.
+        missing: Column-major boolean mask of missing values.
+        eligible: Contiguous boolean vector selecting features with both
+            missing and observed values in this class.
+        medians: Contiguous, aligned, native vector of sample medians
+            across all observed features. Use float64 for float32 and
+            float64 observations, and long double for long double.
+
+    Returns:
+        A pair of integers giving the number of trials and successes.
+        Each observed value in a selected row is a trial. Only values
+        strictly below the corresponding sample median are successes.
+
+    Raises:
+        TypeError: If an argument is not a NumPy array.
+        ValueError: If shapes, dtypes or memory layouts are incompatible.
+        MemoryError: If the selected row indices cannot be allocated.
+
+    Notes:
+        Use indices when they take no more space than the eligibility
+        vector. Otherwise scan each column once. Worst-case time is linear
+        in the matrix size and extra space is at most linear in its height.
+
+    Examples:
+        >>> import numpy as np
+        >>> from icikt import _masking
+        >>> x = np.asfortranarray([[1., np.nan], [3., 2.]])
+        >>> rows = np.array([True, False])
+        >>> _masking.censor_counts(x, np.isnan(x), rows, np.array([2., 2.]))
+        (1, 1)
+    """
+    cdef:
+        int dtype = cnp.PyArray_TYPE(values)
+        Py_ssize_t limit
+        const cnp.intp_t[::1] rows = None
+
+    if (
+        values.ndim != 2 or missing.ndim != 2
+        or eligible.ndim != 1 or medians.ndim != 1
+        or missing.shape[0] != values.shape[0]
+        or missing.shape[1] != values.shape[1]
+        or eligible.shape[0] != values.shape[0]
+        or medians.shape[0] != values.shape[1]
+        or cnp.PyArray_TYPE(missing) != cnp.NPY_BOOL
+        or cnp.PyArray_TYPE(eligible) != cnp.NPY_BOOL
+        or not cnp.PyArray_ISBEHAVED_RO(values)
+        or not cnp.PyArray_ISBEHAVED_RO(medians)
+    ):
+        raise ValueError("incompatible censoring inputs")
+
+    limit = values.shape[0] // <Py_ssize_t>sizeof(cnp.intp_t)
+    if PyArray_CountNonzero(eligible) <= limit:
+        rows = cnp.PyArray_Nonzero(eligible)[0]
+    if dtype == cnp.NPY_FLOAT:
+        return _censor_counts[float, double](
+            values, missing, eligible, medians, rows
+        )
+    if dtype == cnp.NPY_DOUBLE:
+        return _censor_counts[double, double](
+            values, missing, eligible, medians, rows
+        )
+    if dtype == cnp.NPY_LONGDOUBLE:
+        return _censor_counts[cnp.longdouble_t, cnp.longdouble_t](
+            values, missing, eligible, medians, rows
+        )
+    raise ValueError("expected float32, float64 or long double observations")

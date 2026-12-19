@@ -44,6 +44,7 @@ from numpy.typing import NDArray
 import pytest
 
 import icikt
+from icikt import _masking
 
 pytestmark = pytest.mark.filterwarnings("error")
 
@@ -144,6 +145,44 @@ def test_adjacent_values(dtype) -> None:
     data = np.array([[1, np.nan], [higher, 2]], dtype=dtype)
     result = icikt.test_left_censorship(data)
     assert (result.trials, result.successes) == (1, 1)
+
+
+def test_long_double_median() -> None:
+    """Retain a midpoint distinguishable only in the input precision."""
+    higher = 1 + 2 * np.finfo(np.longdouble).eps
+    data = np.array([[1, np.nan], [higher, 2]], dtype=np.longdouble)
+    result = icikt.test_left_censorship(data)
+    assert result.class_counts == {"A": (1, 1)}
+
+
+@pytest.mark.parametrize(
+    "dtype", [np.dtype("f8"), np.dtype("f4").newbyteorder()]
+)
+def test_sparse_trials(dtype: np.dtype) -> None:
+    """Complete rows set the medians but contribute no trials."""
+    data = np.full((65, 3), 2, dtype=dtype, order="F")
+    data[0] = np.nan
+    data[-1] = [1, 2, -99]
+    data.flags.writeable = False
+    result = icikt.test_left_censorship(data, global_na=(-99,))
+    assert result.class_counts == {"A": (2, 1)}
+    assert result.pvalue == 0.75
+
+
+def test_invalid_censor_counts() -> None:
+    """Reject incompatible buffers before scanning without bounds checks."""
+    values = np.ones((4, 3), order="F")
+    mask = np.isnan(values)
+    rows = np.ones(4, dtype=bool)
+    medians = np.ones(3)
+    with pytest.raises(ValueError, match="incompatible"):
+        _masking.censor_counts(values, mask, rows[:-1], medians)
+    with pytest.raises(ValueError, match="incompatible"):
+        _masking.censor_counts(values, mask, rows, medians[:-1])
+    with pytest.raises(ValueError, match="incompatible"):
+        _masking.censor_counts(values, mask.astype(int), rows, medians)
+    with pytest.raises(ValueError, match="float32"):
+        _masking.censor_counts(values.astype(int), mask, rows, medians)
 
 
 def test_large_tied_values() -> None:
