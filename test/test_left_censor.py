@@ -131,8 +131,10 @@ def test_no_trials(data: NDArray[np.float64]) -> None:
 
 def test_one_trial() -> None:
     """One observed value beside a missing one is enough to run the test."""
-    result = icikt.test_left_censorship(np.array([[np.nan, 3], [1, 2]]))
+    data = np.array([[np.nan, 3], [1, 2]])
+    result = icikt.test_left_censorship(data)
     assert (result.trials, result.successes, result.pvalue) == (1, 0, 1.0)
+    assert icikt.test_left_censorship(data, global_na=()) == result
 
 
 @pytest.mark.parametrize("dtype", [np.float16, np.float32])

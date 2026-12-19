@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Build the Cython extensions for Kendall and Pearson correlations."""
+"""Build the Cython extensions for correlations and missing-value masks."""
 
 import os
 
@@ -52,7 +52,7 @@ ext_modules = [
         include_dirs=[np.get_include()],
         define_macros=trace_macros if trace else [],
     )
-    for module in ("_discordance", "_moments")
+    for module in ("_discordance", "_masking", "_moments")
 ]
 
 setuptools.setup(

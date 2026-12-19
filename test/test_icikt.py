@@ -56,6 +56,7 @@ import pytest
 import icikt
 from icikt import _correlations
 from icikt import _execution
+from icikt import _masking
 from icikt import _missing
 from icikt import _selection
 from icikt import _validation
@@ -74,7 +75,11 @@ def _statistics(result: icikt.ICIKtResult) -> tuple[float, float, float, float]:
 
 @pytest.mark.parametrize(
     "module, extension",
-    [("_kendall", "_discordance"), ("_pearson", "_moments")],
+    [
+        ("_kendall", "_discordance"),
+        ("_missing", "_masking"),
+        ("_pearson", "_moments"),
+    ],
 )
 def test_missing_extension(
     monkeypatch: pytest.MonkeyPatch, module: str, extension: str
@@ -101,6 +106,58 @@ def test_default_missing_markers() -> None:
         markers = inspect.signature(function).parameters[parameter].default
         assert isinstance(markers, tuple)
         np.testing.assert_equal(markers, (np.nan, np.inf, 0))
+
+
+@pytest.mark.parametrize(
+    "dtype", [np.float16, np.float32, np.float64, np.longdouble]
+)
+def test_default_floating_mask(dtype) -> None:
+    """Classify signed zeros and nonfinite values in the input precision."""
+    limits = np.finfo(dtype)
+    data = np.array(
+        [
+            [0, -0.0, np.nan, np.inf, -np.inf],
+            [1, -1, limits.max, -limits.max, limits.smallest_subnormal],
+        ],
+        dtype=dtype,
+    )
+    unaligned = np.ndarray(
+        data.shape, dtype=dtype, buffer=bytearray(data.nbytes + 1), offset=1
+    )
+    unaligned[:] = data
+    for values in (
+        data,
+        data.T,
+        data[::-1, ::-2],
+        np.broadcast_to(data[0], (3, 5)),
+        data.astype(data.dtype.newbyteorder()),
+        unaligned,
+        data[:0],
+        data[:, :0],
+    ):
+        values.flags.writeable = False
+        before = values.tobytes()
+        expected = ~np.isfinite(values) | (values == 0)
+        mask = _missing.missing_value_mask(values)
+        np.testing.assert_array_equal(mask, expected, strict=True)
+        np.testing.assert_array_equal(
+            mask, _missing.missing_value_mask(values, [np.nan, -np.inf, 0])
+        )
+        assert values.tobytes() == before
+
+
+def test_default_mask_all_float16_values() -> None:
+    """Include every NaN payload, both signed zeros and all subnormals."""
+    data = np.arange(2**16, dtype=np.uint16).view(np.float16).reshape(256, 256)
+    expected = ~np.isfinite(data) | (data == 0)
+    np.testing.assert_array_equal(_missing.missing_value_mask(data), expected)
+
+
+def test_default_mask_requires_real_matrix() -> None:
+    with pytest.raises(ValueError, match="numeric matrix"):
+        _masking.default_mask(np.ones(3))
+    with pytest.raises(ValueError, match="numeric matrix"):
+        _masking.default_mask(np.ones((2, 2), dtype=complex))
 
 
 @pytest.mark.parametrize(

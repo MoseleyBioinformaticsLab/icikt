@@ -779,6 +779,16 @@ Changed
   features, peak traced allocations fell from 7.59 MB to 6.04 MB.
   With values 256 bytes apart in memory, pair counting took about 3%
   longer in one benchmark, with little change in the full call.
+- Moved default missing-value masking into the new ``_masking`` Cython
+  extension and included it in the build and CI checks. It marks zeros,
+  NaNs and infinities in one pass over aligned native floating-point
+  matrices. Integer matrices need only a NumPy comparison with zero.
+  Censoring and rank ordering now include NaNs in the same mask
+  without a second scan for them.
+  Checked all 65,536 float16 bit patterns. For 12 columns of
+  ``yeast_missing``, median ``pairwise_completeness()`` time fell from
+  432–449 µs to 185–190 µs, and peak traced allocations for the mask
+  fell from 175 KB to 83 KB.
 
 Removed
 ~~~~~~~

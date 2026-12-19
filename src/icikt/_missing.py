@@ -48,6 +48,15 @@ from icikt import _results
 from icikt import _selection
 from icikt import _validation
 
+try:
+    import icikt._masking as _extension
+except ImportError as exc:
+    msg = (
+        "Could not load the icikt._masking extension. Reinstall icikt "
+        "or rebuild it from the project root with 'python -m pip install -e .'."
+    )
+    raise ImportError(msg) from exc
+
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 
 _EXACT_INTEGER_LIMIT: Final = 2**53
@@ -56,6 +65,8 @@ _EXACT_INTEGER_LIMIT: Final = 2**53
 def missing_value_mask(
     data: NDArray[_Real],
     markers: _validation.Markers = _defaults.MISSING_MARKERS,
+    *,
+    include_nan: bool = False,
 ) -> NDArray[np.bool_]:
     """Mark entries that match any missing-value marker.
 
@@ -67,6 +78,8 @@ def missing_value_mask(
         markers: Markers to match across all samples. NaN matches NaNs,
             either infinity matches both signs, and finite values match
             by equality.
+        include_nan: Always mark NaNs, even when omitted from ``markers``,
+            for censoring and rank ordering.
 
     Returns:
         A boolean mask with the same shape as ``data``. True marks
@@ -76,6 +89,9 @@ def missing_value_mask(
         TypeError: If the markers are not an iterable of numeric scalars.
         ValueError: If a marker array is not one-dimensional.
     """
+    if markers is _defaults.MISSING_MARKERS:
+        return _extension.default_mask(data)
+
     validated = _validation.missing_markers(markers)
     missing_mask = np.zeros(data.shape, dtype=bool)
     for marker in validated:
@@ -85,12 +101,14 @@ def missing_value_mask(
                 continue
             missing_mask |= data == int(marker)
         elif floating and np.isnan(marker):
-            missing_mask |= np.isnan(data)
+            include_nan = True
         elif floating and np.isinf(marker):
             missing_mask |= np.isinf(data)
         else:
             missing_mask |= data == marker
 
+    if include_nan and data.dtype.kind == "f":
+        missing_mask |= np.isnan(data)
     return missing_mask
 
 

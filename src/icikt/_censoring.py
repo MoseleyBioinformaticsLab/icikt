@@ -171,7 +171,7 @@ def test_left_censorship(
     """
     values, _ = _validation.sample_matrix(data_matrix, floating_only=True)
     class_indices = _validation.sample_groups(sample_classes, values.shape[1])
-    missing = _missing.missing_value_mask(values, global_na) | np.isnan(values)
+    missing = _missing.missing_value_mask(values, global_na, include_nan=True)
 
     class_counts: dict[Hashable, tuple[int, int]] = {}
     for class_label, sample_indices in class_indices.items():

@@ -107,7 +107,7 @@ def rank_order_data(
     """
     values, labels = _validation.sample_matrix(data_matrix)
     groups = _validation.sample_groups(sample_classes, values.shape[1])
-    missing = _missing.missing_value_mask(values, global_na) | np.isnan(values)
+    missing = _missing.missing_value_mask(values, global_na, include_nan=True)
     features = (
         tuple(data_matrix.index)
         if isinstance(data_matrix, _validation.LabeledVector)
