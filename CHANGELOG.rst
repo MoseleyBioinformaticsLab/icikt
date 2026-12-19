@@ -763,6 +763,13 @@ Changed
 - Expanded the Google-style docstrings for all Cython functions to
   describe input requirements, return values, error conditions and
   numerical methods. Added examples for each Python-callable function.
+- Moved Kendall's tau-b, its upper bound, test selection, tie-adjusted
+  variance and p-value calculations into the Cython extension that
+  counts pairs. Large pair-count products still use Python integers
+  to avoid overflow. With 20 features, 64 samples and about 20% missing
+  values, median ``ici_kendalltau()`` time in the global perspective fell
+  by 12–16%. At 100,000 features, single-pair times stayed within
+  run-to-run variation.
 
 Removed
 ~~~~~~~
@@ -876,6 +883,10 @@ Fixed
   of adjacent float32 values could round down to the smaller value,
   losing a success. Averaging two very large equal values could overflow
   to infinity and count a tie as a success.
+- Kendall pair counting now raises ``OverflowError`` before allocating
+  working arrays for more than 3,037,000,500 retained features. Above
+  that limit, the product used to count tied pairs can overflow int64
+  before division by two.
 
 Security
 ~~~~~~~~

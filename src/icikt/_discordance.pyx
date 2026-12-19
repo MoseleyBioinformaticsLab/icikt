@@ -34,12 +34,59 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Count tied and discordant feature pairs and give their null distribution."""
+# The variance of the score in tau_b() is adapted from
+# scipy.stats.kendalltau(), which is distributed under this license:
+#
+# Copyright (c) 2001-2002 Enthought, Inc.  2003-2019, SciPy Developers.
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions
+# are met:
+#
+# 1. Redistributions of source code must retain the above copyright
+#    notice, this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above
+#    copyright notice, this list of conditions and the following
+#    disclaimer in the documentation and/or other materials provided
+#    with the distribution.
+#
+# 3. Neither the name of the copyright holder nor the names of its
+#    contributors may be used to endorse or promote products derived
+#    from this software without specific prior written permission.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+# "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+# LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+# A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+# OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+# SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+# LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+# DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+# THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+# (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+#
+"""Count feature pairs and evaluate Kendall's tau-b and its null tails."""
 
 cimport cython
+from libc.math cimport erfc, fabs, NAN, sqrt
+from libc.stdint cimport INT32_MAX
 from numpy cimport int64_t, intp_t
 
 import numpy as np
+
+from icikt import _results
+
+
+cdef const int64_t MAX_FEATURES = 3037000500
+
+
+ctypedef (
+    int64_t, int64_t, int64_t, int64_t, double, double, double, double,
+    Py_ssize_t
+) _PairStatistics
 
 
 cdef struct _Ties:
@@ -125,7 +172,7 @@ cdef tuple _missing_first_order(const double[:] values):
 @cython.boundscheck(False)
 @cython.wraparound(False)
 @cython.initializedcheck(False)
-def pair_statistics(const double[:] x, const double[:] y):
+cpdef _PairStatistics pair_statistics(const double[:] x, const double[:] y):
     """Count discordant pairs and ties between two samples.
 
     NaNs in a sample tie below every observed value, including negative
@@ -156,6 +203,8 @@ def pair_statistics(const double[:] x, const double[:] y):
         TypeError: If a sample does not support the buffer protocol.
         ValueError: If the lengths differ or a buffer has the wrong
             dimension, dtype or byte order.
+        OverflowError: If the sample size permits a tie group whose
+            undivided pair product exceeds the signed 64-bit range.
         MemoryError: If the working arrays cannot be allocated.
 
     Notes:
@@ -193,6 +242,8 @@ def pair_statistics(const double[:] x, const double[:] y):
 
     if y.shape[0] != size:
         raise ValueError("x and y must have the same length")
+    if size > MAX_FEATURES:
+        raise OverflowError("too many features for int64 pair counts")
     y_order, y_missing = _missing_first_order(y)
     y_ranks = np.empty(size, dtype=np.intp)
     x_by_y = np.empty(size)
@@ -266,7 +317,7 @@ def pair_statistics(const double[:] x, const double[:] y):
 @cython.wraparound(False)
 @cython.initializedcheck(False)
 @cython.cdivision(True)
-def discordant_cdf(int64_t size, int64_t count):
+cpdef double discordant_cdf(int64_t size, int64_t count):
     """Compute the exact lower tail of the discordant pair count.
 
     Args:
@@ -338,3 +389,195 @@ def discordant_cdf(int64_t size, int64_t count):
             cumulative += mass[i]
 
     return 1 - cumulative if upper else cumulative
+
+
+cdef inline double _pair_product(int64_t left, int64_t right):
+    """Multiply two pair counts exactly before rounding to double.
+
+    Args:
+        left: Nonnegative pair count from the first sample.
+        right: Nonnegative pair count from the second sample.
+
+    Returns:
+        The product rounded once to double precision.
+
+    Notes:
+        Two signed 32-bit counts always multiply safely in a signed
+        64-bit integer. Use Python integers for larger counts to avoid
+        overflow and premature rounding of the individual factors.
+    """
+    if left <= INT32_MAX and right <= INT32_MAX:
+        return left * right
+    return <object>left * right
+
+
+cdef double _exact_pvalue(
+    int64_t size, int64_t total, int64_t discordant, alternative
+):
+    """Evaluate the permutation tail for two samples without ties.
+
+    Args:
+        size: Number of retained features.
+        total: Number of unordered pairs of features.
+        discordant: Number of pairs ordered oppositely.
+        alternative: Validated direction of the test.
+
+    Returns:
+        The inclusive one-sided probability or twice the smaller tail,
+        capped at one for a two-sided test.
+
+    Raises:
+        MemoryError: If the permutation distribution cannot be allocated.
+
+    Notes:
+        Reversing one ordering exchanges concordance and discordance,
+        so the same lower-tail calculation serves both directions.
+    """
+    if alternative == "greater":
+        return discordant_cdf(size, discordant)
+    if alternative == "less":
+        return discordant_cdf(size, total - discordant)
+    return min(
+        1.0, 2 * discordant_cdf(size, min(discordant, total - discordant))
+    )
+
+
+cdef double _normal_pvalue(double z_score, alternative):
+    """Evaluate the normal tail of a standardized Kendall score.
+
+    Args:
+        z_score: Signed score after any continuity correction, divided
+            by its null standard deviation.
+        alternative: Validated direction of the test.
+
+    Returns:
+        The lower, upper or two-sided normal probability.
+
+    Notes:
+        The complementary error function evaluates small tail areas
+        directly, avoiding subtraction from one.
+    """
+    if alternative == "less":
+        return erfc(-z_score / sqrt(2.0)) / 2
+    if alternative == "greater":
+        return erfc(z_score / sqrt(2.0)) / 2
+    return erfc(fabs(z_score) / sqrt(2.0))
+
+
+@cython.cdivision(True)
+def tau_b(
+    const double[:] x, const double[:] y, method, alternative,
+    bint continuity, bint diagnostics
+):
+    """Compute Kendall's tau-b and inference from one pass of pair counting.
+
+    Args:
+        x: One-dimensional native float64 buffer of retained features.
+            NaNs tie below all observed values.
+        y: Buffer of the same format, length and feature order as ``x``.
+        method: Validated choice of ``"auto"``, ``"exact"`` or
+            ``"asymptotic"``.
+        alternative: Validated choice of ``"two-sided"``, ``"less"``
+            or ``"greater"``.
+        continuity: Move a nonzero asymptotic score one unit toward zero.
+        diagnostics: Include counts, scores and the selected test.
+
+    Returns:
+        A pair containing ``(tau, pvalue, tau_max, completeness)`` and
+        either an ``ICIKtDiagnostics`` instance or ``None``. If either
+        sample has fewer than two ranks, all four statistics are NaN
+        and the counts remain available.
+
+    Raises:
+        TypeError: If a sample does not support the buffer protocol.
+        ValueError: If the buffers are incompatible or an exact test is
+            requested for a defined coefficient with ties.
+        OverflowError: If there are too many features for pair counting.
+        MemoryError: If the working arrays cannot be allocated.
+
+    Notes:
+        The numerator of tau-b is concordant minus discordant pairs.
+        Its upper bound replaces the difference with their sum and
+        keeps both marginal tie counts fixed. Only the normal test and
+        the optional diagnostics require the tie-adjusted variance.
+
+    Examples:
+        >>> import numpy as np
+        >>> from icikt import _discordance
+        >>> x = np.arange(3.0)
+        >>> stats, details = _discordance.tau_b(
+        ...     x, x[::-1], "auto", "two-sided", False, True
+        ... )
+        >>> stats[0], details.discordant, details.method
+        (-1.0, 3, 'exact')
+    """
+    cdef:
+        int64_t size = x.shape[0], total
+        int64_t discordant, x_ties, y_ties, joint, comparable, score, adjusted
+        Py_ssize_t complete
+        double x_term, y_term, x_triples, y_triples, normalization, m
+        double variance = NAN, z_score = NAN, tau, p_value
+        bint untied, exact
+
+    (
+        discordant, x_ties, y_ties, joint, x_term, y_term,
+        x_triples, y_triples, complete,
+    ) = pair_statistics(x, y)
+    total = size * (size - 1) // 2
+    comparable = total - x_ties - y_ties + joint
+    score = comparable - 2 * discordant
+    adjusted = score
+    selected = None
+
+    if total == x_ties or total == y_ties:
+        statistics = (NAN, NAN, NAN, NAN)
+    else:
+        normalization = sqrt(_pair_product(total - x_ties, total - y_ties))
+        tau = min(1.0, max(-1.0, score / normalization))
+        untied = x_ties == 0 and y_ties == 0
+        if method == "exact" and not untied:
+            raise ValueError(
+                "The exact test requires samples without ties. "
+                "Use method 'auto' or 'asymptotic'."
+            )
+        exact = method == "exact" or (
+            method == "auto"
+            and untied
+            and (size <= 33 or min(discordant, total - discordant) <= 1)
+        )
+        if not exact or diagnostics:
+            m = size * (size - 1.0)
+            variance = (m * (2 * size + 5) - x_term - y_term) / 18
+            variance += 2 * _pair_product(x_ties, y_ties) / m
+            if x_triples and y_triples:
+                variance += x_triples * y_triples / (9 * m * (size - 2))
+            if not exact and continuity and score:
+                adjusted += -1 if score > 0 else 1
+            z_score = adjusted / sqrt(variance)
+        if exact:
+            selected = "exact"
+            p_value = _exact_pvalue(size, total, discordant, alternative)
+        else:
+            selected = "asymptotic"
+            p_value = _normal_pvalue(z_score, alternative)
+        statistics = (
+            tau, p_value, comparable / normalization, complete / <double>size
+        )
+
+    if not diagnostics:
+        return statistics, None
+    return statistics, _results.ICIKtDiagnostics(
+        retained=size,
+        complete=complete,
+        total_pairs=total,
+        concordant=comparable - discordant,
+        discordant=discordant,
+        x_ties=x_ties,
+        y_ties=y_ties,
+        joint_ties=joint,
+        score=score,
+        adjusted_score=adjusted,
+        variance=variance,
+        z_score=z_score,
+        method=selected,
+    )

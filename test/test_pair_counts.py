@@ -158,6 +158,9 @@ def _check_pair(
         assert result.completeness == counts.completeness, (x, y, counts)
     else:
         assert math.isnan(result.completeness), (x, y, counts)
+        assert details.method is None
+        assert math.isnan(details.variance)
+        assert math.isnan(details.z_score)
     return counts
 
 
@@ -401,6 +404,17 @@ def test_native_signed_zero() -> None:
 def test_native_lengths() -> None:
     with pytest.raises(ValueError, match="same length"):
         _discordance.pair_statistics(np.zeros(2), np.zeros(1))
+
+
+@pytest.mark.skipif(
+    np.dtype(np.intp).itemsize < 8, reason="requires 64-bit indices"
+)
+def test_native_pair_count_limit() -> None:
+    """Reject the first unsafe tie group before allocating any work arrays."""
+    size = math.isqrt(np.iinfo(np.int64).max) + 2
+    values = np.broadcast_to(1.0, (size,))
+    with pytest.raises(OverflowError, match="int64 pair counts"):
+        _discordance.tau_b(values, values, "auto", "two-sided", False, False)
 
 
 def test_native_buffers() -> None:
