@@ -401,14 +401,18 @@ def _compare(
     pairwise = policy == "pairwise.complete.obs" and has_missing
     if has_missing and not pairwise:
         if policy == "complete.obs":
-            rows = _masking.complete_rows(missing.T)
-            del missing
             if isinstance(columns, tuple):
-                columns = (columns[0][rows], columns[1][rows])
+                columns = _masking.complete_pair(
+                    columns[0], columns[1], missing[0], missing[1]
+                )
+                del missing
+                features = columns[0].size
             else:
+                rows = _masking.complete_rows(missing.T)
+                del missing
                 columns = columns[:, rows]
-            features = rows.size
-            del rows
+                features = rows.size
+                del rows
         else:
             features = 0
 
@@ -418,8 +422,7 @@ def _compare(
         for index, (i, j) in enumerate(zip(first, second, strict=True)):
             a, b = columns[i], columns[j]
             if pairwise:
-                keep = ~(missing[i] | missing[j])
-                a, b = a[keep], b[keep]
+                a, b = _masking.complete_pair(a, b, missing[i], missing[j])
             counts[index] = a.size
             if method == "pearson":
                 coefficient[index], pvalue[index] = _pearson.pearson(

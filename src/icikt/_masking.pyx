@@ -44,6 +44,10 @@ from libc.string cimport memcmp
 import numpy as np
 
 
+cdef extern from "numpy/arrayobject.h":
+    cnp.npy_intp PyArray_CountNonzero(cnp.ndarray array) except -1
+
+
 ctypedef fused _Float:
     cnp.uint16_t
     float
@@ -375,3 +379,128 @@ def complete_rows(cnp.ndarray missing not None):
             for i in range(flags.shape[0]):
                 keep[i] = memcmp(&flags[i, 0], reference, width) == 0
     return complete.nonzero()[0]
+
+
+cdef void _compact_pair(
+    cnp.ndarray x,
+    cnp.ndarray y,
+    const cnp.npy_bool *missing,
+    cython.floating *left,
+    cython.floating *right,
+    cnp.npy_intp count,
+) noexcept nogil:
+    """Copy jointly observed values into two equally sized outputs.
+
+    Args:
+        x: First aligned native floating-point sample.
+        y: Second sample of the same length and dtype.
+        missing: Contiguous flags, true if either value is NaN.
+        left: Contiguous output for the retained values of ``x``.
+        right: Contiguous output for the retained values of ``y``.
+        count: Number of false flags and length of each output.
+
+    Returns:
+        No value. Fills both outputs in feature order.
+
+    Notes:
+        Write both values at the current position and advance only on a
+        complete observation. The next write replaces any rejected pair.
+        Stop as soon as the outputs are full, even with trailing NaNs.
+    """
+    cdef cnp.npy_intp i, j = 0
+
+    for i in range(x.shape[0]):
+        if j == count:
+            break
+        left[j] = (<const cython.floating *>cnp.PyArray_GETPTR1(x, i))[0]
+        right[j] = (<const cython.floating *>cnp.PyArray_GETPTR1(y, i))[0]
+        j += not missing[i]
+
+
+def complete_pair(
+    cnp.ndarray x not None,
+    cnp.ndarray y not None,
+    cnp.ndarray missing_x not None,
+    cnp.ndarray missing_y not None,
+):
+    """Filter two samples using one shared missing-value mask.
+
+    Args:
+        x: One-dimensional numeric sample in feature order.
+        y: Second sample of the same length, possibly of a different dtype.
+        missing_x: Boolean vector marking NaNs in ``x``.
+        missing_y: Boolean vector marking NaNs in ``y``.
+
+    Returns:
+        Two vectors of jointly observed values in their original order
+        and precision. If every feature is observed, returns the inputs.
+
+    Raises:
+        TypeError: If an argument is not a NumPy array.
+        ValueError: If the inputs are not vectors of equal length or
+            either mask is not boolean.
+        MemoryError: If the filtered vectors cannot be allocated.
+
+    Notes:
+        Compact aligned float32 or float64 pairs together in linear time.
+        Gather by index for other layouts and dtypes or when the index
+        array fits in the space of a boolean mask. This avoids reading
+        both samples in full when very few observations survive.
+
+    Examples:
+        >>> import numpy as np
+        >>> from icikt import _masking
+        >>> a = np.array([0., 2., np.nan, 1.])
+        >>> b = np.array([1., np.nan, 3., 0.])
+        >>> _masking.complete_pair(a, b, np.isnan(a), np.isnan(b))
+        (array([0., 1.]), array([1., 0.]))
+    """
+    cdef:
+        cnp.npy_intp n, count
+        int dtype = cnp.PyArray_TYPE(x)
+        cnp.ndarray left, right, missing
+        const cnp.npy_bool *flags
+
+    if (
+        x.ndim != 1 or y.ndim != 1
+        or missing_x.ndim != 1 or missing_y.ndim != 1
+        or x.shape[0] != y.shape[0]
+        or x.shape[0] != missing_x.shape[0]
+        or x.shape[0] != missing_y.shape[0]
+        or cnp.PyArray_TYPE(missing_x) != cnp.NPY_BOOL
+        or cnp.PyArray_TYPE(missing_y) != cnp.NPY_BOOL
+    ):
+        raise ValueError("expected equal-length vectors and boolean masks")
+
+    n = x.shape[0]
+    missing = np.asarray(missing_x) | np.asarray(missing_y)
+    count = n - PyArray_CountNonzero(missing)
+    if count == n:
+        return x, y
+    if count == 0:
+        return x[:0], y[:0]
+    if (
+        count <= n // <cnp.npy_intp>sizeof(cnp.npy_intp)
+        or dtype not in (cnp.NPY_FLOAT, cnp.NPY_DOUBLE)
+        or dtype != cnp.PyArray_TYPE(y)
+        or not cnp.PyArray_ISBEHAVED_RO(x)
+        or not cnp.PyArray_ISBEHAVED_RO(y)
+    ):
+        np.logical_not(missing, out=missing)
+        rows = cnp.PyArray_Nonzero(missing)[0]
+        del missing
+        return x[rows], y[rows]
+
+    left = cnp.PyArray_SimpleNew(1, &count, dtype)
+    right = cnp.PyArray_SimpleNew(1, &count, dtype)
+    flags = <const cnp.npy_bool *>cnp.PyArray_DATA(missing)
+    with nogil:
+        if dtype == cnp.NPY_DOUBLE:
+            _compact_pair(
+                x, y, flags, <double *>left.data, <double *>right.data, count
+            )
+        else:
+            _compact_pair(
+                x, y, flags, <float *>left.data, <float *>right.data, count
+            )
+    return left, right

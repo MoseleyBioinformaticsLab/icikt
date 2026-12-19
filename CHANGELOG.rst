@@ -806,6 +806,15 @@ Changed
   2.14 MB to 1.64 MB. For two 100,000-element vectors with only 0.1%
   missing values, storing row indices raised the peak from 1.90 MB
   to 2.40 MB and the Pearson call took 2–4% longer.
+- Shared the new Cython pair filter between pairwise deletion and
+  two-vector listwise deletion in ``cor_fast()`` and ``kt_fast()``.
+  It copies aligned float32 or float64 pairs together and gathers
+  sparse or mixed-precision pairs by index. On two 100,000-element
+  vectors with 20% missing values, pairwise Pearson ran about 1.9
+  times as fast. With 0.1% missing values, listwise Pearson returned
+  to a peak of 1.90 MB and ran 4% faster in a repeat benchmark.
+  Filtering alone took 7% longer than the previous pairwise filter
+  on those nearly complete vectors.
 
 Removed
 ~~~~~~~

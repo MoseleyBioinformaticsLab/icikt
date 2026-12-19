@@ -97,6 +97,46 @@ def test_complete_rows_requires_boolean_matrix(mask) -> None:
         _masking.complete_rows(mask)
 
 
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_complete_pair(dtype) -> None:
+    """Skip leading, interleaved and trailing NaNs without changing order."""
+    x = np.array([np.nan, 0, 2, -np.inf, 4, 5, np.nan], dtype=dtype)
+    y = np.array([1, np.inf, np.nan, 3, 2, np.nan, 0], dtype=dtype)
+    for a, b in (
+        (x, y),
+        (x[::-1], y[::-1]),
+        (x, np.broadcast_to(y[0], x.shape)),
+        (x.astype(x.dtype.newbyteorder()), y),
+    ):
+        ma, mb = np.isnan(a), np.isnan(b)
+        for values in (a, b, ma, mb):
+            values.flags.writeable = False
+        keep = ~(ma | mb)
+        left, right = _masking.complete_pair(a, b, ma, mb)
+        np.testing.assert_array_equal(left, a[keep], strict=True)
+        np.testing.assert_array_equal(right, b[keep], strict=True)
+
+
+def test_complete_pair_sparse_and_mixed_precision() -> None:
+    """Preserve adjacent large integers even with few shared observations."""
+    x = np.arange(32, dtype=np.uint64) + 2**63
+    y = np.full(x.size, np.nan, dtype=np.float32)
+    y[1:3] = [3, 1]
+    left, right = _masking.complete_pair(x, y, np.isnan(x), np.isnan(y))
+    np.testing.assert_array_equal(left, x[1:3], strict=True)
+    np.testing.assert_array_equal(right, y[1:3], strict=True)
+
+
+def test_complete_pair_requires_aligned_masks() -> None:
+    data = np.arange(3.0)
+    mask = np.isnan(data)
+    for invalid in (mask[:2], mask[:, None], mask.astype(int)):
+        with pytest.raises(ValueError, match="equal-length vectors"):
+            _masking.complete_pair(data, data, mask, invalid)
+    with pytest.raises(ValueError, match="equal-length vectors"):
+        _masking.complete_pair(data, data[:2], mask, mask)
+
+
 @pytest.mark.parametrize("order", ["C", "F"])
 def test_listwise_deletion_before_selection(order) -> None:
     """NaNs in unselected columns exclude rows before ranks are assigned."""
