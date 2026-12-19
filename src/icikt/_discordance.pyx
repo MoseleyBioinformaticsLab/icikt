@@ -85,7 +85,7 @@ cdef const int64_t MAX_FEATURES = 3037000500
 
 ctypedef (
     int64_t, int64_t, int64_t, int64_t, double, double, double, double,
-    Py_ssize_t
+    Py_ssize_t, Py_ssize_t
 ) _PairStatistics
 
 
@@ -122,70 +122,97 @@ cdef inline void _add_group(_Ties *ties, int64_t size) noexcept nogil:
 @cython.boundscheck(False)
 @cython.wraparound(False)
 @cython.initializedcheck(False)
-cdef tuple _missing_first_order(const double[:] values):
+cdef intp_t[::1] _missing_first_order(
+    const double[:] values, Py_ssize_t *prefix, const double[:] paired=None
+):
     """Order features by value with missing observations first.
 
     Args:
         values: One-dimensional float64 buffer for one sample. Strides
             and read-only buffers are supported.
+        prefix: Output pointer for the number of retained NaNs at the
+            start of the order.
+        paired: Aligned sample of the same length for the first local
+            sort. Omit it to keep all features.
 
     Returns:
-        A pair ``(order, missing)``. The first ``missing`` entries of
-        the contiguous ``intp`` index vector give the positions of NaNs
-        in input order. The remaining indices sort observed values in
-        ascending order, with arbitrary order within ties.
+        A contiguous ``intp`` vector of original indices. Retained NaNs
+        appear first in input order, followed by observed values in
+        ascending order with arbitrary order within ties. Positions
+        missing in both samples are omitted when ``paired`` is supplied.
 
     Raises:
+        OverflowError: If too many features remain for pair counting.
         MemoryError: If the sort or its temporary arrays exhaust memory.
 
     Notes:
         Sorting only observed values avoids NumPy's slower sort for
         arrays containing NaNs. A complete sample needs no index mapping.
+        Local filtering changes only the missing prefix, so it requires
+        neither a separate mask nor copies of the two samples.
     """
     cdef:
         Py_ssize_t size = values.shape[0], missing = 0, i, j = 0, k = 0
+        Py_ssize_t dropped = 0
         double[::1] observed
         intp_t[::1] positions, sorted_observed, order
 
-    for i in range(size):
-        missing += values[i] != values[i]
+    if paired is not None:
+        for i in range(size):
+            missing += values[i] != values[i]
+            dropped += (values[i] != values[i]) & (paired[i] != paired[i])
+    if size - dropped > MAX_FEATURES:
+        raise OverflowError("too many features for int64 pair counts")
+    if paired is None:
+        for i in range(size):
+            missing += values[i] != values[i]
+    prefix[0] = missing - dropped
+    if dropped == size:
+        return np.empty(0, dtype=np.intp)
     if not missing:
-        return np.argsort(np.asarray(values)), 0
-    observed = np.empty(size - missing)
+        return np.asarray(values).argsort()
+    observed_values = np.empty(size - missing)
+    observed = observed_values
     positions = np.empty(size - missing, dtype=np.intp)
-    order = np.empty(size, dtype=np.intp)
+    order = np.empty(size - dropped, dtype=np.intp)
     for i in range(size):
         if values[i] != values[i]:
+            if dropped and paired[i] != paired[i]:
+                continue
             order[j] = i
             j += 1
         else:
             observed[k] = values[i]
             positions[k] = i
             k += 1
-    sorted_observed = np.argsort(observed)
+    sorted_observed = observed_values.argsort()
     with nogil:
         for k in range(size - missing):
-            order[missing + k] = positions[sorted_observed[k]]
-    return order, missing
+            order[j + k] = positions[sorted_observed[k]]
+    return order
 
 
 @cython.boundscheck(False)
 @cython.wraparound(False)
 @cython.initializedcheck(False)
-cpdef _PairStatistics pair_statistics(const double[:] x, const double[:] y):
+cpdef _PairStatistics pair_statistics(
+    const double[:] x, const double[:] y, bint local=False
+):
     """Count discordant pairs and ties between two samples.
 
     NaNs in a sample tie below every observed value, including negative
-    infinity. A feature missing in either sample still contributes to
-    pair counts.
+    infinity. A feature missing in only one sample always contributes
+    to pair counts.
 
     Args:
         x: One-dimensional native float64 buffer with one value per
             feature. May be strided or read-only.
         y: Buffer with the same format, length and feature order as ``x``.
+        local: Drop features missing in both samples before counting
+            pairs. By default, retain all features.
 
     Returns:
-        A nine-element tuple. The first four entries count pairs and
+        A ten-element tuple. The first four entries count pairs and
         are exact up to about three billion features. The next four
         are double-precision sums over tie groups of size ``t``.
 
@@ -198,6 +225,7 @@ cpdef _PairStatistics pair_statistics(const double[:] x, const double[:] y):
         * ``[6]`` and ``[7]`` sum ``t * (t - 1) * (t - 2)`` in the same
           order.
         * ``[8]`` counts individual features observed in both samples.
+        * ``[9]`` counts retained features, including one-sided NaNs.
 
     Raises:
         TypeError: If a sample does not support the buffer protocol.
@@ -216,11 +244,12 @@ cpdef _PairStatistics pair_statistics(const double[:] x, const double[:] y):
         sample never count as discordances.
 
         Within each group, a counter per rank finds joint ties without
-        stable sorting. Both sorts place NaNs first, so the overlap of
-        their missing prefixes gives the jointly missing feature count.
+        stable sorting. In global mode, the overlap of the two missing
+        prefixes gives the jointly missing feature count. In local mode,
+        the first sort excludes those features from both rankings.
         Gathering values and ranks into contiguous arrays before the
-        scan improves locality. For ``n`` features the calculation takes
-        ``O(n log n)`` time and ``O(n)`` extra space.
+        scan improves locality. For ``n`` input features and ``r`` retained
+        features, time is ``O(n + r log r)`` and extra space is ``O(r)``.
 
     Examples:
         >>> import numpy as np
@@ -228,10 +257,10 @@ cpdef _PairStatistics pair_statistics(const double[:] x, const double[:] y):
         >>> x = np.array([np.nan, np.nan, 1.0, 2.0])
         >>> y = np.array([0.0, 0.0, 2.0, 1.0])
         >>> _discordance.pair_statistics(x, y)
-        (1, 1, 1, 1, 18.0, 18.0, 0.0, 0.0, 2)
+        (1, 1, 1, 1, 18.0, 18.0, 0.0, 0.0, 2, 4)
     """
     cdef:
-        Py_ssize_t size = x.shape[0], y_missing, x_missing, start = 0
+        Py_ssize_t size, y_missing, x_missing, start = 0
         Py_ssize_t stop, i, k, joint_missing = 0
         intp_t largest = 0, slot
         int64_t earlier = 0, discordant = 0, joint = 0
@@ -240,11 +269,15 @@ cpdef _PairStatistics pair_statistics(const double[:] x, const double[:] y):
         double[::1] x_by_y, values
         int64_t[::1] tree, seen
 
-    if y.shape[0] != size:
+    if y.shape[0] != x.shape[0]:
         raise ValueError("x and y must have the same length")
-    if size > MAX_FEATURES:
-        raise OverflowError("too many features for int64 pair counts")
-    y_order, y_missing = _missing_first_order(y)
+    if local:
+        y_order = _missing_first_order(y, &y_missing, x)
+    else:
+        y_order = _missing_first_order(y, &y_missing)
+    size = y_order.shape[0]
+    if not size:
+        return 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0
     y_ranks = np.empty(size, dtype=np.intp)
     x_by_y = np.empty(size)
     with nogil:
@@ -259,13 +292,13 @@ cpdef _PairStatistics pair_statistics(const double[:] x, const double[:] y):
             x_by_y[k] = x[y_order[k]]
         _add_group(&y_ties, size - start)
 
-    order, x_missing = _missing_first_order(x_by_y)
+    order = _missing_first_order(x_by_y, &x_missing)
     values = np.empty(size)
     ranks = np.empty(size, dtype=np.intp)
     tree = np.zeros(largest + 1, dtype=np.int64)
     seen = np.zeros(largest + 1, dtype=np.int64)
     with nogil:
-        if y_missing:
+        if y_missing and not local:
             for k in range(x_missing):
                 joint_missing += order[k] < y_missing
         for k in range(size):
@@ -310,6 +343,7 @@ cpdef _PairStatistics pair_statistics(const double[:] x, const double[:] y):
         x_ties.triples,
         y_ties.triples,
         size - x_missing - y_missing + joint_missing,
+        size,
     )
 
 
@@ -467,12 +501,12 @@ cdef double _normal_pvalue(double z_score, alternative):
 @cython.cdivision(True)
 def tau_b(
     const double[:] x, const double[:] y, method, alternative,
-    bint continuity, bint diagnostics
+    bint continuity, bint diagnostics, bint local=False
 ):
     """Compute Kendall's tau-b and inference from one pass of pair counting.
 
     Args:
-        x: One-dimensional native float64 buffer of retained features.
+        x: One-dimensional native float64 buffer of features.
             NaNs tie below all observed values.
         y: Buffer of the same format, length and feature order as ``x``.
         method: Validated choice of ``"auto"``, ``"exact"`` or
@@ -481,6 +515,8 @@ def tau_b(
             or ``"greater"``.
         continuity: Move a nonzero asymptotic score one unit toward zero.
         diagnostics: Include counts, scores and the selected test.
+        local: Exclude jointly missing features from the counts,
+            completeness denominator and sample size used for inference.
 
     Returns:
         A pair containing ``(tau, pvalue, tau_max, completeness)`` and
@@ -512,7 +548,7 @@ def tau_b(
         (-1.0, 3, 'exact')
     """
     cdef:
-        int64_t size = x.shape[0], total
+        int64_t size, total
         int64_t discordant, x_ties, y_ties, joint, comparable, score, adjusted
         Py_ssize_t complete
         double x_term, y_term, x_triples, y_triples, normalization, m
@@ -521,8 +557,8 @@ def tau_b(
 
     (
         discordant, x_ties, y_ties, joint, x_term, y_term,
-        x_triples, y_triples, complete,
-    ) = pair_statistics(x, y)
+        x_triples, y_triples, complete, size,
+    ) = pair_statistics(x, y, local)
     total = size * (size - 1) // 2
     comparable = total - x_ties - y_ties + joint
     score = comparable - 2 * discordant

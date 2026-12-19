@@ -770,6 +770,15 @@ Changed
   values, median ``ici_kendalltau()`` time in the global perspective fell
   by 12–16%. At 100,000 features, single-pair times stayed within
   run-to-run variation.
+- Local Kendall comparisons now skip jointly missing features during
+  the first Cython ranking pass, avoiding a separate mask and two sample
+  copies. Both perspectives now sort NumPy arrays directly and keep the
+  sort order in a typed memoryview. With 20 features, 64 samples and
+  about 20% missing values, median local ``ici_kendalltau()`` time fell
+  from 64–66 ms to 34–37 ms. For a local ``ici_kt()`` call with 100,000
+  features, peak traced allocations fell from 7.59 MB to 6.04 MB.
+  With values 256 bytes apart in memory, pair counting took about 3%
+  longer in one benchmark, with little change in the full call.
 
 Removed
 ~~~~~~~

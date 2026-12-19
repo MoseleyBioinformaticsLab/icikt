@@ -621,6 +621,12 @@ def test_automatic_method_by_size(
     assert automatic.diagnostics.method == method
     assert automatic == icikt.ici_kt(x, y, method=method, diagnostics=True)
     assert automatic.pvalue != icikt.ici_kt(x, y, method=other).pvalue
+    assert automatic == icikt.ici_kt(
+        np.insert(x, [0, size // 2], np.nan),
+        np.insert(y, [0, size // 2], np.nan),
+        perspective="local",
+        diagnostics=True,
+    )
 
 
 @pytest.mark.parametrize("direction", [1, -1], ids=["increasing", "reversed"])

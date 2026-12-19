@@ -277,15 +277,3 @@ def missing_as_nan(
             converted = data.copy()
         converted[missing_mask] = np.nan
     return converted
-
-
-def drop_jointly_missing(
-    x: NDArray[_Real], y: NDArray[_Real]
-) -> tuple[NDArray[_Real], NDArray[_Real]]:
-    """Return copies of two samples without features missing from both.
-
-    The local perspective compares only features observed in at least one
-    of the two samples. NaN marks a missing value.
-    """
-    keep = ~(np.isnan(x) & np.isnan(y))
-    return x[keep], y[keep]

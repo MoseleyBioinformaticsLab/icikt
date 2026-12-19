@@ -26,10 +26,10 @@ Change
   including peak memory and regressions on other input sizes. Verify
   numerical accuracy, input preservation, and supported dtypes and
   strides before switching implementations.
-- Apply the same Cython comparisons to missing-value filtering,
-  completeness, censoring and binomial tails, medians, noise generation,
-  and rank ordering. Recheck complexity and agreement with the reference
-  tests after each change.
+- Apply the same Cython comparisons to missing-value masks, listwise and
+  pairwise deletion in ordinary correlations, completeness, censoring and
+  binomial tails, medians, noise generation, and rank ordering. Recheck
+  complexity and agreement with the reference tests after each change.
 - Generate and process requested comparisons in bounded batches. Avoid
   allocating every pair or collecting every worker result at once.
 - Evaluate reusing per-column masks, ranks, and sort orders. Verify that

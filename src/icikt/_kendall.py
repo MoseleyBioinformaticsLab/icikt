@@ -41,7 +41,6 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import NDArray
 
-from icikt import _missing
 from icikt import _results
 from icikt import _validation
 
@@ -99,6 +98,12 @@ def tau_b(
             is requested.
         OverflowError: If the retained sample exceeds the pair count limit.
     """
-    if perspective == "local":
-        x, y = _missing.drop_jointly_missing(x, y)
-    return _extension.tau_b(x, y, method, alternative, continuity, diagnostics)
+    return _extension.tau_b(
+        x,
+        y,
+        method,
+        alternative,
+        continuity,
+        diagnostics,
+        perspective == "local",
+    )

@@ -367,6 +367,7 @@ def _check_native(x: Sequence[float], y: Sequence[float]) -> None:
         x_triples,
         y_triples,
         counts.complete,
+        counts.retained,
     )
     statistics = _discordance.pair_statistics(
         np.array(x, dtype=float), np.array(y, dtype=float)
@@ -401,6 +402,22 @@ def test_native_signed_zero() -> None:
     _check_native([0.0, -0.0, 1.0], [-0.0, 0.0, 2.0])
 
 
+@pytest.mark.parametrize("shared", [0, 1, 8, 16, 17])
+def test_native_local_filter(shared: int) -> None:
+    """Only jointly missing rows disappear from the two tie distributions."""
+    data = np.full((17, 4), np.nan)
+    x, y = data[:, 1], data[::-1, 2]
+    retained = 17 - shared
+    x[:retained] = np.resize([np.nan, 1, 1, -np.inf], retained)
+    y[:retained] = np.resize([1, np.nan, 1, -np.inf], retained)
+    data.flags.writeable = x.flags.writeable = y.flags.writeable = False
+    original = data.copy()
+
+    expected = _discordance.pair_statistics(x[:retained], y[:retained])
+    assert _discordance.pair_statistics(x, y, local=True) == expected
+    np.testing.assert_array_equal(data, original)
+
+
 def test_native_lengths() -> None:
     with pytest.raises(ValueError, match="same length"):
         _discordance.pair_statistics(np.zeros(2), np.zeros(1))
@@ -424,7 +441,7 @@ def test_native_buffers() -> None:
     x, y = data.T
 
     statistics = _discordance.pair_statistics(x, y[::-1])
-    assert statistics == (6, 0, 0, 0, 0, 0, 0, 0, 4)
+    assert statistics == (6, 0, 0, 0, 0, 0, 0, 0, 4, 4)
     with pytest.raises(ValueError, match="dtype mismatch"):
         _discordance.pair_statistics(x.astype(np.float32), y)
 
