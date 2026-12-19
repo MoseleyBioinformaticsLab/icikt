@@ -733,6 +733,16 @@ Changed
   was about 7 times faster and the continued fraction about 41 times
   faster. On the same 20-by-64 matrix, median Pearson call time fell
   from 20–22 ms to 12–13 ms across two runs.
+- Moved Spearman ranking and tie detection to Cython. After NumPy
+  sorts the indices, one pass assigns centered average ranks without
+  building arrays of unique values, inverse indices, and counts.
+  Verified that wide integers and extended-precision floats retain
+  distinct ranks and that removing the last tie by pairwise deletion
+  restores exact inference for small samples. With 20 features, 64
+  samples, and about 20% missing values, median ``cor_fast()`` time
+  fell from 237–242 ms to 34–36 ms across two runs. For two vectors of
+  100,000 values each, peak traced allocations fell from 7.93 MB to
+  3.73 MB.
 
 Removed
 ~~~~~~~

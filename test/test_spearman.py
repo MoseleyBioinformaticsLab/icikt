@@ -40,7 +40,63 @@ import math
 import numpy as np
 import pytest
 
+from icikt import _moments
 from icikt import _spearman
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        np.int8,
+        np.int16,
+        np.int32,
+        np.int64,
+        np.longlong,
+        np.uint8,
+        np.uint16,
+        np.uint32,
+        np.uint64,
+        np.ulonglong,
+        np.float16,
+        np.float32,
+        np.float64,
+        np.longdouble,
+    ],
+)
+def test_midranks(dtype) -> None:
+    """Keep adjacent values distinct and average ties at both ends."""
+    offsets = np.array([2, 0, 3, 0, 2, 1], dtype=dtype)
+    if np.issubdtype(dtype, np.integer):
+        values = offsets + dtype(np.iinfo(dtype).max - 3)
+    else:
+        values = dtype(1) + offsets * np.finfo(dtype).eps
+    original = values.copy()
+    values.flags.writeable = False
+    ranks, tied = _moments.midranks(values[::-1])
+    assert tied
+    np.testing.assert_array_equal(ranks, [-0.5, 1, -2, 2.5, -2, 1])
+    np.testing.assert_array_equal(values, original)
+
+
+def test_midranks_non_native_storage() -> None:
+    values = np.ndarray(
+        5,
+        dtype=np.dtype(float).newbyteorder("S"),
+        buffer=bytearray(41),
+        offset=1,
+    )
+    values[:] = [0.0, np.inf, -np.inf, -0.0, 1.0]
+    ranks, tied = _moments.midranks(values)
+    assert tied
+    np.testing.assert_array_equal(ranks, [-0.5, 2, -2, -0.5, 1])
+
+
+def test_midranks_inputs() -> None:
+    for values in (np.ones((2, 2)), np.array(["x", "y"])):
+        with pytest.raises(ValueError, match="numeric vector"):
+            _moments.midranks(values)
+    for values in (np.array([]), np.ones(1), np.ones(2), np.array([np.nan, 2])):
+        assert _moments.midranks(values) == (None, True)
 
 
 @pytest.mark.parametrize("size", range(3, 8))

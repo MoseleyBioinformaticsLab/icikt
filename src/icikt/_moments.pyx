@@ -34,12 +34,15 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Calculate Pearson coefficients and Student t probabilities."""
+"""Compute Pearson coefficients, Spearman ranks and Student t probabilities."""
 
 cimport cython
+cimport numpy as cnp
 from libc.math cimport (
     copysign, exp, fabs, frexp, isfinite, ldexp, log, log1p, NAN, sqrt
 )
+
+import numpy as np
 
 
 cdef enum:
@@ -163,6 +166,109 @@ def pearson(const double[:] x, const double[:] y):
     with nogil:
         rho = _coefficient(x, y)
     return rho
+
+
+ctypedef fused _Number:
+    float
+    double
+    cnp.longdouble_t
+    cnp.int8_t
+    cnp.uint8_t
+    cnp.int16_t
+    cnp.uint16_t
+    cnp.int32_t
+    cnp.uint32_t
+    cnp.int64_t
+    cnp.uint64_t
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+cdef tuple _midranks(const _Number[:] values, const cnp.intp_t[::1] order):
+    """Scatter the centered mean of each run of equal ranks to its positions."""
+    cdef:
+        Py_ssize_t size = values.shape[0], start = 0, stop, i
+        _Number value, last = values[order[size - 1]]
+        double[::1] ranks
+        double rank
+        bint tied = False
+
+    if values[order[0]] == last:
+        return None, True
+    if _Number is float or _Number is double or _Number is cnp.longdouble_t:
+        if last != last:
+            return None, True
+
+    result = np.empty(size)
+    ranks = result
+    with nogil:
+        while start < size:
+            value = values[order[start]]
+            stop = start + 1
+            while stop < size and values[order[stop]] == value:
+                stop += 1
+            tied |= stop - start > 1
+            rank = (start - size + stop) * 0.5
+            for i in range(start, stop):
+                ranks[order[i]] = rank
+            start = stop
+    return result, tied
+
+
+def midranks(sample):
+    """Return centered average ranks and whether any observations tie.
+
+    Sort the indices and assign each run of equal values its average
+    rank minus the sample mean rank. NumPy's stable sort is faster for
+    one- and two-byte integers. Only float16 needs widening to float32.
+    Constant samples and samples containing NaN have no ranks. Time is
+    O(n log n) and extra space O(n).
+    """
+    cdef:
+        cnp.ndarray values = np.asarray(sample)
+        int dtype
+        Py_ssize_t width
+        cnp.NPY_SORTKIND kind = cnp.NPY_QUICKSORT
+        const cnp.intp_t[::1] order
+
+    if values.ndim != 1 or not (
+        cnp.PyArray_ISFLOAT(values) or cnp.PyArray_ISINTEGER(values)
+    ):
+        raise ValueError("expected a numeric vector")
+    if values.shape[0] < 2:
+        return None, True
+
+    if cnp.PyArray_TYPE(values) == cnp.NPY_FLOAT16:
+        values = values.astype(np.float32)
+    elif not cnp.PyArray_ISBEHAVED_RO(values):
+        values = values.astype(values.dtype.newbyteorder("="))
+    width = cnp.PyArray_ITEMSIZE(values)
+    if width <= 2:
+        kind = cnp.NPY_MERGESORT
+    order = cnp.PyArray_ArgSort(values, 0, kind)
+
+    dtype = cnp.PyArray_TYPE(values)
+    if dtype == cnp.NPY_DOUBLE:
+        return _midranks[double](values, order)
+    if dtype == cnp.NPY_FLOAT:
+        return _midranks[float](values, order)
+    if dtype == cnp.NPY_LONGDOUBLE:
+        return _midranks[cnp.longdouble_t](values, order)
+    if cnp.PyArray_ISUNSIGNED(values):
+        if width == 1:
+            return _midranks[cnp.uint8_t](values, order)
+        if width == 2:
+            return _midranks[cnp.uint16_t](values, order)
+        if width == 4:
+            return _midranks[cnp.uint32_t](values, order)
+        return _midranks[cnp.uint64_t](values, order)
+    if width == 1:
+        return _midranks[cnp.int8_t](values, order)
+    if width == 2:
+        return _midranks[cnp.int16_t](values, order)
+    if width == 4:
+        return _midranks[cnp.int32_t](values, order)
+    return _midranks[cnp.int64_t](values, order)
 
 
 @cython.cdivision(True)

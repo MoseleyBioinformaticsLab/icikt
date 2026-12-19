@@ -251,6 +251,16 @@ def test_selected_correlations(method) -> None:
     np.testing.assert_array_equal(full.cor, dense.rho.T.ravel())
 
 
+def test_spearman_pairwise_removes_last_tie() -> None:
+    """Use exact inference only for the pairs that retain distinct values."""
+    x = np.array([1, 1, 2, 3, 4])
+    y = np.array([np.nan, 1, 2, 3, 4])
+    result = icikt.cor_fast(x, y, method="spearman", use="pairwise")
+    np.testing.assert_array_equal(result.n_values, [[5, 4], [4, 4]])
+    np.testing.assert_array_equal(result.rho, 1)
+    np.testing.assert_allclose(result.pvalue, [[0, 1 / 12], [1 / 12, 1 / 12]])
+
+
 @pytest.mark.parametrize("method", ["pearson", "spearman"])
 def test_sparse_correlations(method) -> None:
     """A short pair cannot overwrite any other pair's observation count."""

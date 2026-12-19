@@ -45,6 +45,7 @@ from typing import Any, TypeAlias
 import numpy as np
 from numpy.typing import NDArray
 
+from icikt import _moments
 from icikt import _pearson
 from icikt import _validation
 
@@ -73,8 +74,8 @@ def spearman(
     size = x.size
     if size < 3:
         return math.nan, math.nan
-    left, tied_x = _midranks(x)
-    right, tied_y = _midranks(y)
+    left, tied_x = _moments.midranks(x)
+    right, tied_y = _moments.midranks(y)
     if left is None or right is None:
         return math.nan, math.nan
 
@@ -101,17 +102,6 @@ def spearman(
     if alternative == "two-sided":
         probability = min(1.0, 2 * probability)
     return rho, probability
-
-
-def _midranks(values: _Vector) -> tuple[NDArray[np.float64] | None, bool]:
-    """Return centered average ranks and whether any values are tied."""
-    unique, inverse, counts = np.unique(
-        values, return_inverse=True, return_counts=True
-    )
-    if unique.size == 1 or np.isnan(unique[-1]):
-        return None, True
-    ranks = counts.cumsum() - (counts + values.size) / 2
-    return ranks[inverse], unique.size < values.size
 
 
 @functools.cache
