@@ -47,6 +47,7 @@ import numpy as np
 
 cdef enum:
     BLOCK = 16
+    RANK_BLOCK = 512
 
 
 cdef const double NEGLIGIBLE = 2.0 ** -56
@@ -269,6 +270,56 @@ def midranks(sample):
     if width == 4:
         return _midranks[cnp.int32_t](values, order)
     return _midranks[cnp.int64_t](values, order)
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+def rank_products(const double[::1] x, const double[::1] y, bint tied):
+    """Return the rank cross product and optionally the product of the norms.
+
+    Centered rank products are multiples of 1/4 bounded in magnitude by
+    size²/4. A block sums exactly when its length times size² is at most
+    2**53. Use four independent sums per block and compensate for
+    rounding between blocks.
+
+    Untied samples have known norms, so normally return None for their
+    product. If blocks can round, compute the norms in the same order
+    as the cross product to preserve perfect correlations.
+    """
+    cdef:
+        Py_ssize_t size = x.shape[0], end = size - size % 4
+        Py_ssize_t start, stop, i, j
+        double a, b
+        bint norms = tied or RANK_BLOCK * <double>size * size > 2.0 ** 53
+        double[4] cross, left, right
+        _Sum xy = _Sum(0, 0), xx = _Sum(0, 0), yy = _Sum(0, 0)
+
+    if y.shape[0] != size:
+        raise ValueError("x and y must have the same length")
+    with nogil:
+        for start from 0 <= start < end by RANK_BLOCK:
+            stop = min(start + RANK_BLOCK, end)
+            for j in range(4):
+                cross[j] = left[j] = right[j] = 0.0
+            for i in range(start, stop, 4):
+                for j in range(4):
+                    a = x[i + j]
+                    b = y[i + j]
+                    cross[j] += a * b
+                    if norms:
+                        left[j] += a * a
+                        right[j] += b * b
+            _add(&xy, (cross[0] + cross[1]) + (cross[2] + cross[3]))
+            if norms:
+                _add(&xx, (left[0] + left[1]) + (left[2] + left[3]))
+                _add(&yy, (right[0] + right[1]) + (right[2] + right[3]))
+        for i in range(end, size):
+            _add(&xy, x[i] * y[i])
+            if norms:
+                _add(&xx, x[i] * x[i])
+                _add(&yy, y[i] * y[i])
+
+    return xy.value, sqrt(xx.value * yy.value) if norms else None
 
 
 @cython.cdivision(True)

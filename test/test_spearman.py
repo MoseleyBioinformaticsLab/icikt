@@ -99,6 +99,34 @@ def test_midranks_inputs() -> None:
         assert _moments.midranks(values) == (None, True)
 
 
+@pytest.mark.parametrize("size", [3, 4, 511, 512, 513, 514, 515, 1_025])
+def test_rank_products(size: int) -> None:
+    """Check complete and partial blocks against exact doubled ranks."""
+    x = 2 * np.arange(size, dtype=np.int64) - (size - 1)
+    y = np.roll(x, 2)
+    y[:2] = (y[0] + y[1]) // 2
+    left, right = x / 2, y / 2
+    left.flags.writeable = right.flags.writeable = False
+
+    product, norm = _moments.rank_products(left, right, True)
+    assert product == int(x @ y) / 4
+    assert norm == math.sqrt(int(x @ x) * int(y @ y)) / 4
+
+
+def test_long_untied_rank_product() -> None:
+    """Retain the known squared norm when quarter units stop fitting exactly."""
+    size = 500_000
+    ranks = np.arange(size) - (size - 1) / 2
+    product, norm = _moments.rank_products(ranks, ranks, False)
+    assert product == size * (size**2 - 1) / 12
+    assert norm is None
+
+
+def test_rank_product_lengths() -> None:
+    with pytest.raises(ValueError, match="same length"):
+        _moments.rank_products(np.zeros(3), np.zeros(4), False)
+
+
 @pytest.mark.parametrize("size", range(3, 8))
 def test_permutation_distribution(size: int) -> None:
     """Check every attainable distance against direct enumeration."""

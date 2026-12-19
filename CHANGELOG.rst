@@ -743,6 +743,13 @@ Changed
   fell from 237–242 ms to 34–36 ms across two runs. For two vectors of
   100,000 values each, peak traced allocations fell from 7.93 MB to
   3.73 MB.
+- Moved Spearman rank products to a single Cython pass that releases
+  the GIL. Untied pairs use the known sum of squared ranks when each
+  block can sum exactly. Compensated summation reduced rounding error
+  on long vectors. Median ``cor_fast()`` time for 20 features and 64
+  samples with ties and about 20% missing values fell from 34–35 ms to
+  25–27 ms. At 300,000 tied observations the products alone took
+  5–11% longer, with no measurable change in the full comparison.
 
 Removed
 ~~~~~~~

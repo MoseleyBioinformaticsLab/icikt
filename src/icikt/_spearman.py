@@ -79,14 +79,15 @@ def spearman(
     if left is None or right is None:
         return math.nan, math.nan
 
-    product = float(left @ right)
+    tied = tied_x or tied_y
+    product, norm = _moments.rank_products(left, right, tied)
     scale = size * (size**2 - 1) // 6
     tail = alternative
     if alternative == "two-sided":
         tail = "less" if product < 0 else "greater"
 
-    if tied_x or tied_y or size > 1290:
-        rho = product / math.sqrt(float(left @ left) * float(right @ right))
+    if tied or size > 1290:
+        rho = product / (norm if norm is not None else scale / 2)
         rho = min(1.0, max(-1.0, rho))
         tested = rho + (1 - rho) / (scale + 1) if continuity else rho
         probability = _pearson.pvalue(tested, size, tail)
