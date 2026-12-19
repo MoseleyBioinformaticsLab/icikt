@@ -49,6 +49,7 @@ from icikt import _moments
 from icikt import _pearson
 from icikt import _validation
 
+_exact_cdf = functools.cache(_moments.spearman_cdf)
 _Vector: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
 
 
@@ -98,58 +99,8 @@ def spearman(
         if size <= 9:
             probability = _exact_cdf(size)[distance]
         else:
-            probability = _edgeworth(size, distance, scale)
+            probability = _moments.spearman_as89(size, distance)
 
     if alternative == "two-sided":
         probability = min(1.0, 2 * probability)
     return rho, probability
-
-
-@functools.cache
-def _exact_cdf(size: int) -> tuple[float, ...]:
-    """Tabulate cumulative probabilities of the sum of squared rank gaps.
-
-    Each subset of ranks fills the first positions of a permutation.
-    Appending rank j to a prefix of length i shifts its distribution by
-    (i - j) ** 2. The full subset counts every permutation once, without
-    enumerating all size! orders. Only sizes three through nine are used.
-    """
-    width = size * (size**2 - 1) // 3 + 1
-    counts = np.zeros((1 << size, width), dtype=np.int64)
-    counts[0, 0] = 1
-    for subset in range(1, 1 << size):
-        position = subset.bit_count() - 1
-        for rank in range(size):
-            bit = 1 << rank
-            if subset & bit:
-                gap = (position - rank) ** 2
-                counts[subset, gap:] += counts[subset ^ bit, : width - gap]
-    total = math.factorial(size)
-    return tuple(count / total for count in counts[-1].cumsum().tolist())
-
-
-def _edgeworth(size: int, distance: int, scale: int) -> float:
-    """Approximate the inclusive lower tail of the squared rank distance.
-
-    Best and Roberts, Algorithm AS 89 (1975), doi:10.2307/2347111.
-    Distances are even, so the boundary lies one unit above the observed
-    distance. Group the Edgeworth correction by inverse powers of size.
-    """
-    if distance == 2 * scale:
-        return 1.0
-    z = (distance + 1 - scale) * math.sqrt(size - 1) / scale
-    square = z * z
-    first = 0.2274 - 0.0758 * square
-    second = 0.2531 + 0.1033 * square - 0.0879 * square**2 + 0.0072 * square**3
-    third = (
-        0.1745
-        + 0.3932 * square
-        - 0.0151 * square**2
-        - 0.0831 * square**3
-        + 0.0131 * square**4
-        - 0.00046 * square**5
-    )
-    correction = (first + (second + third / size) / size) / size
-    normal = math.erfc(-z / math.sqrt(2)) / 2
-    probability = normal - z * math.exp(-square / 2) * correction
-    return min(1.0, max(0.0, probability))

@@ -127,15 +127,29 @@ def test_rank_product_lengths() -> None:
         _moments.rank_products(np.zeros(3), np.zeros(4), False)
 
 
-@pytest.mark.parametrize("size", range(3, 8))
+@pytest.mark.parametrize("size", range(3, 10))
 def test_permutation_distribution(size: int) -> None:
-    """Check every attainable distance against direct enumeration."""
+    """Check the entire cached distribution against direct enumeration."""
     distances = [
         sum((i - rank) ** 2 for i, rank in enumerate(order))
         for order in itertools.permutations(range(size))
     ]
     expected = np.bincount(distances).cumsum() / math.factorial(size)
-    np.testing.assert_array_equal(_spearman._exact_cdf(size), expected)
+    table = _spearman._exact_cdf(size)
+    np.testing.assert_array_equal(table, expected)
+    assert _spearman._exact_cdf(size) is table
+
+
+def test_spearman_probability_domains() -> None:
+    for size in (2, 10):
+        with pytest.raises(ValueError, match="3 to 9"):
+            _moments.spearman_cdf(size)
+    for size in (9, 1291):
+        with pytest.raises(ValueError, match="10 to 1290"):
+            _moments.spearman_as89(size, 0)
+    for distance in (-2, 1, 332):
+        with pytest.raises(ValueError, match="distance"):
+            _moments.spearman_as89(10, distance)
 
 
 @pytest.mark.parametrize(

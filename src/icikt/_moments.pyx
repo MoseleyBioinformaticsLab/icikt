@@ -34,12 +34,12 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Compute Pearson coefficients, Spearman ranks and Student t probabilities."""
+"""Compute Pearson and Spearman correlations and their probabilities."""
 
 cimport cython
 cimport numpy as cnp
 from libc.math cimport (
-    copysign, exp, fabs, frexp, isfinite, ldexp, log, log1p, NAN, sqrt
+    copysign, erfc, exp, fabs, frexp, isfinite, ldexp, log, log1p, NAN, sqrt
 )
 
 import numpy as np
@@ -48,6 +48,7 @@ import numpy as np
 cdef enum:
     BLOCK = 16
     RANK_BLOCK = 512
+    EXACT_LIMIT = 9
 
 
 cdef const double NEGLIGIBLE = 2.0 ** -56
@@ -320,6 +321,94 @@ def rank_products(const double[::1] x, const double[::1] y, bint tied):
                 _add(&yy, y[i] * y[i])
 
     return xy.value, sqrt(xx.value * yy.value) if norms else None
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+@cython.cdivision(True)
+def spearman_cdf(int size):
+    """Tabulate the exact lower tail of the squared rank distance.
+
+    Half the distance is the sum of the rank gaps over inversions.
+    Swapping an adjacent inverted pair removes its gap from that sum
+    and twice its gap from the squared distance.
+
+    Count permutations of each subset by this half-distance. Appending
+    a rank adds the sum of its gaps to the larger ranks in the subset.
+    Scanning ranks downwards increases this shift by one per larger
+    rank at each step. Track the largest reachable half-distance to
+    skip empty bins. All counts are bounded by 9!. Each even distance
+    shares its cumulative probability with the following odd distance.
+    """
+    cdef:
+        int width, subset, previous, rank, bit, shift, larger, k
+        int total = 1, cumulative = 0
+        int[1 << EXACT_LIMIT] reach
+        cnp.uint32_t[:, ::1] counts
+        object probability
+
+    if not 3 <= size <= EXACT_LIMIT:
+        raise ValueError("exact Spearman probabilities require 3 to 9 ranks")
+    width = size * (size * size - 1) // 6 + 1
+    counts = np.zeros((1 << size, width), dtype=np.uint32)
+    counts[0, 0] = 1
+    reach[0] = 0
+    with nogil:
+        for subset in range(1, 1 << size):
+            larger = shift = 0
+            reach[subset] = 0
+            for rank in range(size - 1, -1, -1):
+                bit = 1 << rank
+                if subset & bit:
+                    previous = subset ^ bit
+                    for k in range(reach[previous] + 1):
+                        counts[subset, k + shift] += counts[previous, k]
+                    reach[subset] = max(reach[subset], reach[previous] + shift)
+                    larger += 1
+                shift += larger
+        for k in range(2, size + 1):
+            total *= k
+
+    probabilities = []
+    for k in range(width):
+        cumulative += counts[(1 << size) - 1, k]
+        probability = cumulative / <double>total
+        probabilities.append(probability)
+        if k + 1 < width:
+            probabilities.append(probability)
+    return tuple(probabilities)
+
+
+@cython.cdivision(True)
+def spearman_as89(int size, int distance):
+    """Approximate the inclusive lower tail of the squared rank distance.
+
+    Best and Roberts, Algorithm AS 89 (1975), doi:10.2307/2347111.
+    Distances are even, so the boundary lies one unit above the observed
+    distance. Evaluate the Edgeworth polynomials in Horner form.
+    """
+    cdef:
+        double scale, z, q, first, second, third
+        double correction, normal, probability
+
+    if not EXACT_LIMIT < size <= 1290:
+        raise ValueError("AS 89 requires 10 to 1290 ranks")
+    scale = size * (<double>size * size - 1) / 6
+    if not 0 <= distance <= 2 * scale or distance % 2:
+        raise ValueError("invalid squared rank distance")
+    if distance == 2 * scale:
+        return 1.0
+    with nogil:
+        z = (distance + 1.0 - scale) * sqrt(size - 1) / scale
+        q = z * z
+        first = 0.2274 - 0.0758 * q
+        second = 0.2531 + q * (0.1033 + q * (-0.0879 + q * 0.0072))
+        third = -0.0831 + q * (0.0131 - q * 0.00046)
+        third = 0.1745 + q * (0.3932 + q * (-0.0151 + q * third))
+        correction = (first + (second + third / size) / size) / size
+        normal = erfc(-z / sqrt(2.0)) / 2
+        probability = normal - z * exp(-q / 2) * correction
+    return min(1.0, max(0.0, probability))
 
 
 @cython.cdivision(True)

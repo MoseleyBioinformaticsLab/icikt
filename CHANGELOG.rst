@@ -750,6 +750,16 @@ Changed
   samples with ties and about 20% missing values fell from 34–35 ms to
   25–27 ms. At 300,000 tied observations the products alone took
   5–11% longer, with no measurable change in the full comparison.
+- Moved exact Spearman probabilities and the AS 89 approximation for
+  untied samples to Cython. The exact calculation skips unreachable
+  distances and caches the resulting table as before. Verified every
+  entry against all permutations for three through nine observations.
+  Building the nine-observation table took 76 µs instead of 2.9–3.2 ms,
+  with peak traced allocations down from 1.01 MB to 0.26 MB. Cached
+  lookups still took about 0.1 µs. AS 89 now evaluates its polynomials
+  in Horner form. This changed p-values by at most 2.8e-17 in the
+  benchmark suite. With 20 features and 32 untied samples, median
+  ``cor_fast()`` time fell from 4.9–5.9 ms to 4.0–4.4 ms.
 
 Removed
 ~~~~~~~
