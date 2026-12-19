@@ -192,17 +192,8 @@ def pairwise_completeness(
     first, second = _selection.column_pairs(
         size, include_only, include_diagonal=True, labels=labels
     )
-    mask = np.ascontiguousarray(missing_value_mask(values, global_na).T)
-    columns = [
-        int.from_bytes(row, "little") for row in np.packbits(mask, axis=1)
-    ]
-    counts = np.fromiter(
-        (
-            (columns[i] | columns[j]).bit_count()
-            for i, j in zip(first, second, strict=True)
-        ),
-        dtype=np.intp,
-        count=first.size,
+    counts = _extension.missing_counts(
+        missing_value_mask(values, global_na), first, second
     )
     fractions = (
         (features - counts) / features

@@ -815,6 +815,15 @@ Changed
   to a peak of 1.90 MB and ran 4% faster in a repeat benchmark.
   Filtering alone took 7% longer than the previous pairwise filter
   on those nearly complete vectors.
+- Moved missing-feature counts for ``pairwise_completeness()`` into
+  Cython. Small selections can scan the requested columns directly.
+  Larger selections reuse packed masks and count missing features
+  in groups of 64. On a row-major matrix with 6,887 features, 96
+  samples and 20% missing values, median time for all pairs fell
+  from 5.05 ms to 1.72 ms in a repeat benchmark. Peak traced
+  allocations fell from 1.40 MB to 0.86 MB. With 100,000 features
+  and four samples, packing a contiguous transpose increased the
+  peak from 801 KB to 858 KB while cutting run time by 15%.
 
 Removed
 ~~~~~~~

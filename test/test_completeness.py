@@ -43,6 +43,7 @@ import pandas as pd
 import pytest
 
 import icikt
+from icikt import _masking
 
 pytestmark = pytest.mark.filterwarnings("error")
 
@@ -83,6 +84,54 @@ def test_counts_on_strided_input(features: int) -> None:
             assert result.missingness[i, j] == count
             assert result.completeness[i, j] == (features - count) / features
     np.testing.assert_array_equal(values, original)
+
+
+@pytest.mark.parametrize("features", [0, 1, 7, 8, 63, 64, 65, 127, 129])
+@pytest.mark.parametrize("order", ["C", "F"])
+def test_packed_counts(features: int, order: str) -> None:
+    """Padding must contribute nothing, including after a full 64-bit word."""
+    rng = np.random.default_rng(features)
+    mask = np.array(rng.random((features, 10)) < 0.25, order=order)
+    mask[:, 0] = True
+    mask[:, 1] = False
+    mask.flags.writeable = False
+    first, second = np.triu_indices(mask.shape[1])
+    expected = np.count_nonzero(mask[:, first] | mask[:, second], axis=0)
+    counts = _masking.missing_counts(mask, first, second)
+    np.testing.assert_array_equal(counts, expected, strict=True)
+
+
+def test_sparse_counts() -> None:
+    """A direct scan must respect strides and the requested pair order."""
+    data = np.ones((130, 24))
+    data[::2, 0] = 0
+    data[::3, 4] = 0
+    data[::5, 8] = 0
+    values = data[::-1, ::2]
+    table = icikt.pairwise_completeness(
+        values, include_only=([4, 2, 4], [4, 0, 2]), return_matrix=False
+    )
+    assert table.s1 == (0, 2, 4)
+    assert table.s2 == (2, 4, 4)
+    missing = values == 0
+    expected = np.count_nonzero(
+        missing[:, table.s1] | missing[:, table.s2], axis=0
+    )
+    np.testing.assert_array_equal(table.missingness, expected, strict=True)
+
+
+def test_missing_counts_validation() -> None:
+    mask = np.zeros((3, 4), dtype=bool)
+    index = np.array([0], dtype=np.intp)
+    for invalid in (mask[:, 0], mask.astype(int)):
+        with pytest.raises(ValueError, match="boolean mask"):
+            _masking.missing_counts(invalid, index, index)
+    with pytest.raises(ValueError, match="same length"):
+        _masking.missing_counts(mask, index, index[:0])
+    with pytest.raises(IndexError, match="out of bounds"):
+        _masking.missing_counts(mask, index - 1, index)
+    with pytest.raises(IndexError, match="out of bounds"):
+        _masking.missing_counts(mask, index, index + 4)
 
 
 def test_long_table_across_byte_boundary() -> None:

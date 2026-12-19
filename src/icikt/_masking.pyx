@@ -39,7 +39,8 @@
 cimport cython
 cimport numpy as cnp
 from libc.math cimport isfinite, isinf, isnan
-from libc.string cimport memcmp
+from libc.stdint cimport uint64_t
+from libc.string cimport memcmp, memcpy
 
 import numpy as np
 
@@ -504,3 +505,158 @@ def complete_pair(
                 x, y, flags, <float *>left.data, <float *>right.data, count
             )
     return left, right
+
+
+cdef inline int _popcount(uint64_t word) noexcept nogil:
+    """Count set bits in a 64-bit word.
+
+    Args:
+        word: Union of two samples' missing flags for up to 64 features.
+
+    Returns:
+        Number of missing features, from zero through 64.
+
+    Notes:
+        Sum adjacent bits in groups of two, four and eight. Multiplying
+        by a word of repeated ones adds the eight byte counts into the
+        high byte without requiring a processor-specific instruction.
+    """
+    word -= (word >> 1) & <uint64_t>0x5555555555555555
+    word = (
+        (word & <uint64_t>0x3333333333333333)
+        + ((word >> 2) & <uint64_t>0x3333333333333333)
+    )
+    word = (word + (word >> 4)) & <uint64_t>0x0f0f0f0f0f0f0f0f
+    return (word * <uint64_t>0x0101010101010101) >> 56
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+@cython.cdivision(True)
+cdef cnp.ndarray _pack_rows(const cnp.npy_bool[:, ::1] mask):
+    """Pack eight feature rows at a time without transposing the mask.
+
+    Args:
+        mask: Row-major missing flags with one column per sample.
+
+    Returns:
+        One contiguous row of bytes per sample, padded with zero bits
+        to a multiple of 64 features.
+
+    Raises:
+        MemoryError: If the packed mask cannot be allocated.
+    """
+    cdef:
+        Py_ssize_t n = mask.shape[0], samples = mask.shape[1]
+        Py_ssize_t i, j, k, limit = n - n % 8
+        Py_ssize_t words = n // 64 + (n % 64 != 0)
+        cnp.uint8_t byte
+        cnp.ndarray packed = np.zeros((samples, words * 8), dtype=np.uint8)
+        cnp.uint8_t[:, ::1] out = packed
+
+    with nogil:
+        for i in range(0, limit, 8):
+            for j in range(samples):
+                byte = 0
+                for k in range(8):
+                    byte |= (mask[i + k, j] != 0) << k
+                out[j, i // 8] = byte
+        if limit < n:
+            for j in range(samples):
+                byte = 0
+                for k in range(n - limit):
+                    byte |= (mask[limit + k, j] != 0) << k
+                out[j, limit // 8] = byte
+    return packed
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+def missing_counts(
+    cnp.ndarray mask not None,
+    const cnp.intp_t[:] first not None,
+    const cnp.intp_t[:] second not None,
+):
+    """Count features missing in either sample of each selected pair.
+
+    Args:
+        mask: Boolean feature-by-sample matrix. True indicates missing.
+        first: Zero-based indices of the first samples.
+        second: Corresponding indices of the second samples.
+
+    Returns:
+        An array of integer counts in pair order. A feature missing
+        from both samples counts once, including on the diagonal.
+
+    Raises:
+        TypeError: If the inputs are not arrays or compatible buffers.
+        ValueError: If the mask is not a boolean matrix, the index
+            vectors have incompatible types or their lengths differ.
+        IndexError: If a sample position is outside the matrix.
+        MemoryError: If the counts or packed mask cannot be allocated.
+
+    Notes:
+        Scan the selected columns directly for small selections. Limit
+        repeated strided scans on wide matrices. Otherwise pack each
+        sample once and count the union in 64-bit words. Copy words into
+        local variables to support unaligned rows and a final partial
+        word. Bit order does not affect the number of set bits.
+
+    Examples:
+        >>> import numpy as np
+        >>> from icikt import _masking
+        >>> mask = np.array([[True, True], [False, True], [False, False]])
+        >>> pairs = np.array([[0, 0], [1, 0]], dtype=np.intp)
+        >>> _masking.missing_counts(mask, *pairs).tolist()
+        [2, 1]
+    """
+    cdef:
+        Py_ssize_t i, j, a, b, total, width = 0, limit = 0
+        Py_ssize_t pairs = first.shape[0]
+        const cnp.npy_bool[:, :] flags
+        const cnp.uint8_t[:, ::1] packed
+        cnp.intp_t[::1] counts
+        uint64_t x, y
+        bint direct
+
+    if mask.ndim != 2 or cnp.PyArray_TYPE(mask) != cnp.NPY_BOOL:
+        raise ValueError("expected a two-dimensional boolean mask")
+    if pairs != second.shape[0]:
+        raise ValueError("sample index vectors must have the same length")
+
+    flags = mask
+    result = np.empty(pairs, dtype=np.intp)
+    counts = result
+    direct = pairs <= flags.shape[1] // 4 and (
+        pairs <= 4 or cnp.PyArray_ISFORTRAN(mask)
+    )
+    if not direct:
+        if cnp.PyArray_ISCONTIGUOUS(mask) and flags.shape[1] >= 8:
+            packed = _pack_rows(mask)
+        else:
+            columns = np.ascontiguousarray(np.asarray(mask).T)
+            packed = np.packbits(columns, axis=1)
+        width = packed.shape[1]
+        limit = width - width % 8
+
+    with nogil:
+        for i in range(pairs):
+            a, b = first[i], second[i]
+            if a < 0 or a >= flags.shape[1] or b < 0 or b >= flags.shape[1]:
+                raise IndexError("sample index out of bounds")
+            total = 0
+            if direct:
+                for j in range(flags.shape[0]):
+                    total += (flags[j, a] | flags[j, b]) != 0
+            else:
+                for j in range(0, limit, 8):
+                    memcpy(&x, &packed[a, j], 8)
+                    memcpy(&y, &packed[b, j], 8)
+                    total += _popcount(x | y)
+                if limit < width:
+                    x = y = 0
+                    memcpy(&x, &packed[a, limit], width - limit)
+                    memcpy(&y, &packed[b, limit], width - limit)
+                    total += _popcount(x | y)
+            counts[i] = total
+    return result
