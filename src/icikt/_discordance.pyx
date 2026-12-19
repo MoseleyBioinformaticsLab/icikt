@@ -50,7 +50,23 @@ cdef struct _Ties:
 
 @cython.cdivision(True)
 cdef inline void _add_group(_Ties *ties, int64_t size) noexcept nogil:
-    """Add a group of ``size`` tied features to the tie statistics."""
+    """Accumulate the contribution of one tie group to Kendall's variance.
+
+    Args:
+        ties: Pointer to the initialized totals for one sample.
+        size: Number of features in the group. Zero and one contribute
+            nothing.
+
+    Returns:
+        No value. Updates the pair count and both variance sums in place.
+
+    Notes:
+        For a group of size ``t``, the pair count increases by
+        ``t * (t - 1) / 2``. The two floating-point sums increase by
+        ``t * (t - 1) * (2 * t + 5)`` and ``t * (t - 1) * (t - 2)``.
+        The caller must keep the undivided pair product and the running
+        count within the signed 64-bit range. Overflow is unchecked.
+    """
     ties.pairs += size * (size - 1) // 2
     ties.term += <double>size * (size - 1) * (2 * size + 5)
     ties.triples += <double>size * (size - 1) * (size - 2)
@@ -60,10 +76,24 @@ cdef inline void _add_group(_Ties *ties, int64_t size) noexcept nogil:
 @cython.wraparound(False)
 @cython.initializedcheck(False)
 cdef tuple _missing_first_order(const double[:] values):
-    """Return a sort order with the NaNs first, and the number of NaNs.
+    """Order features by value with missing observations first.
 
-    Only the observed values are sorted, because NumPy's fastest sort
-    slows down for arrays containing NaN. Ties are in arbitrary order.
+    Args:
+        values: One-dimensional float64 buffer for one sample. Strides
+            and read-only buffers are supported.
+
+    Returns:
+        A pair ``(order, missing)``. The first ``missing`` entries of
+        the contiguous ``intp`` index vector give the positions of NaNs
+        in input order. The remaining indices sort observed values in
+        ascending order, with arbitrary order within ties.
+
+    Raises:
+        MemoryError: If the sort or its temporary arrays exhaust memory.
+
+    Notes:
+        Sorting only observed values avoids NumPy's slower sort for
+        arrays containing NaNs. A complete sample needs no index mapping.
     """
     cdef:
         Py_ssize_t size = values.shape[0], missing = 0, i, j = 0, k = 0
@@ -96,42 +126,60 @@ cdef tuple _missing_first_order(const double[:] values):
 @cython.wraparound(False)
 @cython.initializedcheck(False)
 def pair_statistics(const double[:] x, const double[:] y):
-    """Count the feature pairs that two samples tie or order oppositely.
+    """Count discordant pairs and ties between two samples.
 
-    NaN marks a missing value. The missing values of a sample tie with
-    each other below every observed value. The features are sorted by
-    ``y`` and numbered by runs of equal ``y``, then sorted by ``x``. In
-    that order, each run of equal ``x`` is compared with all earlier runs
-    at once. A Fenwick tree over the ``y`` ranks counts the earlier
-    features whose rank is at most the feature's own, and the remaining
-    earlier features are discordant with it. A run joins the tree only
-    after all of its features have been compared, so ``x`` ties are never
-    counted. Equal ``y`` ranks fall within the counted prefix, so ``y``
-    ties are not counted either. Within a run, a counter per ``y`` rank
-    finds the pairs tied in both samples, so neither sort needs to be
-    stable. Both sorts put missing values first, so the missing x
-    positions within the missing y prefix identify jointly missing
-    features. The sort orders are gathered into contiguous arrays before
-    the tree is used, which keeps memory access sequential where
-    possible. Time is ``O(n log n)`` and extra space ``O(n)`` for ``n``
-    features.
+    NaNs in a sample tie below every observed value, including negative
+    infinity. A feature missing in either sample still contributes to
+    pair counts.
 
     Args:
-        x: Values of the first sample.
-        y: Values of the second sample for the same features.
+        x: One-dimensional native float64 buffer with one value per
+            feature. May be strided or read-only.
+        y: Buffer with the same format, length and feature order as ``x``.
 
     Returns:
-        The numbers of discordant pairs and of pairs tied in ``x``, in
-        ``y``, and in both. Then the sums over tie groups of ``t``
-        features of ``t * (t - 1) * (2 * t + 5)`` for ``x`` and ``y`` and
-        of ``t * (t - 1) * (t - 2)`` for ``x`` and ``y``. The pair counts
-        are exact for up to about three billion features. The sums are
-        doubles. The final count is the number of features observed
-        in both samples.
+        A nine-element tuple. The first four entries count pairs and
+        are exact up to about three billion features. The next four
+        are double-precision sums over tie groups of size ``t``.
+
+        * ``[0]`` counts discordant pairs.
+        * ``[1]`` and ``[2]`` count ties in ``x`` and ``y``, respectively.
+          Each includes the pairs tied in both samples.
+        * ``[3]`` counts pairs tied in both samples.
+        * ``[4]`` and ``[5]`` sum ``t * (t - 1) * (2 * t + 5)`` for
+          ``x`` and ``y``, respectively.
+        * ``[6]`` and ``[7]`` sum ``t * (t - 1) * (t - 2)`` in the same
+          order.
+        * ``[8]`` counts individual features observed in both samples.
 
     Raises:
-        ValueError: If the samples differ in length. Cython also raises
-            it for arrays that do not hold native float64 values.
+        TypeError: If a sample does not support the buffer protocol.
+        ValueError: If the lengths differ or a buffer has the wrong
+            dimension, dtype or byte order.
+        MemoryError: If the working arrays cannot be allocated.
+
+    Notes:
+        Assign a rank to each distinct ``y`` value, then visit features
+        in ascending ``x`` order. A Fenwick tree counts earlier features
+        with ``y`` rank at most the current rank. The remaining earlier
+        features are discordant. Insert a whole group of equal ``x``
+        values only after querying every member, so ties in either
+        sample never count as discordances.
+
+        Within each group, a counter per rank finds joint ties without
+        stable sorting. Both sorts place NaNs first, so the overlap of
+        their missing prefixes gives the jointly missing feature count.
+        Gathering values and ranks into contiguous arrays before the
+        scan improves locality. For ``n`` features the calculation takes
+        ``O(n log n)`` time and ``O(n)`` extra space.
+
+    Examples:
+        >>> import numpy as np
+        >>> from icikt import _discordance
+        >>> x = np.array([np.nan, np.nan, 1.0, 2.0])
+        >>> y = np.array([0.0, 0.0, 2.0, 1.0])
+        >>> _discordance.pair_statistics(x, y)
+        (1, 1, 1, 1, 18.0, 18.0, 0.0, 0.0, 2)
     """
     cdef:
         Py_ssize_t size = x.shape[0], y_missing, x_missing, start = 0
@@ -219,32 +267,43 @@ def pair_statistics(const double[:] x, const double[:] y):
 @cython.initializedcheck(False)
 @cython.cdivision(True)
 def discordant_cdf(int64_t size, int64_t count):
-    """Return the chance of at most ``count`` discordant pairs.
-
-    Two independent samples without ties order their ``size`` features
-    in one of ``size!`` equally likely relative orders, and the discordant
-    pairs are the inversions of that order. Adding a feature to the end
-    adds 0 to ``j - 1`` inversions with equal chance, where ``j`` counts
-    the features so far. Each step therefore averages ``j`` shifted copies
-    of the previous distribution, as a window sum over its running sum.
-    The distribution is symmetric, so a ``count`` above half of the pairs
-    uses the complement of the opposite tail. Only the first ``k + 1``
-    probabilities are kept, where ``k`` is ``count`` or the opposite
-    tail's bound, and the first features cannot reach all of them. Time
-    is ``O(size k)`` and extra space ``O(k)``, so both grow with the cube
-    and square of ``size`` near the middle of the distribution.
+    """Compute the exact lower tail of the discordant pair count.
 
     Args:
-        size: Number of features.
-        count: Number of discordant pairs.
+        size: Number of features in each of two independent samples
+            without ties.
+        count: Inclusive upper bound on the number of discordant pairs.
 
     Returns:
-        The probability in double precision. Values below the smallest
-        positive double become zero.
+        The probability of at most ``count`` discordances under a
+        uniform random permutation. It is zero for negative bounds and
+        one for bounds at or above ``size * (size - 1) / 2``. Very small
+        probabilities can underflow to zero in double precision.
 
     Raises:
+        TypeError: If an argument cannot be converted to an integer.
         ValueError: If ``size`` is negative.
-        OverflowError: If the number of pairs exceeds the int64 range.
+        OverflowError: If an argument or the total number of pairs
+            exceeds the signed 64-bit range.
+        MemoryError: If the probability array cannot be allocated.
+
+    Notes:
+        Discordances are inversions in the relative order of the samples.
+        Inserting feature ``j`` at a uniformly chosen position adds zero
+        through ``j - 1`` inversions with equal probability. Differences
+        of prefix sums give the moving averages of the previous
+        probability mass function in place.
+
+        Symmetry gives the upper tail from the lower tail through
+        ``total - count - 1``, where ``total`` is the number of pairs.
+        For the chosen bound ``k``, keeping only reachable counts through
+        ``k`` takes ``O(size * (k + 1))`` time and ``O(k + 1)`` space.
+        Near the midpoint these grow cubically and quadratically in ``size``.
+
+    Examples:
+        >>> from icikt import _discordance
+        >>> _discordance.discordant_cdf(3, 1)
+        0.5
     """
     cdef:
         int64_t total, reach, j, i

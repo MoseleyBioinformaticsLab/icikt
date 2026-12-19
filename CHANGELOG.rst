@@ -760,6 +760,9 @@ Changed
   in Horner form. This changed p-values by at most 2.8e-17 in the
   benchmark suite. With 20 features and 32 untied samples, median
   ``cor_fast()`` time fell from 4.9–5.9 ms to 4.0–4.4 ms.
+- Expanded the Google-style docstrings for all Cython functions to
+  describe input requirements, return values, error conditions and
+  numerical methods. Added examples for each Python-callable function.
 
 Removed
 ~~~~~~~

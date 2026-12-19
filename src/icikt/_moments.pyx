@@ -60,7 +60,20 @@ cdef struct _Sum:
 
 
 cdef inline void _add(_Sum *total, double term) noexcept nogil:
-    """Add a term with Kahan compensation."""
+    """Add one term to a running sum with Kahan compensation.
+
+    Args:
+        total: Pointer to the accumulator. Initialize both fields to
+            zero before the first addition.
+        term: Next value or block subtotal to add.
+
+    Returns:
+        No value. Updates ``total.value`` and ``total.error`` in place.
+
+    Notes:
+        The next addition subtracts the rounding error saved by this
+        one. Read ``total.value`` directly after the final addition.
+    """
     cdef double adjusted = term - total.error
     cdef double updated = total.value + adjusted
     total.error = (updated - total.value) - adjusted
@@ -77,11 +90,27 @@ cdef struct _Center:
 @cython.wraparound(False)
 @cython.cdivision(True)
 cdef _Center _center(const double[:] values) noexcept nogil:
-    """Keep the mean relative to a scaled observation to retain small gaps.
+    """Compute a scaled mean relative to the first observation.
 
-    Clamp the power of two to a normal double. Even the smallest subnormal
-    then scales to at least 2**-51 if it is the largest magnitude, and the
-    largest finite double scales below four.
+    Args:
+        values: Nonempty, one-dimensional float64 sample. The caller
+            must check the length before the unchecked first access.
+
+    Returns:
+        A ``_Center`` whose ``origin`` is the scaled first observation
+        and whose ``mean`` is the mean offset from that origin. A zero
+        ``scale`` signals that the sample contains a NaN or infinity.
+
+    Notes:
+        Center each observation ``v`` as ``(v * scale - origin) - mean``.
+        Subtracting the origin first preserves small differences between
+        large values. Sum the offsets in blocks with Kahan compensation
+        between blocks.
+
+        Clamp the power-of-two scale to the range of normal doubles.
+        The largest absolute scaled value then stays below four, and
+        even the smallest subnormal reaches ``2**-51`` when it is the
+        largest magnitude in the sample.
     """
     cdef:
         Py_ssize_t i, start, size = values.shape[0]
@@ -108,10 +137,23 @@ cdef _Center _center(const double[:] values) noexcept nogil:
 @cython.wraparound(False)
 @cython.cdivision(True)
 cdef double _coefficient(const double[:] x, const double[:] y) noexcept nogil:
-    """Accumulate both sums of squares and the cross product in one pass.
+    """Compute Pearson's correlation for a pair of validated buffers.
 
-    Near either endpoint, half the squared distance between unit vectors
-    gives the gap from perfect correlation without subtracting large sums.
+    Args:
+        x: One-dimensional float64 sample with at least three values.
+        y: Float64 sample paired elementwise with ``x``. The caller must
+            ensure equal lengths because the loop omits bounds checks.
+
+    Returns:
+        The signed correlation coefficient, or NaN if either sample is
+        constant or contains a NaN or infinity.
+
+    Notes:
+        After centering, accumulate both sums of squares and the cross
+        product in one pass with compensation between blocks. When
+        ``abs(r) > 0.75``, normalize the two vectors and reverse the sign
+        of the second for negative correlations. Half their squared
+        distance gives ``1 - abs(r)`` without subtracting large sums.
     """
     cdef:
         Py_ssize_t i, start, size = x.shape[0]
@@ -154,11 +196,34 @@ cdef double _coefficient(const double[:] x, const double[:] y) noexcept nogil:
 
 
 def pearson(const double[:] x, const double[:] y):
-    """Return the correlation of two equal-length float64 vectors.
+    """Compute Pearson's correlation without modifying either sample.
 
-    Leave both samples unchanged. Return NaN for constant or nonfinite
-    samples and for fewer than three observations. The calculation takes
-    linear time and constant extra space.
+    Args:
+        x: One-dimensional native float64 buffer with one value per
+            observation. May be strided or read-only.
+        y: Buffer with the same format, length and observation order as
+            ``x``.
+
+    Returns:
+        The Pearson coefficient as a float. Returns NaN for fewer than
+        three pairs, a constant sample or any NaN or infinity. No
+        observations are dropped.
+
+    Raises:
+        TypeError: If a sample does not support the buffer protocol.
+        ValueError: If the lengths differ or a buffer has the wrong
+            dimension, dtype or byte order.
+
+    Notes:
+        The calculation releases the GIL and takes linear time and
+        constant extra space, including for strided inputs.
+
+    Examples:
+        >>> import numpy as np
+        >>> from icikt import _moments
+        >>> x = np.array([1.0, 2.0, 3.0])
+        >>> _moments.pearson(x, x[::-1])
+        -1.0
     """
     cdef double rho
     if x.shape[0] != y.shape[0]:
@@ -187,7 +252,28 @@ ctypedef fused _Number:
 @cython.boundscheck(False)
 @cython.wraparound(False)
 cdef tuple _midranks(const _Number[:] values, const cnp.intp_t[::1] order):
-    """Scatter the centered mean of each run of equal ranks to its positions."""
+    """Assign centered average ranks to observations in their original order.
+
+    Args:
+        values: One-dimensional native numeric sample with at least
+            two observations.
+        order: Contiguous ``intp`` permutation of the sample indices in
+            ascending value order, with NaNs last. The caller must supply
+            a full permutation because index accesses are unchecked.
+
+    Returns:
+        A pair ``(ranks, tied)`` containing a new contiguous float64
+        vector and a flag indicating any repeated value. A constant
+        sample or any NaN gives ``(None, True)``.
+
+    Raises:
+        MemoryError: If the rank vector cannot be allocated.
+
+    Notes:
+        A run occupying sorted positions ``[start, stop)`` receives
+        ``(start + stop - size) / 2``. This subtracts the sample's mean
+        rank directly, without a second pass over the output.
+    """
     cdef:
         Py_ssize_t size = values.shape[0], start = 0, stop, i
         _Number value, last = values[order[size - 1]]
@@ -218,13 +304,36 @@ cdef tuple _midranks(const _Number[:] values, const cnp.intp_t[::1] order):
 
 
 def midranks(sample):
-    """Return centered average ranks and whether any observations tie.
+    """Rank one sample using centered average ranks for ties.
 
-    Sort the indices and assign each run of equal values its average
-    rank minus the sample mean rank. NumPy's stable sort is faster for
-    one- and two-byte integers. Only float16 needs widening to float32.
-    Constant samples and samples containing NaN have no ranks. Time is
-    O(n log n) and extra space O(n).
+    Args:
+        sample: One-dimensional array-like of integers or floats.
+            Infinities sort normally and signed zeros tie.
+
+    Returns:
+        A pair ``(ranks, tied)``. The contiguous float64 vector holds
+        each observation's average rank minus ``(n + 1) / 2``, using
+        one-based ranks in input order. The flag is true if any values
+        tie. The result is ``(None, True)`` if the sample has fewer
+        than two values, is constant or contains any NaN.
+
+    Raises:
+        ValueError: If the sample is not one-dimensional or its NumPy
+            dtype is neither integer nor floating point.
+        MemoryError: If the sort or the rank vector exhausts memory.
+
+    Notes:
+        Compare values in their original precision to preserve distinct
+        large integers and extended-precision floats. Only float16 needs
+        widening to float32. Use NumPy's faster stable sort for one- and
+        two-byte integers. Ranking ``n`` observations takes ``O(n log n)``
+        time and ``O(n)`` extra space.
+
+    Examples:
+        >>> from icikt import _moments
+        >>> ranks, tied = _moments.midranks([3, 1, 1, 5])
+        >>> ranks.tolist(), tied
+        ([0.5, -1.0, -1.0, 1.5], True)
     """
     cdef:
         cnp.ndarray values = np.asarray(sample)
@@ -276,16 +385,43 @@ def midranks(sample):
 @cython.boundscheck(False)
 @cython.wraparound(False)
 def rank_products(const double[::1] x, const double[::1] y, bint tied):
-    """Return the rank cross product and optionally the product of the norms.
+    """Compute the numerator and optional denominator of Spearman's rho.
 
-    Centered rank products are multiples of 1/4 bounded in magnitude by
-    size²/4. A block sums exactly when its length times size² is at most
-    2**53. Use four independent sums per block and compensate for
-    rounding between blocks.
+    Args:
+        x: Contiguous one-dimensional native float64 buffer of centered
+            midranks in observation order.
+        y: Centered midranks for the same observations in the same
+            format and order as ``x``.
+        tied: Whether either sample has ties. The caller supplies this
+            flag because the loop does not check for repeated ranks.
 
-    Untied samples have known norms, so normally return None for their
-    product. If blocks can round, compute the norms in the same order
-    as the cross product to preserve perfect correlations.
+    Returns:
+        A pair ``(product, norm)``. The first value is the dot product
+        of the rank vectors. The second is the product of their Euclidean
+        norms, or ``None`` when the caller can use the untied formula
+        ``n * (n**2 - 1) / 12`` for ``n`` observations.
+
+    Raises:
+        TypeError: If a sample does not support the buffer protocol.
+        ValueError: If the lengths differ or a buffer is noncontiguous
+            or has the wrong dimension, dtype or byte order.
+
+    Notes:
+        Centered rank products are multiples of one quarter bounded in
+        magnitude by ``n**2 / 4``. A block sums exactly when its length
+        times ``n**2`` is at most ``2**53``. Use four independent sums
+        per block and compensate for rounding between blocks.
+
+        Skip the norms only for untied samples that satisfy this bound.
+        Otherwise, sum the squares in the same order as the cross product
+        to preserve perfect correlations.
+
+    Examples:
+        >>> import numpy as np
+        >>> from icikt import _moments
+        >>> ranks = np.array([-1.0, 0.0, 1.0])
+        >>> _moments.rank_products(ranks, -ranks, False)
+        (-2.0, None)
     """
     cdef:
         Py_ssize_t size = x.shape[0], end = size - size % 4
@@ -327,18 +463,40 @@ def rank_products(const double[::1] x, const double[::1] y, bint tied):
 @cython.wraparound(False)
 @cython.cdivision(True)
 def spearman_cdf(int size):
-    """Tabulate the exact lower tail of the squared rank distance.
+    """Tabulate the exact lower tail of Spearman's squared rank distance.
 
-    Half the distance is the sum of the rank gaps over inversions.
-    Swapping an adjacent inverted pair removes its gap from that sum
-    and twice its gap from the squared distance.
+    Args:
+        size: Number of paired observations without ties, from 3 to 9
+            inclusive.
 
-    Count permutations of each subset by this half-distance. Appending
-    a rank adds the sum of its gaps to the larger ranks in the subset.
-    Scanning ranks downwards increases this shift by one per larger
-    rank at each step. Track the largest reachable half-distance to
-    skip empty bins. All counts are bounded by 9!. Each even distance
-    shares its cumulative probability with the following odd distance.
+    Returns:
+        A tuple of probabilities indexed by integer distance ``d`` from
+        zero through ``size * (size**2 - 1) / 3``. Entry ``d`` is the
+        probability that the sum of squared rank differences is at most
+        ``d`` under a uniform random permutation. Only even distances
+        occur, so each odd index repeats the preceding probability.
+
+    Raises:
+        TypeError: If ``size`` cannot be converted to an integer.
+        ValueError: If ``size`` is outside the supported range.
+        OverflowError: If ``size`` does not fit in a C ``int``.
+        MemoryError: If the permutation counts cannot be allocated.
+
+    Notes:
+        Half the distance is the sum of the rank gaps over inversions.
+        Swapping an adjacent inverted pair removes its gap from that sum
+        and twice its gap from the squared distance.
+
+        Count permutations of each subset by half-distance. Appending
+        a rank adds the sum of its gaps to the larger ranks in the subset.
+        Scanning ranks downwards increases this shift by one per larger
+        rank at each step. Track the largest reachable half-distance to
+        skip empty bins. All counts are bounded by ``9!``.
+
+    Examples:
+        >>> from icikt import _moments
+        >>> _moments.spearman_cdf(3)[2:4]
+        (0.5, 0.5)
     """
     cdef:
         int width, subset, previous, rank, bit, shift, larger, k
@@ -381,11 +539,39 @@ def spearman_cdf(int size):
 
 @cython.cdivision(True)
 def spearman_as89(int size, int distance):
-    """Approximate the inclusive lower tail of the squared rank distance.
+    """Approximate the lower tail of Spearman's squared rank distance.
 
-    Best and Roberts, Algorithm AS 89 (1975), doi:10.2307/2347111.
-    Distances are even, so the boundary lies one unit above the observed
-    distance. Evaluate the Edgeworth polynomials in Horner form.
+    Args:
+        size: Number of paired observations without ties, from 10 to
+            1290 inclusive.
+        distance: Sum of squared differences between paired ranks. Must
+            be even and between zero and ``size * (size**2 - 1) / 3``
+            inclusive.
+
+    Returns:
+        The approximate probability of a distance at most ``distance``
+        under a uniform random permutation, clipped to ``[0, 1]``. The
+        maximum distance gives exactly one.
+
+    Raises:
+        TypeError: If an argument cannot be converted to an integer.
+        ValueError: If ``size`` is outside the supported range or
+            ``distance`` is odd or outside the range for that sample size.
+        OverflowError: If an argument does not fit in a C ``int``.
+
+    Notes:
+        Algorithm AS 89 uses an Edgeworth expansion about the normal
+        distribution. Evaluate the polynomials in Horner form. Since
+        distances are even, the continuity correction for the inclusive
+        tail places the boundary at ``distance + 1``.
+
+    References:
+        Best and Roberts (1975), Algorithm AS 89, doi:10.2307/2347111.
+
+    Examples:
+        >>> from icikt import _moments
+        >>> _moments.spearman_as89(10, 164)
+        0.5
     """
     cdef:
         double scale, z, q, first, second, third
@@ -413,7 +599,23 @@ def spearman_as89(int size, int distance):
 
 @cython.cdivision(True)
 cdef double _central(double square, double df) noexcept nogil:
-    """Expand the central integral after factoring out r (1 - r²) ** (df/2)."""
+    """Sum the power series for the central correlation probability.
+
+    Args:
+        square: Squared absolute correlation ``r**2`` in the interval
+            from zero through ``2 / (df + 2)``.
+        df: Positive degrees of freedom for the Student t test.
+
+    Returns:
+        The series multiplier. Multiply it by ``r * (1 - r**2)**(df / 2)``
+        and twice the null density at zero to obtain the probability
+        between ``-r`` and ``r``.
+
+    Notes:
+        The caller limits the argument to the central region so the
+        positive terms decrease rapidly. The sum starts at one and
+        includes the first term no larger than ``2**-56``.
+    """
     cdef:
         double term = 1.0, order = 1.0
         _Sum total = _Sum(1, 0)
@@ -427,14 +629,27 @@ cdef double _central(double square, double df) noexcept nogil:
 
 @cython.cdivision(True)
 cdef double _tail(double odds, double df) noexcept nogil:
-    """Sum differences between successive continued fraction convergents.
+    """Evaluate the continued fraction for the correlation tails.
 
-    Let J(k) integrate (u - r) ** k against the unnormalized density
-    from r to 1. Integration by parts gives the recurrence
-    k (1 - r²) J(k - 1) = (df + 2k) r J(k) + (df + k) J(k + 1).
-    Substituting successive ratios into r J(0) + J(1) = (1 - r²) ** (df/2)
-    / df gives a fraction with positive numerators. Its convergents
-    alternate about the answer, bounding the error by the last step.
+    Args:
+        odds: Ratio ``(1 - r**2) / r**2`` for an absolute correlation
+            satisfying ``2 / (df + 2) < r**2 < 1``.
+        df: Positive degrees of freedom for the Student t test.
+
+    Returns:
+        The continued fraction multiplier. Multiply it by
+        ``(1 - r**2)**(df / 2) / (df * r)`` and twice the null density
+        at zero to obtain the two-sided probability.
+
+    Notes:
+        Let ``J(k)`` integrate ``(u - r)**k`` against the unnormalized
+        density from ``r`` to one. Integration by parts gives
+        ``k (1 - r²) J(k - 1) = (df + 2k) r J(k) + (df + k) J(k + 1)``.
+        Substituting successive ratios into
+        ``r J(0) + J(1) = (1 - r²)**(df / 2) / df`` gives a continued
+        fraction with positive numerators. Its convergents alternate
+        about the limit, so the last step bounds the truncation error.
+        Sum the steps until their magnitude falls to ``2**-56`` or less.
     """
     cdef:
         double step = 1.0, ratio = 1.0, order = 1.0
@@ -454,11 +669,39 @@ cdef double _tail(double odds, double df) noexcept nogil:
 
 @cython.cdivision(True)
 def student_t(double r, Py_ssize_t df, double density_at_zero):
-    """Return the two-sided Student t probability for absolute correlation r.
+    """Compute the two-sided Student t p-value for a correlation.
 
-    For 0 <= r < 1, the null density is proportional to (1 - r²) ** (df/2 - 1).
-    Integrate the tails directly outside the central series region to
-    avoid cancellation.
+    Args:
+        r: Absolute correlation in ``[0, 1)``. The caller handles perfect
+            correlations separately.
+        df: Positive integer degrees of freedom, usually the number of
+            paired observations minus two.
+        density_at_zero: Null density of the signed correlation at zero,
+            ``1 / beta(1/2, df/2)``. The caller supplies this value for
+            the given ``df``. It is not checked here.
+
+    Returns:
+        The null probability of an absolute correlation at least ``r``.
+        Very small probabilities can underflow to zero in double precision.
+
+    Raises:
+        TypeError: If an argument cannot be converted to the required
+            numeric type.
+        ValueError: If ``df`` is less than one or ``r`` is NaN or outside
+            ``[0, 1)``.
+        OverflowError: If ``df`` does not fit in a ``Py_ssize_t`` or a
+            numeric conversion overflows.
+
+    Notes:
+        The null density at correlation ``u`` is proportional to
+        ``(1 - u**2)**(df / 2 - 1)``. For ``r**2 <= 2 / (df + 2)``,
+        subtract the central probability from one. Beyond this point,
+        integrate the tails directly to avoid cancellation.
+
+    Examples:
+        >>> from icikt import _moments
+        >>> round(_moments.student_t(0.5, 2, 0.5), 12)
+        0.5
     """
     cdef double square, complement, log_base, factor, probability
     if df < 1 or not 0 <= r < 1:
