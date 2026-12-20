@@ -27,9 +27,11 @@ Change
   numerical accuracy, input preservation, and supported dtypes and
   strides before switching implementations. Recheck complexity and
   agreement with the reference tests after each change.
-- Evaluate reusing per-column masks, ranks, and sort orders. Verify that
-  local removal of shared missing rows and pairwise deletion still give
-  the correct tie counts and effective sample sizes.
+- Evaluate reusing per-column masks, ranks, and sort orders in
+  ``ici_kendalltau()`` and ``kt_fast()``. Check tie counts and effective
+  sample sizes after removing shared missing rows or applying pairwise
+  deletion. Benchmark reusing sort orders for Spearman comparisons that
+  retain only part of a column.
 - Benchmark Cython for pair selection, batch processing, and result
   assembly. Measure the effect of reusing temporary buffers and reducing
   calls between Python and Cython, especially for many short pairs.

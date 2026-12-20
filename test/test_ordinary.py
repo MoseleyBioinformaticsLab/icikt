@@ -38,6 +38,7 @@
 
 import dataclasses
 import math
+from unittest import mock
 
 import numpy as np
 import pandas as pd
@@ -46,6 +47,7 @@ import pytest
 import icikt
 from icikt import _defaults
 from icikt import _masking
+from icikt import _moments
 
 pytestmark = pytest.mark.filterwarnings("error")
 
@@ -384,6 +386,48 @@ def test_selected_correlations(method) -> None:
     full = icikt.cor_matrix_to_long(dense)
     assert full.rows == full.columns == dense.samples
     np.testing.assert_array_equal(full.cor, dense.rho.T.ravel())
+
+
+@pytest.mark.parametrize("use", ["complete", "pairwise"])
+def test_spearman_reuses_ranks_across_batches(monkeypatch, use) -> None:
+    """One ranking per selected sample also covers ties and constants."""
+    data = np.array(
+        [[1, 4, 3, 1], [2, 4, 3, 0], [3, 2, 3, 1], [4, 1, 3, 2], [np.nan] * 4]
+    )
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 1)
+    with mock.patch.object(
+        _moments, "midranks", wraps=_moments.midranks
+    ) as rank:
+        result = icikt.cor_fast(data, method="spearman", use=use)
+    assert rank.call_count == 4
+    np.testing.assert_array_equal(result.n_values, 4)
+    assert np.isnan(result.rho[2]).all()
+    assert result.rho[0, 1] < 0
+
+    data[:, 0] = data[:, 1]
+    updated = icikt.cor_fast(data, method="spearman", use=use)
+    assert updated.rho[0, 1] == 1
+
+
+def test_spearman_distinct_pairwise_subsets() -> None:
+    """Dropping different rows can remove a tie from just one comparison."""
+    data = np.array(
+        [
+            [1, 1, np.nan, 1],
+            [1, 2, 1, 2],
+            [2, 3, 2, 3],
+            [3, 4, 3, 4],
+            [4, 5, 4, np.nan],
+        ]
+    )
+    result = icikt.cor_fast(
+        data, method="spearman", use="pairwise", include_only=0
+    )
+    np.testing.assert_array_equal(result.n_values[0], [5, 5, 4, 4])
+    assert result.rho[0, 2] == 1
+    assert result.pvalue[0, 2] == pytest.approx(1 / 12)
+    assert result.rho[0, 3] == pytest.approx(3 / math.sqrt(10))
+    assert result.pvalue[0, 3] == pytest.approx(1 - 3 / math.sqrt(10))
 
 
 def test_spearman_pairwise_removes_last_tie() -> None:

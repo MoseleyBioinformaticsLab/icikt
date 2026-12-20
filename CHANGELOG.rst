@@ -909,6 +909,16 @@ Changed
   For 20 features and 64 samples the serial matrix peak rose from
   620 KB to 684 KB. At eight features and 200 samples, median serial
   table time rose from 287 ms to 307 ms.
+- Reused Spearman ranks and tie flags across batches in ``cor_fast()``.
+  A Cython cache keeps ranks for repeated samples during one call.
+  With pairwise deletion, each sample is ranked again whenever its
+  partner removes any of its observed values. Self-comparisons share
+  one ranking.
+  For 6,887 complete observations and 12 samples, median call time fell
+  from 35.37 ms to 3.37 ms and peak traced allocations rose from 264 KB
+  to 818 KB. With 20% of entries missing independently, the same shape
+  took 20.64 ms, down from 22.27 ms. With 20 observations and 64 samples
+  under the same missingness pattern, time rose from 17.15 ms to 17.25 ms.
 
 Removed
 ~~~~~~~

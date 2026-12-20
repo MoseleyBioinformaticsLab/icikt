@@ -420,6 +420,9 @@ def _compare(
         pvalues.fill(np.nan)
         return result
 
+    ranks = None
+    if method == "spearman" and features >= 3 and pairs.count > 1:
+        ranks = _spearman.rank_cache(size, pairs, missing if pairwise else None)
     offset = 0
     for first, second in pairs.batches(_defaults.PAIR_BATCH_SIZE):
         forward = first, second
@@ -449,6 +452,12 @@ def _compare(
             if method == "pearson":
                 coefficient[index], pvalue[index] = _pearson.pearson(
                     a, b, alternative=alternative
+                )
+            elif ranks is not None and a.size >= 3:
+                coefficient[index], pvalue[index] = _spearman.from_ranks(
+                    ranks.pair(i, j, a, b),
+                    alternative=alternative,
+                    continuity=continuity,
                 )
             elif method == "spearman":
                 coefficient[index], pvalue[index] = _spearman.spearman(

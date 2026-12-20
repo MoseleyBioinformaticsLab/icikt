@@ -382,6 +382,123 @@ def midranks(sample):
     return _midranks[cnp.int64_t](values, order)
 
 
+@cython.final
+cdef class SpearmanRanks:
+    """Reuse centered midranks and tie flags within one correlation call.
+
+    Args:
+        size: Number of sample columns.
+        observed: Counts of nonmissing values per column, or None when
+            every comparison uses the same rows.
+        repeated: Flags for columns used more than once, or None when
+            all columns can be reused.
+
+    Raises:
+        ValueError: If the size or metadata lengths are inconsistent.
+        MemoryError: If storage for the column references cannot be
+            allocated.
+
+    Notes:
+        Pairwise deletion takes an ordered subset of the observations
+        of each column. A pair retaining the full observed count of a
+        column therefore preserves its ranks. Shorter subsets of equal
+        size can contain different rows and must be ranked afresh.
+    """
+    cdef:
+        list ranks
+        const cnp.intp_t[::1] observed
+        const cnp.npy_bool[::1] repeated
+
+    def __cinit__(
+        self,
+        Py_ssize_t size,
+        const cnp.intp_t[::1] observed,
+        const cnp.npy_bool[::1] repeated,
+    ):
+        """Reserve one initially empty rank slot per sample.
+
+        Args:
+            size: Number of columns.
+            observed: Optional vector of available observation counts.
+            repeated: Optional mask of columns to retain.
+
+        Raises:
+            ValueError: If size is negative or a vector has the wrong
+                length.
+            MemoryError: If the slots cannot be allocated.
+        """
+        if (
+            size < 0
+            or (observed is not None and observed.shape[0] != size)
+            or (repeated is not None and repeated.shape[0] != size)
+        ):
+            raise ValueError("expected one rank slot per sample")
+        self.ranks = [None] * size
+        self.observed = observed
+        self.repeated = repeated
+
+    cdef tuple _get(self, Py_ssize_t index, cnp.ndarray values):
+        """Rank one filtered column, retaining only reusable results.
+
+        Args:
+            index: Sample position in the original matrix.
+            values: Complete observations retained for this comparison.
+
+        Returns:
+            The centered ranks and tie flag from midranks.
+
+        Raises:
+            MemoryError: If sorting or allocating ranks fails.
+        """
+        if (
+            self.observed is not None
+            and values.shape[0] != self.observed[index]
+        ):
+            return midranks(values)
+        ranks = self.ranks[index]
+        if ranks is None:
+            ranks = midranks(values)
+            if self.repeated is None or self.repeated[index]:
+                self.ranks[index] = ranks
+        return ranks
+
+    def pair(
+        self,
+        Py_ssize_t i,
+        Py_ssize_t j,
+        cnp.ndarray x not None,
+        cnp.ndarray y not None,
+    ):
+        """Look up ranks for a complete pair in feature order.
+
+        Args:
+            i: Zero-based sample index for x.
+            j: Zero-based sample index for y.
+            x: First column after filtering the pair.
+            y: Second column after filtering the same rows.
+
+        Returns:
+            Two pairs of centered ranks and tie flags. Self-comparisons
+            share one ranking. The caller must leave returned ranks
+            unchanged for later comparisons.
+
+        Raises:
+            IndexError: If a sample index is outside the matrix.
+            ValueError: If the inputs are not aligned vectors.
+            MemoryError: If ranking exhausts memory.
+        """
+        if i < 0 or i >= len(self.ranks) or j < 0 or j >= len(self.ranks):
+            raise IndexError("sample index out of bounds")
+        if x.ndim != 1 or y.ndim != 1 or x.shape[0] != y.shape[0]:
+            raise ValueError("expected aligned sample vectors")
+        if i == j:
+            ranks = self.ranks[i]
+            if ranks is None:
+                ranks = midranks(x)
+            return ranks, ranks
+        return self._get(i, x), self._get(j, y)
+
+
 @cython.boundscheck(False)
 @cython.wraparound(False)
 def column_ranks(

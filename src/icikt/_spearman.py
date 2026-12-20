@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Spearman rank correlation and inference for one complete pair."""
+"""Spearman rank correlation and inference for complete observations."""
 
 from __future__ import annotations
 
@@ -45,12 +45,35 @@ from typing import Any, TypeAlias
 import numpy as np
 from numpy.typing import NDArray
 
+from icikt import _defaults
 from icikt import _moments
 from icikt import _pearson
+from icikt import _selection
 from icikt import _validation
 
 _exact_cdf = functools.cache(_moments.spearman_cdf)
 _Vector: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
+_Ranks: TypeAlias = tuple[NDArray[np.float64] | None, bool]
+
+
+def rank_cache(
+    size: int,
+    pairs: _selection.PairSelection,
+    missing: NDArray[np.bool_] | None,
+) -> _moments.SpearmanRanks:
+    """Identify reusable columns and their lengths before pairwise deletion."""
+    observed = (
+        missing.shape[1] - np.count_nonzero(missing, axis=1)
+        if missing is not None
+        else None
+    )
+    repeated = None
+    if pairs.count < size * (size + 1) // 2:
+        uses = np.zeros(size, dtype=np.intp)
+        for batch in pairs.batches(_defaults.PAIR_BATCH_SIZE):
+            np.add.at(uses, batch, 1)
+        repeated = uses > 1
+    return _moments.SpearmanRanks(size, observed, repeated)
 
 
 def spearman(
@@ -60,7 +83,23 @@ def spearman(
     alternative: _validation.Alternative,
     continuity: bool,
 ) -> tuple[float, float]:
-    """Return Spearman's rho and its p-value for aligned, complete vectors.
+    """Return Spearman's rho and its p-value for aligned, complete vectors."""
+    if x.size < 3:
+        return math.nan, math.nan
+    return from_ranks(
+        (_moments.midranks(x), _moments.midranks(y)),
+        alternative=alternative,
+        continuity=continuity,
+    )
+
+
+def from_ranks(
+    pair: tuple[_Ranks, _Ranks],
+    *,
+    alternative: _validation.Alternative,
+    continuity: bool,
+) -> tuple[float, float]:
+    """Calculate rho and its p-value from at least three aligned ranks.
 
     As in R's cor.test(), ties or more than 1,290 observations select
     the Student t approximation. Otherwise use the permutation distribution
@@ -72,14 +111,11 @@ def spearman(
     For the t approximation, R chooses the tail using rho, then tests
     (scale * rho + 1) / (scale + 1) if continuity is requested.
     """
-    size = x.size
-    if size < 3:
-        return math.nan, math.nan
-    left, tied_x = _moments.midranks(x)
-    right, tied_y = _moments.midranks(y)
+    (left, tied_x), (right, tied_y) = pair
     if left is None or right is None:
         return math.nan, math.nan
 
+    size = left.size
     tied = tied_x or tied_y
     product, norm = _moments.rank_products(left, right, tied)
     scale = size * (size**2 - 1) // 6

@@ -91,6 +91,43 @@ def test_midranks_non_native_storage() -> None:
     np.testing.assert_array_equal(ranks, [-0.5, 2, -2, -0.5, 1])
 
 
+def test_rank_cache_retains_only_repeated_columns() -> None:
+    """Only a complete observation set may supply a later comparison."""
+    cache = _moments.SpearmanRanks(
+        2, np.array([4, 4], dtype=np.intp), np.array([True, False])
+    )
+    x = np.array([1, 1, 3, 4])
+    y = np.array([1, 2, 3, 4])
+    first, second = cache.pair(0, 1, x, y)
+    short, _ = cache.pair(0, 1, x[1:], y[1:])
+    assert not short[1]
+    again, other = cache.pair(0, 1, x, y)
+    assert first is again
+    assert first[1]
+    assert second is not other
+    assert cache.pair(0, 0, x, x)[0] is first
+
+
+def test_rank_cache_validation() -> None:
+    counts = np.ones(2, dtype=np.intp)
+    repeated = np.ones(2, dtype=bool)
+    for size, observed, reuse in (
+        (-1, None, None),
+        (1, counts, None),
+        (1, None, repeated),
+    ):
+        with pytest.raises(ValueError, match="one rank slot"):
+            _moments.SpearmanRanks(size, observed, reuse)
+
+    cache = _moments.SpearmanRanks(2, None, None)
+    for i, j in [(-1, 0), (0, -1), (2, 0), (0, 2)]:
+        with pytest.raises(IndexError, match="out of bounds"):
+            cache.pair(i, j, counts, counts)
+    for other in (counts[:1], counts[:, None], counts[0:1].reshape(())):
+        with pytest.raises(ValueError, match="aligned sample vectors"):
+            cache.pair(0, 1, counts, other)
+
+
 def test_midranks_inputs() -> None:
     for values in (np.ones((2, 2)), np.array(["x", "y"])):
         with pytest.raises(ValueError, match="numeric vector"):
