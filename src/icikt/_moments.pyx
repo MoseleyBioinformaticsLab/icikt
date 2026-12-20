@@ -384,6 +384,102 @@ def midranks(sample):
 
 @cython.boundscheck(False)
 @cython.wraparound(False)
+def column_ranks(
+    const _Number[:, :] values not None,
+    const cnp.npy_bool[:, :] missing not None,
+):
+    """Rank each sample independently, putting missing features first.
+
+    Args:
+        values: Aligned native numeric matrix with one feature per row.
+            Widen float16 to float32 before calling.
+        missing: Boolean mask of the same shape, including all NaNs.
+
+    Returns:
+        A column-major matrix of one-based ranks and a vector of missing
+        counts per sample. Missing entries receive consecutive ranks in
+        input order. Observed ties share a midrank.
+
+    Raises:
+        TypeError: If the buffers have unsupported types.
+        ValueError: If the matrix and mask shapes differ.
+        MemoryError: If the ranks or sorting buffers cannot be allocated.
+
+    Notes:
+        Reuse a column buffer and row indices to sort only observations.
+        Each run in sorted positions ``[start, stop)`` gets the number of
+        missing features plus ``(start + stop + 1) / 2``. Float32 holds
+        every half-integer through 2**23 exactly. Use float64 beyond that.
+        A column of n features with k observations takes O(n + k log k)
+        time and O(n) workspace beyond the rank matrix.
+
+    Examples:
+        >>> import numpy as np
+        >>> from icikt import _moments
+        >>> x = np.array([[2., 0.], [2., 0.], [1., 3.]])
+        >>> ranks, counts = _moments.column_ranks(x, x == 0)
+        >>> ranks.tolist()
+        [[2.5, 1.0], [2.5, 2.0], [1.0, 3.0]]
+        >>> counts.tolist()
+        [0, 2]
+    """
+    cdef:
+        Py_ssize_t n = values.shape[0], p = values.shape[1]
+        Py_ssize_t i, j, k, count, start, stop
+        cnp.ndarray buffer, result
+        _Number[::1] observed
+        _Number value
+        cnp.intp_t[::1] rows, counts
+        const cnp.intp_t[::1] order
+        cnp.NPY_SORTKIND kind = cnp.NPY_QUICKSORT
+        double[::1] ranks
+        double rank
+
+    if missing.shape[0] != n or missing.shape[1] != p:
+        raise ValueError("expected a matching missing-value mask")
+
+    result = np.empty(
+        (n, p), dtype=np.float32 if n <= 2**23 else np.float64, order="F"
+    )
+    buffer = np.empty(n, dtype=np.asarray(values).dtype)
+    observed = buffer
+    rows = np.empty(n, dtype=np.intp)
+    counts = np.empty(p, dtype=np.intp)
+    ranks = np.empty(n)
+    if sizeof(_Number) <= 2:
+        kind = cnp.NPY_MERGESORT
+
+    for j in range(p):
+        count = k = 0
+        with nogil:
+            for i in range(n):
+                if missing[i, j]:
+                    count += 1
+                    ranks[i] = count
+                else:
+                    observed[k] = values[i, j]
+                    rows[k] = i
+                    k += 1
+            counts[j] = count
+        if k:
+            order = cnp.PyArray_ArgSort(buffer[:k], 0, kind)
+            with nogil:
+                start = 0
+                while start < k:
+                    value = observed[order[start]]
+                    stop = start + 1
+                    while stop < k and observed[order[stop]] == value:
+                        stop += 1
+                    rank = count + (start + stop + 1) * 0.5
+                    for i in range(start, stop):
+                        ranks[rows[order[i]]] = rank
+                    start = stop
+        result[:, j] = ranks.base
+    return result, counts.base
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
 def rank_products(const double[::1] x, const double[::1] y, bint tied):
     """Compute the numerator and optional denominator of Spearman's rho.
 

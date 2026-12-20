@@ -25,9 +25,8 @@ Change
   run-to-run variation. Measure both the operation and the full call,
   including peak memory and regressions on other input sizes. Verify
   numerical accuracy, input preservation, and supported dtypes and
-  strides before switching implementations.
-- Apply the same Cython comparisons to rank ordering. Recheck complexity
-  and agreement with the reference tests after each change.
+  strides before switching implementations. Recheck complexity and
+  agreement with the reference tests after each change.
 - Generate and process requested comparisons in bounded batches. Avoid
   allocating every pair or collecting every worker result at once.
 - Evaluate reusing per-column masks, ranks, and sort orders. Verify that

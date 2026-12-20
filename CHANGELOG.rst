@@ -868,6 +868,15 @@ Changed
   single deviation of 1.5 the call fell from 13.57 ms to 12.57 ms.
   Validating 100,000 deviations for zero replicates took 147 µs, up
   from 131 µs, while the peak fell from 101 KB to 1.5 KB.
+- Moved sample ranking for ``rank_order_data()`` into Cython. Each
+  sample now sorts only observed values and reuses its missing count
+  for column ordering. Temporary ranks use float32 through 8,388,608
+  retained features, where half-integer ranks are still exact, and
+  float64 above that. The shared median routine returns float64 ranks.
+  On the full yeast example, median call time fell from 85.34 ms to
+  56.70 ms and peak traced allocations fell from 14.90 MB to 12.52 MB.
+  Computing median ranks alone for all 96 samples as one class took
+  35.52 ms, down from 66.23 ms.
 
 Removed
 ~~~~~~~

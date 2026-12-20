@@ -41,6 +41,7 @@ import pandas as pd
 import pytest
 
 import icikt
+from icikt import _moments
 
 
 def test_class_labels_and_positions() -> None:
@@ -106,6 +107,63 @@ def test_integer_ranking_precedes_nan_conversion() -> None:
     np.testing.assert_array_equal(result.row_order, [1, 0])
     complete = icikt.rank_order_data(data, global_na=())["A"]
     np.testing.assert_array_equal(complete.ordered, data[::-1], strict=True)
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        np.int8,
+        np.int16,
+        np.int32,
+        np.int64,
+        np.longlong,
+        np.uint8,
+        np.uint16,
+        np.uint32,
+        np.uint64,
+        np.ulonglong,
+        np.float16,
+        np.float32,
+        np.float64,
+        np.longdouble,
+    ],
+)
+def test_adjacent_observations(dtype) -> None:
+    """Keep adjacent values distinct and preserve input order within ties."""
+    offsets = np.array([2, 0, 3, 0, 2, 1], dtype=dtype)
+    if np.issubdtype(dtype, np.integer):
+        values = offsets + dtype(np.iinfo(dtype).max - 3)
+    else:
+        values = dtype(1) + offsets * np.finfo(dtype).eps
+    result = icikt.rank_order_data(values[:, None])["A"]
+    np.testing.assert_array_equal(
+        result.median_rank, np.array([4.5, 1.5, 6, 1.5, 4.5, 3]), strict=True
+    )
+    np.testing.assert_array_equal(result.row_order, [2, 0, 4, 5, 1, 3])
+
+
+def test_swapped_columns() -> None:
+    """Rank a byte-swapped matrix with a completely missing sample."""
+    data = np.array(
+        [[3, 0, 2], [3, 0, 1], [1, 0, 3]],
+        dtype=np.dtype("f8").newbyteorder(),
+    )
+    data.flags.writeable = False
+    result = icikt.rank_order_data(data)["A"]
+    np.testing.assert_array_equal(result.median_rank, [2, 2, 3])
+    np.testing.assert_array_equal(result.column_order, [1, 0, 2])
+
+
+def test_column_ranks() -> None:
+    """Assign consecutive missing ranks before each sample's tied ranks."""
+    data = np.array([[0, 5], [2, 0], [0, 5], [2, 1]])
+    ranks, counts = _moments.column_ranks(data, data == 0)
+    np.testing.assert_array_equal(
+        ranks, [[1, 3.5], [3.5, 1], [2, 3.5], [3.5, 2]]
+    )
+    np.testing.assert_array_equal(counts, [2, 1])
+    with pytest.raises(ValueError, match="matching"):
+        _moments.column_ranks(data, data.T == 0)
 
 
 def test_single_row_and_empty_class() -> None:

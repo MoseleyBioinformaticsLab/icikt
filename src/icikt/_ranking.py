@@ -45,30 +45,27 @@ import numpy as np
 from numpy.typing import NDArray
 
 from icikt import _defaults
+from icikt import _masking
 from icikt import _missing
+from icikt import _moments
 from icikt import _results
 from icikt import _validation
 
 _Matrix: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
 
 
-def _median_ranks(
+def _rank_features(
     values: _Matrix, missing: NDArray[np.bool_]
-) -> NDArray[np.float64]:
-    """Give missing rows consecutive ranks before the observed midranks."""
+) -> tuple[NDArray[np.float64], NDArray[np.intp]]:
+    """Return median ranks per feature and missing counts per sample."""
     if not values.size:
-        return np.empty(0)
-    ranks = np.empty(values.shape, order="F")
-    for i, column in enumerate(values.T):
-        mask = missing[:, i]
-        count = np.count_nonzero(mask)
-        ranks[mask, i] = np.arange(1, count + 1)
-        _, inverse, sizes = np.unique(
-            column[~mask], return_inverse=True, return_counts=True
-        )
-        midranks = count + sizes.cumsum() - (sizes - 1) / 2
-        ranks[~mask, i] = midranks[inverse]
-    return np.median(ranks, axis=1, overwrite_input=True)
+        return np.empty(0), np.zeros(values.shape[1], dtype=np.intp)
+    if values.dtype.type is np.float16:
+        values = values.astype(np.float32)
+    elif not values.dtype.isnative or not values.flags.aligned:
+        values = values.astype(values.dtype.newbyteorder("="))
+    ranks, counts = _moments.column_ranks(values, missing)
+    return _masking.column_medians(ranks.T), counts
 
 
 def rank_order_data(
@@ -121,10 +118,10 @@ def rank_order_data(
         rows = np.flatnonzero(~mask.all(axis=1))
         mask = mask[rows]
         original = values[np.ix_(rows, columns)]
-        median_rank = _median_ranks(original, mask)
+        median_rank, counts = _rank_features(original, mask)
         row_order = np.argsort(-median_rank, kind="stable")
-        column_order = np.argsort(-mask.sum(axis=0), kind="stable")
-        if mask.any():
+        column_order = np.argsort(-counts, kind="stable")
+        if counts.any():
             if original.dtype.kind in "iu":
                 original = original.astype(np.float64)
             original[mask] = np.nan
