@@ -41,6 +41,7 @@ from __future__ import annotations
 from collections.abc import Callable, Hashable, Iterable, Iterator, Sequence
 import dataclasses
 import functools
+import itertools
 from typing import Any, TypeAlias, TypeGuard
 
 import numpy as np
@@ -131,14 +132,19 @@ class PairSelection:
     batches: Callable[[int], Iterator[NDArray[np.intp]]]
 
     def labels(
-        self, samples: tuple[Hashable, ...], axis: int
+        self,
+        samples: tuple[Hashable, ...],
+        axis: int,
+        *,
+        extra: tuple[Hashable, ...] = (),
     ) -> tuple[Hashable, ...]:
-        """Translate one side of the comparisons to table identifiers."""
-        return tuple(
+        """Translate one side of each pair and append any relative diagonal."""
+        selected = (
             samples[i]
             for batch in self.batches(_defaults.PAIR_BATCH_SIZE)
             for i in batch[axis].tolist()
         )
+        return tuple(itertools.chain(selected, extra))
 
 
 def _fill_gap(
@@ -314,19 +320,3 @@ def select_pairs(
     return PairSelection(
         total, functools.partial(_sample_batches, size, columns, total)
     )
-
-
-def column_pairs(
-    size: int,
-    selection: ColumnSelection | LabelSelection | None,
-    *,
-    include_diagonal: bool,
-    labels: tuple[Hashable, ...] | None = None,
-) -> NDArray[np.intp]:
-    """Materialize the selected comparisons in one two-row array."""
-    selected = select_pairs(
-        size, selection, include_diagonal=include_diagonal, labels=labels
-    )
-    if not selected.count:
-        return np.empty((2, 0), dtype=np.intp)
-    return next(selected.batches(selected.count))

@@ -45,6 +45,7 @@ import pandas as pd
 import pytest
 
 import icikt
+from icikt import _defaults
 
 pytestmark = pytest.mark.filterwarnings("error")
 
@@ -52,13 +53,14 @@ pytestmark = pytest.mark.filterwarnings("error")
 @pytest.mark.parametrize("perspective", ["global", "local"])
 @pytest.mark.parametrize("relative", [False, True])
 def test_kendall_table_matches_matrices(
-    perspective: Literal["global", "local"], *, relative: bool
+    monkeypatch, perspective: Literal["global", "local"], *, relative: bool
 ) -> None:
     """An unselected pair has no row, even when another pair is undefined."""
     data = np.array([[0, 0, 1, 0], [1, 3, 1, 2], [2, 2, 1, 2], [3, 1, 1, 3]])
     dense = icikt.ici_kendalltau(
         data, include_only=[0], perspective=perspective, diag_good=relative
     )
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 2)
     table = icikt.ici_kendalltau(
         data,
         include_only=[0],
@@ -91,6 +93,47 @@ def test_kendall_table_matches_matrices(
         )
     with pytest.raises(dataclasses.FrozenInstanceError):
         table.raw = table.cor
+
+
+@pytest.mark.parametrize("return_matrix", [True, False])
+@pytest.mark.parametrize("relative", [True, False])
+@pytest.mark.parametrize("scale", [True, False])
+def test_kendall_batches(
+    monkeypatch, *, return_matrix, relative, scale
+) -> None:
+    """Apply the global scale across undefined, tied and untied batches."""
+    data = pd.DataFrame(
+        {
+            "a": [1, 1, 1, 1],
+            "b": [1, 1, 1, 2],
+            "c": [1, 2, 3, 4],
+            "d": [1, 1, 2, 3],
+            "e": [0, 0, 0, 0],
+        }
+    )
+
+    def compare():
+        return icikt.ici_kendalltau(
+            data,
+            include_only=["a", "c", "e"],
+            diag_good=relative,
+            scale_max=scale,
+            return_matrix=return_matrix,
+        )
+
+    expected = compare()
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 2)
+    actual = compare()
+    if relative and scale:
+        assert np.nanmax(actual.tau_max[actual.compared]) < 1
+        assert np.nanmax(actual.cor[actual.compared]) == 1
+    for field in dataclasses.fields(expected):
+        if field.name != "run_time":
+            np.testing.assert_array_equal(
+                getattr(actual, field.name),
+                getattr(expected, field.name),
+                strict=True,
+            )
 
 
 def test_long_tables_preserve_labels() -> None:

@@ -38,7 +38,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 import contextlib
 import functools
 import multiprocessing
@@ -77,37 +77,41 @@ def _compare_pair(
     return compare(x, y)
 
 
-def map_pairs(
+@contextlib.contextmanager
+def pair_mapper(
     data: NDArray[_Real],
-    pairs: NDArray[np.integer[Any]],
+    count: int,
     *,
     compare: _Comparison[_Result],
     workers: int | Literal["all"],
     chunk_size: int | Literal["auto"],
-) -> list[_Result]:
-    """Return one result per row of column indices, in the supplied order.
+) -> Iterator[Callable[[NDArray[np.intp]], list[_Result]]]:
+    """Map successive batches in order using one pool or the calling process.
 
-    Each comparison gets private copies of the two columns. Run locally
-    when one worker or one chunk suffices. Otherwise the comparison must
-    be picklable by spawned workers. The parent owns the shared copy of
-    the matrix until all workers exit or the pool terminates on failure.
-    Sending a task costs about 0.2 ms, so ``"auto"`` splits the pairs
-    into about 64 tasks per worker. Each task then amortizes the transfer,
-    while the last tasks still finish close together.
+    Size the pool and its chunks for the largest batch. Each row of a
+    batch holds one pair of column indices. Each comparison receives
+    private copies of both columns. A single chunk runs locally.
+
+    The parent owns the shared copy until all workers exit. An exception
+    during comparison or result assembly terminates the pool before the
+    segment is released.
     """
     if data.dtype.hasobject:
         raise TypeError("Cannot share a matrix containing Python objects")
-    if not len(pairs):
-        return []
-
+    size = min(count, _defaults.PAIR_BATCH_SIZE)
     processes = (os.cpu_count() or 1) if workers == "all" else workers
     if chunk_size == "auto":
         tasks = _defaults.TASKS_PER_WORKER * processes
-        chunk_size = 1 + (len(pairs) - 1) // tasks
-    processes = min(processes, 1 + (len(pairs) - 1) // chunk_size)
-    if processes == 1:
+        chunk_size = max(1, 1 + (size - 1) // tasks)
+    processes = min(processes, 1 + (size - 1) // chunk_size)
+    if processes <= 1:
         values = np.asarray(data)
-        return [compare(*values[:, indices].T) for indices in pairs]
+
+        def local(pairs: NDArray[np.intp]) -> list[_Result]:
+            return [compare(*values[:, indices].T) for indices in pairs]
+
+        yield local
+        return
 
     with contextlib.ExitStack() as resources:
         segment = shared_memory.SharedMemory(
@@ -128,7 +132,8 @@ def map_pairs(
         )
 
         with multiprocessing.get_context("spawn").Pool(processes) as pool:
-            results = pool.map(compute_pair, pairs, chunksize=chunk_size)
+            yield functools.partial(
+                pool.map, compute_pair, chunksize=chunk_size
+            )
             pool.close()
             pool.join()
-            return results

@@ -55,9 +55,11 @@ import pytest
 
 import icikt
 from icikt import _correlations
+from icikt import _defaults
 from icikt import _execution
 from icikt import _masking
 from icikt import _missing
+from icikt import _results
 from icikt import _selection
 from icikt import _validation
 
@@ -487,23 +489,28 @@ def test_comparison_run_time() -> None:
             _correlations, "perf_counter", return_value=0.0
         ) as clock,
         mock.patch.object(_missing, "missing_as_nan") as prepare,
-        mock.patch.object(_execution, "map_pairs") as execute,
+        mock.patch.object(_correlations, "_compare_columns") as compare,
+        mock.patch.object(_results.KendallAccumulator, "store") as store,
+        mock.patch.object(_defaults, "PAIR_BATCH_SIZE", 2),
     ):
 
-        def prepared(*args: object) -> None:
+        def prepared(data, _mask):
             clock.return_value = 2.0
+            return data
 
-        def compared(
-            *args: object, **kwargs: object
-        ) -> list[tuple[float, ...]]:
-            clock.return_value = 2.125
-            return [(1.0, 1.0, 1.0, 1.0)]
+        def compared(*args: object, **kwargs: object) -> tuple[float, ...]:
+            clock.return_value += 0.125
+            return (1.0, 1.0, 1.0, 1.0)
+
+        def stored(*args: object) -> None:
+            clock.return_value += 1.0
 
         prepare.side_effect = prepared
-        execute.side_effect = compared
-        result = icikt.ici_kendalltau(np.ones((3, 2)))
+        compare.side_effect = compared
+        store.side_effect = stored
+        result = icikt.ici_kendalltau(np.ones((3, 3)))
 
-    assert result.run_time == 0.125
+    assert result.run_time == 0.375
 
 
 def test_keyword_only_options() -> None:
@@ -906,7 +913,7 @@ def test_numpy_boolean_options() -> None:
 def test_invalid_boolean_option(option: str, value: object) -> None:
     """Reject nonbooleans before reading markers or dispatching comparisons."""
     markers = iter([0.0])
-    with mock.patch.object(_execution, "map_pairs") as execute:
+    with mock.patch.object(_execution, "pair_mapper") as execute:
         with pytest.raises(TypeError, match=rf"{option}.*boolean"):
             icikt.ici_kendalltau(
                 np.ones((3, 2)), global_na=markers, **{option: value}
@@ -957,7 +964,7 @@ def test_invalid_execution_count(
 ) -> None:
     """Reject invalid counts before filtering or starting any workers."""
     markers = iter([0.0])
-    with mock.patch.object(_execution, "map_pairs") as execute:
+    with mock.patch.object(_execution, "pair_mapper") as execute:
         with pytest.raises(error, match=rf"{option}.*positive integer"):
             icikt.ici_kendalltau(
                 np.ones((3, 2)), global_na=markers, **{option: value}
@@ -974,7 +981,7 @@ def test_invalid_count_string(option: str, keyword: str, value: str) -> None:
     """Accept only the option's keyword as a string, without fallback."""
     other = "auto" if keyword == "all" else "all"
     for text in (value, other):
-        with mock.patch.object(_execution, "map_pairs") as execute:
+        with mock.patch.object(_execution, "pair_mapper") as execute:
             with pytest.raises(
                 ValueError, match=rf"{option}.*positive integer or '{keyword}'"
             ):
@@ -1043,22 +1050,30 @@ def test_pool_counts(
 
 @pytest.mark.parametrize(
     "samples, workers, expected",
-    [(3, 4, 1), (30, 2, 4), (200, "all", 78)],
+    [(3, 4, 1), (30, 2, 4), (200, "all", 64)],
 )
 def test_automatic_chunk_size(
     samples: int, workers: int | str, expected: int
 ) -> None:
-    """Split the pairs into about 64 tasks per worker by default."""
+    """Size tasks for the largest batch and reuse one pool for the tail."""
     pairs = samples * (samples - 1) // 2
     with (
         mock.patch.object(os, "cpu_count", return_value=4),
         mock.patch.object(multiprocessing, "get_context") as context,
     ):
         pool = context.return_value.Pool.return_value.__enter__.return_value
-        pool.map.return_value = [(1.0, 1.0, 1.0, 1.0)] * pairs
+        pool.map.side_effect = lambda _, batch, chunksize: [
+            (1.0, 1.0, 1.0, 1.0)
+        ] * len(batch)
         icikt.ici_kendalltau(np.ones((3, samples)), workers=workers)
 
-    assert pool.map.call_args.kwargs["chunksize"] == expected
+    context.return_value.Pool.assert_called_once()
+    limit = _defaults.PAIR_BATCH_SIZE
+    calls = pool.map.call_args_list
+    assert [len(call.args[1]) for call in calls] == [
+        min(limit, pairs - start) for start in range(0, pairs, limit)
+    ]
+    assert all(call.kwargs["chunksize"] == expected for call in calls)
 
 
 def test_concurrent_matrix_calls() -> None:
@@ -1135,13 +1150,11 @@ def test_comparisons_preserve_input(workers: int) -> None:
     data = np.array([[1.0, 2.0, 3.0], [4.0, 6.0, 8.0]])
     original = data.copy()
     data.flags.writeable = False
-    results = _execution.map_pairs(
-        data,
-        np.array([[0, 1], [1, 0], [0, 2], [0, 1]]),
-        compare=_subtract_in_place,
-        workers=workers,
-        chunk_size=2,
-    )
+    with _execution.pair_mapper(
+        data, 4, compare=_subtract_in_place, workers=workers, chunk_size=1
+    ) as compute:
+        results = compute(np.array([[0, 1], [1, 0]]))
+        results.extend(compute(np.array([[0, 2], [0, 1]])))
     assert results == [-3, 3, -6, -3]
     np.testing.assert_array_equal(data, original)
 
@@ -1192,13 +1205,10 @@ def test_pool_rejects_embedded_object_references() -> None:
     data = np.empty((3, 2), dtype=[("value", float), ("label", object)])
     with mock.patch.object(shared_memory, "SharedMemory") as segment:
         with pytest.raises(TypeError, match="Python objects"):
-            _execution.map_pairs(
-                data,
-                np.array([[0, 1], [1, 0]]),
-                compare=icikt.ici_kt,
-                workers=2,
-                chunk_size=1,
-            )
+            with _execution.pair_mapper(
+                data, 2, compare=icikt.ici_kt, workers=2, chunk_size=1
+            ):
+                pytest.fail("object arrays cannot enter the pool")
     segment.assert_not_called()
 
 
@@ -1234,7 +1244,7 @@ def test_pool_shutdown_after_success() -> None:
     )
 
 
-def test_shared_memory_cleanup_on_interrupt() -> None:
+def test_shared_memory_cleanup_on_interrupt(monkeypatch) -> None:
     """An interrupted worker pool must leave no segment behind."""
     data = np.ones((3, 3))
     segment = mock.Mock(buf=bytearray(data.nbytes))
@@ -1243,10 +1253,12 @@ def test_shared_memory_cleanup_on_interrupt() -> None:
         mock.patch.object(multiprocessing, "get_context") as context,
     ):
         pool = context.return_value.Pool.return_value.__enter__.return_value
-        pool.map.side_effect = KeyboardInterrupt
+        monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 2)
+        pool.map.side_effect = [[(1.0, 1.0, 1.0, 1.0)] * 2, KeyboardInterrupt]
         with pytest.raises(KeyboardInterrupt):
             icikt.ici_kendalltau(data, workers=2)
 
+    assert pool.map.call_count == 2
     pool.close.assert_not_called()
     pool.join.assert_not_called()
     segment.close.assert_called_once_with()
@@ -1266,9 +1278,13 @@ def test_selected_column_pairs(
     selection: float | np.int64 | np.uint64, expected: list[list[int]]
 ) -> None:
     """Preserve all-pairs order and append only the requested self-pair."""
-    pairs = _selection.column_pairs(4, selection, include_diagonal=False)
+    (pairs,) = _selection.select_pairs(
+        4, selection, include_diagonal=False
+    ).batches(8)
     np.testing.assert_array_equal(pairs, expected)
-    with_self = _selection.column_pairs(4, selection, include_diagonal=True)
+    (with_self,) = _selection.select_pairs(
+        4, selection, include_diagonal=True
+    ).batches(8)
     np.testing.assert_array_equal(with_self[:, :-1], expected)
     np.testing.assert_array_equal(with_self[:, -1], [int(selection) % 4] * 2)
 
@@ -1475,7 +1491,9 @@ def test_distinct_pairs_in_matrix_order() -> None:
     original = table.copy()
     table.flags.writeable = False
     for selection in (table, tuple(table.T)):
-        pairs = _selection.column_pairs(4, selection, include_diagonal=True)
+        (pairs,) = _selection.select_pairs(
+            4, selection, include_diagonal=True
+        ).batches(8)
         np.testing.assert_array_equal(pairs, [[0, 0, 1, 0, 2], [1, 3, 3, 0, 2]])
         assert pairs.dtype == np.intp
     np.testing.assert_array_equal(table, original)

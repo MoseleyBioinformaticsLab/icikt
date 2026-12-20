@@ -40,10 +40,13 @@ from __future__ import annotations
 
 from collections.abc import Hashable, Sequence
 import dataclasses
-from typing import Any, Literal
+from typing import Any, Literal, TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import NDArray
+
+if TYPE_CHECKING:
+    from icikt import _selection
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -447,104 +450,112 @@ class RankOrderResult:
     column_order: NDArray[np.intp]
 
 
-def kendall_result(
-    samples: tuple[Hashable, ...],
-    pairs: NDArray[np.integer[Any]],
-    results: Sequence[tuple[float, float, float, float]],
-    *,
-    scale_max: bool,
-    relative_diagonal: bool,
-    return_matrix: bool,
-    keep: NDArray[np.bool_],
-    run_time: float,
-) -> ICIKendallTauResult | ICIKendallTauTable:
-    """Scale the compared pairs before adding relative diagonal entries.
+class KendallAccumulator:
+    """Write ordered batches into their final locations before scaling."""
 
-    Args:
-        samples: Sample labels in column order.
-        pairs: Two rows of sample indices with one comparison per column.
-        results: Tau-b, p-value, maximum tau, and completeness for each
-            comparison, in the same order.
-        scale_max: Divide the output by the largest non-NaN maximum tau
-            among compared pairs, if any, before filling the diagonal.
-        relative_diagonal: Fill the diagonal from counts of unmarked features.
-        return_matrix: Place pairs symmetrically in matrices if true,
-            or keep them in comparison order in a long table.
-        keep: Unmarked entries with one row per sample.
-        run_time: Elapsed seconds for the comparisons.
+    def __init__(
+        self,
+        samples: tuple[Hashable, ...],
+        pairs: _selection.PairSelection,
+        *,
+        scale_max: bool,
+        relative_diagonal: bool,
+        return_matrix: bool,
+    ) -> None:
+        self.samples = samples
+        self.pairs = pairs
+        self.scale_max = scale_max
+        self.relative_diagonal = relative_diagonal
+        self.return_matrix = return_matrix
+        size = len(samples)
+        length = pairs.count + (size if relative_diagonal else 0)
+        shape = (size, size) if return_matrix else (length,)
+        self.raw = np.zeros(shape)
+        self.pvalue = np.zeros(shape)
+        self.tau_max = np.zeros(shape)
+        self.completeness = np.zeros(shape)
+        self.compared = np.zeros(shape, dtype=bool)
+        self.offset = 0
+        self.maximum = np.nan
 
-    Returns:
-        The requested matrices or long table.
-    """
-    size = len(samples)
-    count = pairs.shape[1]
-    if return_matrix:
-        raw, pvalue, tau_max, completeness = (
-            np.zeros((size, size)) for _ in range(4)
-        )
-        compared = np.zeros((size, size), dtype=bool)
-        for (first, second), (tau, p_value, maximum, fraction) in zip(
-            pairs.T, results, strict=True
-        ):
-            raw[first, second] = raw[second, first] = tau
-            pvalue[first, second] = pvalue[second, first] = p_value
-            tau_max[first, second] = tau_max[second, first] = maximum
-            completeness[first, second] = completeness[second, first] = fraction
-            compared[first, second] = compared[second, first] = True
-    else:
-        length = count + (size if relative_diagonal else 0)
-        rows = np.zeros((length, 4))
-        if count:
-            rows[:count] = results
-        raw, pvalue, tau_max, completeness = rows.T
-        compared = np.zeros(length, dtype=bool)
-        compared[:count] = True
+    def store(
+        self,
+        batch: NDArray[np.intp],
+        statistics: Sequence[tuple[float, float, float, float]],
+    ) -> None:
+        """Store one batch and retain the largest defined maximum tau."""
+        raw, pvalue, tau_max, fraction = np.asarray(statistics, dtype=float).T
+        if self.scale_max:
+            self.maximum = np.fmax.reduce(tau_max, initial=self.maximum)
+        if self.return_matrix:
+            first, second = batch
+            forward = first, second
+            reverse = second, first
+            self.raw[forward] = self.raw[reverse] = raw
+            self.pvalue[forward] = self.pvalue[reverse] = pvalue
+            self.tau_max[forward] = self.tau_max[reverse] = tau_max
+            self.completeness[forward] = self.completeness[reverse] = fraction
+            self.compared[forward] = self.compared[reverse] = True
+        else:
+            rows = slice(self.offset, self.offset + batch.shape[1])
+            self.raw[rows] = raw
+            self.pvalue[rows] = pvalue
+            self.tau_max[rows] = tau_max
+            self.completeness[rows] = fraction
+            self.compared[rows] = True
+            self.offset += batch.shape[1]
 
-    cor = raw.copy()
-    maxima = tau_max[compared]
-    if scale_max and not np.isnan(maxima).all():
-        cor /= np.nanmax(maxima)
-    if relative_diagonal:
-        feature_count = keep.shape[1]
-        observed_counts = keep.sum(axis=1)
-        largest = observed_counts.max(initial=0)
-        relative = (
-            observed_counts / largest if largest else np.full(size, np.nan)
-        )
-        diagonal = (
-            np.diag_indices(size) if return_matrix else slice(count, None)
-        )
-        cor[diagonal] = raw[diagonal] = relative
-        pvalue[diagonal] = 0
-        tau_max[diagonal] = 1
-        completeness[diagonal] = (
-            observed_counts / feature_count if feature_count else np.nan
-        )
+    def finish(
+        self, keep: NDArray[np.bool_], run_time: float
+    ) -> ICIKendallTauResult | ICIKendallTauTable:
+        """Scale all selected pairs together before adding relative counts."""
+        size = len(self.samples)
+        cor = self.raw.copy()
+        if not np.isnan(self.maximum):
+            cor /= self.maximum
+        if self.relative_diagonal:
+            feature_count = keep.shape[1]
+            observed_counts = keep.sum(axis=1)
+            largest = observed_counts.max(initial=0)
+            relative = (
+                observed_counts / largest if largest else np.full(size, np.nan)
+            )
+            diagonal = (
+                np.diag_indices(size)
+                if self.return_matrix
+                else slice(self.offset, None)
+            )
+            cor[diagonal] = self.raw[diagonal] = relative
+            self.pvalue[diagonal] = 0
+            self.tau_max[diagonal] = 1
+            self.completeness[diagonal] = (
+                observed_counts / feature_count if feature_count else np.nan
+            )
 
-    if not return_matrix:
-        extra = samples if relative_diagonal else ()
-        return ICIKendallTauTable(
-            samples=samples,
-            s1=tuple(samples[i] for i in pairs[0]) + extra,
-            s2=tuple(samples[i] for i in pairs[1]) + extra,
+        if not self.return_matrix:
+            extra = self.samples if self.relative_diagonal else ()
+            return ICIKendallTauTable(
+                samples=self.samples,
+                s1=self.pairs.labels(self.samples, 0, extra=extra),
+                s2=self.pairs.labels(self.samples, 1, extra=extra),
+                cor=cor,
+                raw=self.raw,
+                pvalue=self.pvalue,
+                tau_max=self.tau_max,
+                completeness=self.completeness,
+                compared=self.compared,
+                keep=keep,
+                run_time=run_time,
+            )
+
+        return ICIKendallTauResult(
+            samples=self.samples,
             cor=cor,
-            raw=raw,
-            pvalue=pvalue,
-            tau_max=tau_max,
-            completeness=completeness,
-            compared=compared,
+            raw=self.raw,
+            pvalue=self.pvalue,
+            tau_max=self.tau_max,
+            completeness=self.completeness,
+            compared=self.compared,
             keep=keep,
             run_time=run_time,
         )
-
-    return ICIKendallTauResult(
-        samples=samples,
-        cor=cor,
-        raw=raw,
-        pvalue=pvalue,
-        tau_max=tau_max,
-        completeness=completeness,
-        compared=compared,
-        keep=keep,
-        run_time=run_time,
-    )

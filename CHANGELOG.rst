@@ -896,6 +896,19 @@ Changed
   long tables. Median table time fell from 90.53 ms to 51.84 ms.
   For 1,025 features and 512 samples in column-major order, matrix time
   rose from 14.57 ms to 14.85 ms as the peak fell from 8.67 MB to 5.78 MB.
+- Changed ``ici_kendalltau()`` to generate and process up to 16,384 pairs
+  at a time. Parallel calls reuse one worker pool and shared input.
+  Automatic chunk sizing now targets about 64 tasks per worker per
+  full batch. A ``chunk_size`` of 16,384 or more runs locally.
+  Each batch fills the output in selection order. Scaling uses the
+  largest defined maximum tau across all batches before adding the
+  relative diagonal. Comparison time still excludes result assembly.
+  For eight features and 256 samples, peak traced allocations fell from
+  9.83 MB to 6.52 MB for serial matrices and from 9.12 MB to 5.53 MB
+  in the parent process for two-worker tables with self-comparisons.
+  For 20 features and 64 samples the serial matrix peak rose from
+  620 KB to 684 KB. At eight features and 200 samples, median serial
+  table time rose from 287 ms to 307 ms.
 
 Removed
 ~~~~~~~

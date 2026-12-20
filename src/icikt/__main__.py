@@ -75,9 +75,9 @@ Options:
     --diag=<diagGood>          Show relative sample completeness
                                on the diagonal
                                [default: {_defaults.RELATIVE_DIAGONAL}].
-    --chunk=<chunkSize>        Positive number of pairs per task or auto
-                               for about {_defaults.TASKS_PER_WORKER} tasks
-                               per worker [default: {_defaults.CHUNK_SIZE}].
+    --chunk=<chunkSize>        Maximum pairs per task or auto for about
+                               {_defaults.TASKS_PER_WORKER} tasks per worker
+                               per batch [default: {_defaults.CHUNK_SIZE}].
     --output=<outname>         Path prefix for the four output CSV files.
     --include=<index>          Compare only pairs involving this zero-based
                                column index. Negative indices count from

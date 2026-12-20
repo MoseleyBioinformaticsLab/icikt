@@ -288,11 +288,11 @@ def ici_kendalltau(
         continuity: Continuity correction, as in :func:`ici_kt`.
         workers: Maximum worker count, one by default. Pass ``"all"`` to
             use up to the available CPU count. Each worker needs at least
-            one chunk. A single worker or chunk runs without a pool or
-            shared memory.
-        chunk_size: Positive number of sample pairs per worker task, or
-            ``"auto"`` for about 64 tasks per worker. With one worker
-            the value is validated but has no effect.
+            one chunk in the largest batch of up to 16,384 pairs.
+            A single worker or chunk runs without a pool or shared memory.
+        chunk_size: Maximum number of sample pairs per worker task, or
+            ``"auto"`` for about 64 tasks per worker per full batch. With
+            one worker the value is validated but has no effect.
         return_matrix: Return square matrices by default. Pass False for
             one row per selected pair, followed by the relative diagonal
             for all samples when ``diag_good=True``.
@@ -336,7 +336,7 @@ def ici_kendalltau(
         chunk_size, "auto", name="chunk_size"
     )
     size = values.shape[1]
-    pairs = _selection.column_pairs(
+    pairs = _selection.select_pairs(
         size,
         include_only,
         include_diagonal=not relative_diagonal,
@@ -345,30 +345,37 @@ def ici_kendalltau(
 
     missing_mask = _missing.missing_value_mask(values, global_na)
     prepared = _missing.missing_as_nan(values, missing_mask)
-    start = perf_counter()
-    pair_results = _execution.map_pairs(
-        prepared,
-        pairs.T,
-        compare=functools.partial(
-            _compare_columns,
-            perspective=perspective,
-            method=method,
-            alternative=alternative,
-            continuity=continuity,
-        ),
-        workers=workers,
-        chunk_size=chunk_size,
-    )
-    run_time = perf_counter() - start if pair_results else 0.0
-    del prepared
-
-    return _results.kendall_result(
+    results = _results.KendallAccumulator(
         labels if labels is not None else tuple(range(size)),
         pairs,
-        pair_results,
         scale_max=scale_max,
         relative_diagonal=relative_diagonal,
         return_matrix=return_matrix,
-        keep=np.logical_not(missing_mask, out=missing_mask).T,
-        run_time=run_time,
     )
+    compare = functools.partial(
+        _compare_columns,
+        perspective=perspective,
+        method=method,
+        alternative=alternative,
+        continuity=continuity,
+    )
+    start = perf_counter()
+    with _execution.pair_mapper(
+        prepared,
+        pairs.count,
+        compare=compare,
+        workers=workers,
+        chunk_size=chunk_size,
+    ) as compute:
+        run_time = perf_counter() - start
+        for batch in pairs.batches(_defaults.PAIR_BATCH_SIZE):
+            start = perf_counter()
+            statistics = compute(batch.T)
+            run_time += perf_counter() - start
+            results.store(batch, statistics)
+            del statistics
+        start = perf_counter()
+    run_time += perf_counter() - start
+    del prepared, compute
+    keep = np.logical_not(missing_mask, out=missing_mask).T
+    return results.finish(keep, run_time if pairs.count else 0.0)
