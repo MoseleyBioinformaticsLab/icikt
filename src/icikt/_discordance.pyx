@@ -261,13 +261,11 @@ cpdef _PairStatistics pair_statistics(
     """
     cdef:
         Py_ssize_t size, y_missing, x_missing, start = 0
-        Py_ssize_t stop, i, k, joint_missing = 0
-        intp_t largest = 0, slot
-        int64_t earlier = 0, discordant = 0, joint = 0
-        _Ties x_ties = _Ties(0, 0, 0), y_ties = _Ties(0, 0, 0)
+        Py_ssize_t k, joint_missing = 0
+        intp_t largest = 0
+        _Ties y_ties = _Ties(0, 0, 0)
         intp_t[::1] y_order, y_ranks, order, ranks
         double[::1] x_by_y, values
-        int64_t[::1] tree, seen
 
     if y.shape[0] != x.shape[0]:
         raise ValueError("x and y must have the same length")
@@ -295,8 +293,6 @@ cpdef _PairStatistics pair_statistics(
     order = _missing_first_order(x_by_y, &x_missing)
     values = np.empty(size)
     ranks = np.empty(size, dtype=np.intp)
-    tree = np.zeros(largest + 1, dtype=np.int64)
-    seen = np.zeros(largest + 1, dtype=np.int64)
     with nogil:
         if y_missing and not local:
             for k in range(x_missing):
@@ -304,7 +300,48 @@ cpdef _PairStatistics pair_statistics(
         for k in range(size):
             values[k] = x_by_y[order[k]]
             ranks[k] = y_ranks[order[k]]
-        start = 0
+    return _scan(
+        values, ranks, largest, y_ties, x_missing,
+        size - x_missing - y_missing + joint_missing,
+    )
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+@cython.initializedcheck(False)
+cdef _PairStatistics _scan(
+    const double[::1] values, const intp_t[::1] ranks, intp_t largest,
+    _Ties y_ties, Py_ssize_t x_missing, Py_ssize_t complete
+):
+    """Count inversions and joint ties in ascending first-sample order.
+
+    Args:
+        values: Sorted first-sample values or dense ranks.
+        ranks: Aligned second-sample ranks in the range 1 to largest.
+        largest: Number of distinct second-sample ranks.
+        y_ties: Second-sample tie totals over the retained rows.
+        x_missing: Length of the initial group of missing first values.
+        complete: Number of rows observed in both samples.
+
+    Returns:
+        Counts and variance sums in the order of pair_statistics.
+
+    Raises:
+        MemoryError: If the Fenwick tree or joint counters cannot fit.
+
+    Notes:
+        Callers supply equally long vectors within the pair count limit.
+        Both rank bounds and buffer lengths are unchecked during the scan.
+    """
+    cdef:
+        Py_ssize_t size = values.shape[0], start = 0, stop, i
+        intp_t slot
+        int64_t earlier = 0, discordant = 0, joint = 0
+        _Ties x_ties = _Ties(0, 0, 0)
+        int64_t[::1] tree = np.zeros(largest + 1, dtype=np.int64)
+        int64_t[::1] seen = np.zeros(largest + 1, dtype=np.int64)
+
+    with nogil:
         while start < size:
             if start < x_missing:
                 stop = x_missing
@@ -342,7 +379,7 @@ cpdef _PairStatistics pair_statistics(
         y_ties.term,
         x_ties.triples,
         y_ties.triples,
-        size - x_missing - y_missing + joint_missing,
+        complete,
         size,
     )
 
@@ -498,7 +535,6 @@ cdef double _normal_pvalue(double z_score, alternative):
     return erfc(fabs(z_score) / sqrt(2.0))
 
 
-@cython.cdivision(True)
 def tau_b(
     const double[:] x, const double[:] y, method, alternative,
     bint continuity, bint diagnostics, bint local=False
@@ -547,6 +583,33 @@ def tau_b(
         >>> stats[0], details.discordant, details.method
         (-1.0, 3, 'exact')
     """
+    return _inference(
+        pair_statistics(x, y, local),
+        method, alternative, continuity, diagnostics,
+    )
+
+
+@cython.cdivision(True)
+cdef tuple _inference(
+    _PairStatistics counts, method, alternative,
+    bint continuity, bint diagnostics
+):
+    """Evaluate tau-b and its null tail from retained feature counts.
+
+    Args:
+        counts: Pair counts and tie corrections from pair_statistics.
+        method: Validated test selection.
+        alternative: Validated direction of the test.
+        continuity: Correct the asymptotic score toward zero.
+        diagnostics: Include intermediate counts and test statistics.
+
+    Returns:
+        The four statistics and optional diagnostics described by tau_b.
+
+    Raises:
+        ValueError: If a defined coefficient has ties in an exact test.
+        MemoryError: If the exact distribution cannot be allocated.
+    """
     cdef:
         int64_t size, total
         int64_t discordant, x_ties, y_ties, joint, comparable, score, adjusted
@@ -558,7 +621,7 @@ def tau_b(
     (
         discordant, x_ties, y_ties, joint, x_term, y_term,
         x_triples, y_triples, complete, size,
-    ) = pair_statistics(x, y, local)
+    ) = counts
     total = size * (size - 1) // 2
     comparable = total - x_ties - y_ties + joint
     score = comparable - 2 * discordant
@@ -617,3 +680,95 @@ def tau_b(
         z_score=z_score,
         method=selected,
     )
+
+
+@cython.final
+cdef class KendallRanks:
+    """Retain a sample's order, dense ranks and marginal tie corrections.
+
+    Each instance owns its ranking for one set of complete rows. Comparing
+    samples requires the same retained rows in the same original order.
+    """
+
+    cdef:
+        intp_t[::1] order, ranks
+        intp_t largest
+        _Ties ties
+
+    @cython.boundscheck(False)
+    @cython.wraparound(False)
+    def __cinit__(self, const double[:] values not None):
+        """Rank one complete sample in its original feature order.
+
+        Args:
+            values: Native float64 vector, possibly strided or read-only.
+
+        Raises:
+            ValueError: If the vector contains NaNs or has the wrong format.
+            OverflowError: If the sample is too long for pair counting.
+            MemoryError: If sorting or allocating ranks fails.
+        """
+        cdef Py_ssize_t size = values.shape[0], missing, k, start = 0
+
+        self.order = _missing_first_order(values, &missing)
+        if missing:
+            raise ValueError("Kendall ranks require complete observations")
+        self.ranks = np.empty(size, dtype=np.intp)
+        with nogil:
+            for k in range(size):
+                if k == 0 or values[self.order[k]] != values[self.order[k - 1]]:
+                    _add_group(&self.ties, k - start)
+                    start = k
+                    self.largest += 1
+                self.ranks[self.order[k]] = self.largest
+            _add_group(&self.ties, size - start)
+
+    @cython.boundscheck(False)
+    @cython.wraparound(False)
+    def tau_b(self, KendallRanks other not None, alternative, bint continuity):
+        """Compare two aligned complete samples using their stored ranks.
+
+        Args:
+            other: Second sample ranked over the same rows.
+            alternative: Validated direction of the test.
+            continuity: Correct the asymptotic score toward zero.
+
+        Returns:
+            Kendall's tau-b and the tie-adjusted asymptotic p-value.
+            Both are NaN if either sample has fewer than two ranks.
+
+        Raises:
+            ValueError: If the numbers of rows differ.
+            MemoryError: If the working arrays cannot be allocated.
+
+        Notes:
+            Dense ranks fit exactly in float64 under the pair count limit.
+            For a self-comparison every marginal tie is a joint tie and
+            there are no discordances, so no scan is needed.
+        """
+        cdef:
+            Py_ssize_t size = self.order.shape[0], k
+            double[::1] values
+            intp_t[::1] ranks
+            _PairStatistics counts
+            _Ties ties = self.ties
+
+        if other.order.shape[0] != size:
+            raise ValueError("samples must have the same length")
+        if self is other:
+            counts = (
+                0, ties.pairs, ties.pairs, ties.pairs, ties.term, ties.term,
+                ties.triples, ties.triples, size, size,
+            )
+        else:
+            values = np.empty(size)
+            ranks = np.empty(size, dtype=np.intp)
+            with nogil:
+                for k in range(size):
+                    values[k] = self.ranks[self.order[k]]
+                    ranks[k] = other.ranks[self.order[k]]
+            counts = _scan(values, ranks, other.largest, other.ties, 0, size)
+        statistics, _ = _inference(
+            counts, "asymptotic", alternative, continuity, False
+        )
+        return statistics[:2]

@@ -391,6 +391,14 @@ def _compare(
     )
     has_missing = missing.any()
     pairwise = policy == "pairwise.complete.obs" and has_missing
+    filtering_start = None
+    if pairwise and method == "kendall":
+        filtering_start = perf_counter()
+        if not missing[0].all() and np.array_equal(
+            missing, np.broadcast_to(missing[0], missing.shape)
+        ):
+            pairwise = False
+            policy = "complete.obs"
     if has_missing and not pairwise:
         if policy == "complete.obs":
             if isinstance(columns, tuple):
@@ -408,6 +416,9 @@ def _compare(
         else:
             features = 0
 
+    filtering_time = (
+        perf_counter() - filtering_start if filtering_start is not None else 0.0
+    )
     shape = (size, size) if return_matrix else (pairs.count,)
     coefficients = np.zeros(shape)
     pvalues = np.zeros(shape)
@@ -415,14 +426,20 @@ def _compare(
     partial = return_matrix and pairs.count < size * (size + 1) // 2
     mask = np.zeros(shape, dtype=bool) if partial else None
     result = _Comparisons(samples, pairs, coefficients, pvalues, counts, mask)
+    result.run_time = filtering_time
     if not features and mask is None:
         coefficients.fill(np.nan)
         pvalues.fill(np.nan)
         return result
 
     ranks = None
+    kendall_ranks = None
     if method == "spearman" and features >= 3 and pairs.count > 1:
         ranks = _spearman.rank_cache(size, pairs, missing if pairwise else None)
+    elif method == "kendall" and not pairwise and size:
+        start = perf_counter()
+        kendall_ranks = [_kendall.KendallRanks(column) for column in columns]
+        result.run_time += perf_counter() - start
     offset = 0
     for first, second in pairs.batches(_defaults.PAIR_BATCH_SIZE):
         forward = first, second
@@ -445,6 +462,12 @@ def _compare(
             offset += first.size
         start = perf_counter()
         for index, (i, j) in enumerate(zip(first, second, strict=True)):
+            if kendall_ranks is not None:
+                n_values[index] = features
+                coefficient[index], pvalue[index] = kendall_ranks[i].tau_b(
+                    kendall_ranks[j], alternative, continuity
+                )
+                continue
             a, b = columns[i], columns[j]
             if pairwise:
                 a, b = _masking.complete_pair(a, b, missing[i], missing[j])
@@ -463,6 +486,12 @@ def _compare(
                 coefficient[index], pvalue[index] = _spearman.spearman(
                     a, b, alternative=alternative, continuity=continuity
                 )
+            elif i == j:
+                diagonal = _kendall.KendallRanks(a)
+                coefficient[index], pvalue[index] = diagonal.tau_b(
+                    diagonal, alternative, continuity
+                )
+                del diagonal
             else:
                 (coefficient[index], pvalue[index], _, _), _ = _kendall.tau_b(
                     a,

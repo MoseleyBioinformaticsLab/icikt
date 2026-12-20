@@ -28,10 +28,10 @@ Change
   strides before switching implementations. Recheck complexity and
   agreement with the reference tests after each change.
 - Evaluate reusing per-column masks, ranks, and sort orders in
-  ``ici_kendalltau()`` and ``kt_fast()``. Check tie counts and effective
-  sample sizes after removing shared missing rows or applying pairwise
-  deletion. Benchmark reusing sort orders for Spearman comparisons that
-  retain only part of a column.
+  ``ici_kendalltau()``. Check tie counts and effective sample sizes
+  after removing jointly missing rows. Benchmark reusing sort orders
+  in ``kt_fast()`` and Spearman comparisons when pairwise deletion
+  retains different rows for different pairs.
 - Benchmark Cython for pair selection, batch processing, and result
   assembly. Measure the effect of reusing temporary buffers and reducing
   calls between Python and Cython, especially for many short pairs.

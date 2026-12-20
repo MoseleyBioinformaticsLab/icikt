@@ -46,6 +46,7 @@ import pytest
 
 import icikt
 from icikt import _defaults
+from icikt import _kendall
 from icikt import _masking
 from icikt import _moments
 
@@ -225,6 +226,54 @@ def test_mixed_precision() -> None:
     y = np.arange(3, dtype=float)
     result = icikt.kt_fast(x, y)
     np.testing.assert_array_equal(result.tau, 1)
+
+
+@pytest.mark.parametrize("use", ["complete", "pairwise"])
+@pytest.mark.parametrize("alternative", ["less", "greater", "two-sided"])
+def test_kendall_reuses_ranks_across_batches(
+    monkeypatch, use, alternative
+) -> None:
+    """Shared rows give the same ties and inference as independent sorts."""
+    data = np.array(
+        [
+            [1, 2, 0, 4],
+            [1, 2, 0, 3],
+            [2, 2, 0, 2],
+            [3, 1, 0, 2],
+            [3, 4, 0, 1],
+            [np.nan] * 4,
+        ]
+    )
+    if use == "complete":
+        data[-1, 1:] = 1
+    data.flags.writeable = False
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 1)
+    with mock.patch.object(
+        _kendall, "KendallRanks", wraps=_kendall.KendallRanks
+    ) as rank:
+        result = icikt.kt_fast(
+            data, use=use, alternative=alternative, continuity=True
+        )
+    assert rank.call_count == data.shape[1]
+    np.testing.assert_array_equal(result.n_values, 5)
+    for i, j in zip(*np.triu_indices(4), strict=True):
+        expected = icikt.ici_kt(
+            data[:-1, i],
+            data[:-1, j],
+            alternative=alternative,
+            continuity=True,
+            method="asymptotic",
+        )
+        np.testing.assert_equal(result.tau[i, j], expected.tau)
+        np.testing.assert_equal(result.pvalue[i, j], expected.pvalue)
+
+
+def test_kendall_distinct_pairwise_subsets() -> None:
+    """Equal missing counts can leave different rows and break a tie."""
+    data = np.array([[1, 1, np.nan], [1, np.nan, 1], [2, 2, 2], [np.nan, 3, 3]])
+    result = icikt.kt_fast(data, use="pairwise", return_matrix=False)
+    np.testing.assert_array_equal(result.n_values, [2, 2, 2, 3, 3, 3])
+    np.testing.assert_array_equal(result.tau, [1, 1, 1, 1, 1, 1])
 
 
 def test_sparse_pairs() -> None:

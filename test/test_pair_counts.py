@@ -423,6 +423,16 @@ def test_native_lengths() -> None:
         _discordance.pair_statistics(np.zeros(2), np.zeros(1))
 
 
+def test_kendall_rank_inputs() -> None:
+    """Only compare rankings of equally long, complete samples."""
+    with pytest.raises(ValueError, match="complete observations"):
+        _discordance.KendallRanks(np.array([1.0, np.nan]))
+    ranks = _discordance.KendallRanks(np.zeros(2))
+    other = _discordance.KendallRanks(np.zeros(1))
+    with pytest.raises(ValueError, match="same length"):
+        ranks.tau_b(other, "two-sided", False)
+
+
 @pytest.mark.skipif(
     np.dtype(np.intp).itemsize < 8, reason="requires 64-bit indices"
 )

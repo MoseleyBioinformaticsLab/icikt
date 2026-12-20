@@ -54,6 +54,9 @@ except ImportError as exc:
     raise ImportError(msg) from exc
 
 
+KendallRanks = _extension.KendallRanks
+
+
 def tau_b(
     x: NDArray[np.float64],
     y: NDArray[np.float64],

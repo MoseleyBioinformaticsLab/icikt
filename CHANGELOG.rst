@@ -919,6 +919,19 @@ Changed
   to 818 KB. With 20% of entries missing independently, the same shape
   took 20.64 ms, down from 22.27 ms. With 20 observations and 64 samples
   under the same missingness pattern, time rose from 17.15 ms to 17.25 ms.
+- Changed ``kt_fast()`` to sort each sample once and reuse its dense ranks
+  and tie counts across batches when all comparisons retain the same
+  rows. This includes pairwise deletion with identical missing positions.
+  Self-comparisons now use the marginal tie counts directly, even when
+  missing positions differ. Both counting paths share the Cython
+  discordance scan and inference calculations.
+  For 6,887 complete observations and 12 samples, median call time fell
+  from 44.35 ms to 14.46 ms and peak traced allocations rose from
+  0.54 MB to 1.65 MB. With every fifth row missing in all samples,
+  pairwise deletion took 12.16 ms, down from 34.24 ms. With 20% of
+  entries missing independently, it took 28.41 ms, down from 29.37 ms.
+  On ``yeast_missing`` with zeros treated as missing, the median rose
+  from 2.84 s to 2.92 s.
 
 Removed
 ~~~~~~~
