@@ -76,6 +76,7 @@ def _statistics(result: icikt.ICIKtResult) -> tuple[float, float, float, float]:
 @pytest.mark.parametrize(
     "module, extension",
     [
+        ("_censoring", "_binomial"),
         ("_kendall", "_discordance"),
         ("_missing", "_masking"),
         ("_pearson", "_moments"),

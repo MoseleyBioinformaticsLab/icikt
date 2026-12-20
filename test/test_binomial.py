@@ -35,6 +35,7 @@
 # POSSIBILITY OF SUCH DAMAGE.
 #
 import math
+import sys
 
 import numpy as np
 import pytest
@@ -106,3 +107,44 @@ def test_extremes(trials: int) -> None:
     """Return one without successes and a correctly rounded ``2**-trials``."""
     assert _binomial.upper_tail(0, trials) == 1.0
     assert _binomial.upper_tail(trials, trials) == math.ldexp(1.0, -trials)
+
+
+@pytest.mark.parametrize(
+    "successes, trials, units",
+    [
+        (519_150, 10**6, 539),
+        (519_200, 10**6, 12),
+        (500_607_157, 10**9, 13),
+        (500_608_738, 10**9, 0),
+    ],
+)
+def test_subnormal_tail(successes: int, trials: int, units: int) -> None:
+    """Round the whole tail, using 50-digit references in units of 2**-1074."""
+    assert _binomial.upper_tail(successes, trials) == units * math.ulp(0.0)
+
+
+def test_platform_limit() -> None:
+    """Avoid overflow in symmetry, ratio and exponent calculations."""
+    trials = sys.maxsize
+    assert _binomial.upper_tail(trials // 2 + 1, trials) == 0.5
+    assert _binomial.upper_tail(1, trials) == 1.0
+    assert _binomial.upper_tail(trials - 1, trials) == 0.0
+    assert _binomial.probability(1, trials) == 0.0
+
+
+def test_point_probabilities() -> None:
+    """Check the masses used by Pearson, including zero flips."""
+    for trials in range(0, 81, 2):
+        half = trials // 2
+        _assert_close(
+            _binomial.probability(half, trials),
+            math.comb(trials, half) / 2**trials,
+        )
+
+
+@pytest.mark.parametrize("successes, trials", [(-1, 1), (0, -1), (2, 1)])
+def test_invalid_counts(successes: int, trials: int) -> None:
+    """Reject out-of-range counts before entering the native recurrence."""
+    for operation in (_binomial.probability, _binomial.upper_tail):
+        with pytest.raises(ValueError, match="0 <= successes <= trials"):
+            operation(successes, trials)

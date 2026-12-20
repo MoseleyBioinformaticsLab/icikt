@@ -44,12 +44,20 @@ from typing import Any, Literal, TypeAlias
 import numpy as np
 from numpy.typing import NDArray
 
-from icikt import _binomial
 from icikt import _defaults
 from icikt import _missing
 from icikt import _results
 from icikt import _validation
 import icikt._masking
+
+try:
+    import icikt._binomial as _extension
+except ImportError as exc:
+    msg = (
+        "Could not load the icikt._binomial extension. Reinstall icikt "
+        "or rebuild it from the project root with 'python -m pip install -e .'."
+    )
+    raise ImportError(msg) from exc
 
 _Matrix: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
 _MedianUse: TypeAlias = Literal["col", "row"]
@@ -213,7 +221,7 @@ def test_left_censorship(
     return _results.LeftCensorshipResult(
         trials=trials,
         successes=successes,
-        pvalue=_binomial.upper_tail(successes, trials) if trials else math.nan,
+        pvalue=_extension.upper_tail(successes, trials) if trials else math.nan,
         class_counts=class_counts,
     )
 

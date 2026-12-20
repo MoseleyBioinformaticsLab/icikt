@@ -832,6 +832,15 @@ Changed
   from 8.08 ms to 7.28 ms and peak traced allocations fell from
   6.36 MB to 0.79 MB. With 100,000 features, 32 samples and 0.1%
   missing values, counting alone took 16% longer in a repeat benchmark.
+- Moved fair-coin binomial probabilities into the ``_binomial`` Cython
+  extension and added it to the build and CI checks. Pearson uses its
+  point probabilities. ``test_left_censorship()`` uses symmetry for
+  central tails and compensated summation without the GIL for longer
+  tails. At 500,500 successes in a million trials, median tail time
+  fell from 788 µs to 16 µs and peak traced allocations fell from
+  928 bytes to 24 bytes. On a matrix with 1,000 features, 20 samples
+  and 20% missing values, the full call fell from 523 µs to 400 µs.
+  Peak traced allocations for the full call stayed at 219 KB.
 
 Removed
 ~~~~~~~
@@ -852,17 +861,18 @@ Removed
   binomial tail in the package instead of calling
   ``scipy.stats.binom.sf()``. Terms beyond the mode are summed largest
   first, and every 64th term comes from Loader's saddle-point expansion
-  instead of the ratio recurrence. For every count of up to 1,500
-  trials, p-values agree with exact fractions within a relative
+  instead of the ratio recurrence. Through 1,500 trials, p-values in
+  the normal float64 range agree with exact fractions within a relative
   ``8.5e-16 * max(1, -log(p))``: 7e-16 above 0.1, 3e-14 down to 1e-19,
   and 4e-13 for the smallest normal values. SciPy 1.18 erred by up to
   9e-15 above 0.1 and 9e-14 down to 1e-19, and it returned zero for
   tails as large as 4e-254 from 1,075 trials. Up to a billion trials,
   p-values stay within 6e-14 of 40-digit mpmath references, where SciPy
-  erred by up to 6e-11. The tail takes at most 0.8 ms at a million
-  trials and 26 ms at a billion, against about 0.1 ms with SciPy. The
-  medians that produce a hundred million trials take about 4 s. Code that
-  relied on icikt to install SciPy must now require it directly. The CI
+  erred by up to 6e-11. The initial Python implementation took about
+  0.8 ms at a million trials and 26 ms at a billion near the mode,
+  against about 0.1 ms with SciPy. The medians that produce a hundred
+  million trials took about 4 s. Code that relied on icikt to install
+  SciPy must now require it directly. The CI
   run with minimum versions now pins only NumPy 2.0.0, and the Ruff
   import conventions for SciPy modules were removed.
 
@@ -949,6 +959,11 @@ Fixed
   working arrays for more than 3,037,000,500 retained features. Above
   that limit, the product used to count tied pairs can overflow int64
   before division by two.
+- Fixed premature underflow in very small p-values from
+  ``test_left_censorship()``. The binomial sum now scales all terms by a
+  power of two before accumulation. At 500,607,157 successes in a
+  billion trials, the individual probabilities rounded to zero even
+  though their sum rounds to 13 times the smallest positive float64.
 
 Security
 ~~~~~~~~

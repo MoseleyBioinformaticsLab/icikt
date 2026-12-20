@@ -60,6 +60,7 @@ extensions and check which binaries a fresh interpreter loads.
 .. code:: bash
 
    python -m pip install --no-deps -e .
+   python -c "from icikt import _binomial; print(_binomial.__file__)"
    python -c "from icikt import _discordance; print(_discordance.__file__)"
    python -c "from icikt import _masking; print(_masking.__file__)"
    python -c "from icikt import _moments; print(_moments.__file__)"
