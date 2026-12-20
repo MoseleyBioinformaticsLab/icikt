@@ -27,9 +27,8 @@ Change
   numerical accuracy, input preservation, and supported dtypes and
   strides before switching implementations. Recheck complexity and
   agreement with the reference tests after each change.
-- Extend bounded comparison batches to ``pairwise_completeness()`` and
-  ``ici_kendalltau()``. Avoid repacking the same missing-value masks
-  for each batch or collecting every worker result at once.
+- Extend bounded comparison batches to ``ici_kendalltau()``. Avoid
+  allocating every pair or collecting every worker result at once.
 - Evaluate reusing per-column masks, ranks, and sort orders. Verify that
   local removal of shared missing rows and pairwise deletion still give
   the correct tie counts and effective sample sizes.

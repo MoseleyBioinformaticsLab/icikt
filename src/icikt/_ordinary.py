@@ -175,8 +175,8 @@ def kt_fast(
     if not return_matrix:
         return _results.KendallTauTable(
             samples=result.samples,
-            s1=result.labels(0),
-            s2=result.labels(1),
+            s1=result.pairs.labels(result.samples, 0),
+            s2=result.pairs.labels(result.samples, 1),
             tau=result.coefficient,
             pvalue=result.pvalue,
             n_values=result.n_values,
@@ -309,8 +309,8 @@ def cor_fast(
     if not return_matrix:
         return _results.CorrelationTestTable(
             samples=result.samples,
-            s1=result.labels(0),
-            s2=result.labels(1),
+            s1=result.pairs.labels(result.samples, 0),
+            s2=result.pairs.labels(result.samples, 1),
             rho=result.coefficient,
             pvalue=result.pvalue,
             n_values=result.n_values,
@@ -338,14 +338,6 @@ class _Comparisons:
     n_values: NDArray[np.intp]
     mask: NDArray[np.bool_] | None
     run_time: float = 0.0
-
-    def labels(self, axis: int) -> tuple[Hashable, ...]:
-        """Translate one side of the comparisons to table identifiers."""
-        return tuple(
-            self.samples[i]
-            for batch in self.pairs.batches(_defaults.PAIR_BATCH_SIZE)
-            for i in batch[axis].tolist()
-        )
 
     def compared(self) -> NDArray[np.bool_]:
         """Only a partially selected matrix has skipped cells."""

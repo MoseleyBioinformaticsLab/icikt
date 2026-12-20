@@ -576,96 +576,136 @@ cdef cnp.ndarray _pack_rows(const cnp.npy_bool[:, ::1] mask):
     return packed
 
 
-@cython.boundscheck(False)
-@cython.wraparound(False)
-def missing_counts(
-    cnp.ndarray mask not None,
-    const cnp.intp_t[:] first not None,
-    const cnp.intp_t[:] second not None,
-):
-    """Count features missing in either sample of each selected pair.
+@cython.final
+cdef class MissingCounter:
+    """Prepare a missing-value mask once for successive batches of pairs.
 
     Args:
         mask: Boolean feature-by-sample matrix. True indicates missing.
-        first: Zero-based indices of the first samples.
-        second: Corresponding indices of the second samples.
-
-    Returns:
-        An array of integer counts in pair order. A feature missing
-        from both samples counts once, including on the diagonal.
+        pairs: Total number of comparisons across all batches.
 
     Raises:
-        TypeError: If the inputs are not arrays or compatible buffers.
-        ValueError: If the mask is not a boolean matrix, the index
-            vectors have incompatible types or their lengths differ.
-        IndexError: If a sample position is outside the matrix.
-        MemoryError: If the counts or packed mask cannot be allocated.
+        TypeError: If the mask is not a NumPy array.
+        ValueError: If the mask is not a boolean matrix or the pair
+            count is negative.
+        MemoryError: If the packed mask cannot be allocated.
 
     Notes:
-        Scan the selected columns directly for small selections. Limit
-        repeated strided scans on wide matrices. Otherwise pack each
-        sample once and count the union in 64-bit words. Copy words into
-        local variables to support unaligned rows and a final partial
-        word. Bit order does not affect the number of set bits.
+        Scan selected columns directly for small selections, limiting
+        repeated strided scans on wide matrices. Otherwise retain only
+        the packed mask. Keep the original mask unchanged while a direct
+        scan may still use it.
 
     Examples:
         >>> import numpy as np
         >>> from icikt import _masking
         >>> mask = np.array([[True, True], [False, True], [False, False]])
+        >>> counter = _masking.MissingCounter(mask, 2)
         >>> pairs = np.array([[0, 0], [1, 0]], dtype=np.intp)
-        >>> _masking.missing_counts(mask, *pairs).tolist()
+        >>> counter.count(*pairs).tolist()
         [2, 1]
     """
     cdef:
-        Py_ssize_t i, j, a, b, total, width = 0, limit = 0
-        Py_ssize_t pairs = first.shape[0]
+        Py_ssize_t samples
+        bint direct
         const cnp.npy_bool[:, :] flags
         const cnp.uint8_t[:, ::1] packed
-        cnp.intp_t[::1] counts
-        uint64_t x, y
-        bint direct
 
-    if mask.ndim != 2 or cnp.PyArray_TYPE(mask) != cnp.NPY_BOOL:
-        raise ValueError("expected a two-dimensional boolean mask")
-    if pairs != second.shape[0]:
-        raise ValueError("sample index vectors must have the same length")
+    def __cinit__(self, cnp.ndarray mask not None, Py_ssize_t pairs):
+        """Choose the scan from the full selection before the first batch.
 
-    flags = mask
-    result = np.empty(pairs, dtype=np.intp)
-    counts = result
-    direct = pairs <= flags.shape[1] // 4 and (
-        pairs <= 4 or cnp.PyArray_ISFORTRAN(mask)
-    )
-    if not direct:
-        if cnp.PyArray_ISCONTIGUOUS(mask) and flags.shape[1] >= 8:
-            packed = _pack_rows(mask)
+        Args:
+            mask: Missing flags with one column per sample.
+            pairs: Total number of requested pairs.
+
+        Raises:
+            ValueError: If the mask or pair count is invalid.
+            MemoryError: If packing runs out of memory.
+        """
+        if mask.ndim != 2 or cnp.PyArray_TYPE(mask) != cnp.NPY_BOOL:
+            raise ValueError("expected a two-dimensional boolean mask")
+        if pairs < 0:
+            raise ValueError("pair count must be nonnegative")
+        self.samples = mask.shape[1]
+        self.direct = pairs <= self.samples // 4 and (
+            pairs <= 4 or cnp.PyArray_ISFORTRAN(mask)
+        )
+        if self.direct:
+            self.flags = mask
+        elif cnp.PyArray_ISCONTIGUOUS(mask) and self.samples >= 8:
+            self.packed = _pack_rows(mask)
         else:
             columns = np.ascontiguousarray(np.asarray(mask).T)
-            packed = np.packbits(columns, axis=1)
-        width = packed.shape[1]
-        limit = width - width % 8
+            self.packed = np.packbits(columns, axis=1)
 
-    with nogil:
-        for i in range(pairs):
-            a, b = first[i], second[i]
-            if a < 0 or a >= flags.shape[1] or b < 0 or b >= flags.shape[1]:
-                raise IndexError("sample index out of bounds")
-            total = 0
-            if direct:
-                for j in range(flags.shape[0]):
-                    total += (flags[j, a] | flags[j, b]) != 0
-            else:
-                for j in range(0, limit, 8):
-                    memcpy(&x, &packed[a, j], 8)
-                    memcpy(&y, &packed[b, j], 8)
-                    total += _popcount(x | y)
-                if limit < width:
-                    x = y = 0
-                    memcpy(&x, &packed[a, limit], width - limit)
-                    memcpy(&y, &packed[b, limit], width - limit)
-                    total += _popcount(x | y)
-            counts[i] = total
-    return result
+    @cython.boundscheck(False)
+    @cython.wraparound(False)
+    @cython.initializedcheck(False)
+    def count(
+        self,
+        const cnp.intp_t[:] first not None,
+        const cnp.intp_t[:] second not None,
+    ):
+        """Count features missing in either sample of each pair in a batch.
+
+        Args:
+            first: Zero-based indices of the first samples.
+            second: Corresponding indices of the second samples.
+
+        Returns:
+            An array of integer counts in pair order. A feature missing
+            from both samples counts once, including on the diagonal.
+
+        Raises:
+            TypeError: If the inputs are not compatible buffers.
+            ValueError: If the index vectors have incompatible types or
+                their lengths differ.
+            IndexError: If a sample position is outside the mask.
+            MemoryError: If the counts cannot be allocated.
+
+        Notes:
+            The constructor initializes the view used by the chosen
+            scan. Its lifetime spans every batch, so the inner loop
+            can skip repeated initialization checks.
+            Copy packed words into local variables to support unaligned
+            rows and a final partial word. Bit order does not affect the
+            number of set bits in the union.
+        """
+        cdef:
+            Py_ssize_t i, j, a, b, total, width = 0, limit = 0
+            Py_ssize_t pairs = first.shape[0]
+            cnp.intp_t[::1] counts
+            uint64_t x, y
+
+        if pairs != second.shape[0]:
+            raise ValueError("sample index vectors must have the same length")
+        result = np.empty(pairs, dtype=np.intp)
+        counts = result
+        if not self.direct:
+            width = self.packed.shape[1]
+            limit = width - width % 8
+
+        with nogil:
+            for i in range(pairs):
+                a, b = first[i], second[i]
+                if a < 0 or a >= self.samples or b < 0 or b >= self.samples:
+                    raise IndexError("sample index out of bounds")
+                total = 0
+                if self.direct:
+                    for j in range(self.flags.shape[0]):
+                        total += (self.flags[j, a] | self.flags[j, b]) != 0
+                else:
+                    for j in range(0, limit, 8):
+                        memcpy(&x, &self.packed[a, j], 8)
+                        memcpy(&y, &self.packed[b, j], 8)
+                        total += _popcount(x | y)
+                    if limit < width:
+                        x = y = 0
+                        memcpy(&x, &self.packed[a, limit], width - limit)
+                        memcpy(&y, &self.packed[b, limit], width - limit)
+                        total += _popcount(x | y)
+                counts[i] = total
+        return result
 
 
 ctypedef fused _Median:

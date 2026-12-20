@@ -37,12 +37,14 @@
 """Check missing counts and completeness independently of Kendall's tau."""
 
 import dataclasses
+from unittest import mock
 
 import numpy as np
 import pandas as pd
 import pytest
 
 import icikt
+from icikt import _defaults
 from icikt import _masking
 
 pytestmark = pytest.mark.filterwarnings("error")
@@ -97,7 +99,13 @@ def test_packed_counts(features: int, order: str) -> None:
     mask.flags.writeable = False
     first, second = np.triu_indices(mask.shape[1])
     expected = np.count_nonzero(mask[:, first] | mask[:, second], axis=0)
-    counts = _masking.missing_counts(mask, first, second)
+    counter = _masking.MissingCounter(mask, first.size)
+    counts = np.concatenate(
+        [
+            counter.count(first[:13], second[:13]),
+            counter.count(first[13:], second[13:]),
+        ]
+    )
     np.testing.assert_array_equal(counts, expected, strict=True)
 
 
@@ -125,13 +133,46 @@ def test_missing_counts_validation() -> None:
     index = np.array([0], dtype=np.intp)
     for invalid in (mask[:, 0], mask.astype(int)):
         with pytest.raises(ValueError, match="boolean mask"):
-            _masking.missing_counts(invalid, index, index)
+            _masking.MissingCounter(invalid, 1)
+    with pytest.raises(ValueError, match="nonnegative"):
+        _masking.MissingCounter(mask, -1)
+    counter = _masking.MissingCounter(mask, 1)
     with pytest.raises(ValueError, match="same length"):
-        _masking.missing_counts(mask, index, index[:0])
+        counter.count(index, index[:0])
     with pytest.raises(IndexError, match="out of bounds"):
-        _masking.missing_counts(mask, index - 1, index)
+        counter.count(index - 1, index)
     with pytest.raises(IndexError, match="out of bounds"):
-        _masking.missing_counts(mask, index, index + 4)
+        counter.count(index, index + 4)
+
+
+@pytest.mark.parametrize("return_matrix", [True, False])
+@pytest.mark.parametrize("features", [0, 65])
+def test_completeness_batches(monkeypatch, features, *, return_matrix) -> None:
+    """Reuse a single packed mask through a short final batch."""
+    data = pd.DataFrame(
+        np.arange(features * 6).reshape(features, 6) % 7,
+        columns=list("abcdef"),
+    )
+
+    def compare():
+        return icikt.pairwise_completeness(
+            data,
+            include_only=(iter("ffacbbd"), iter("aecbfbd")),
+            global_na=iter([1, 3]),
+            return_matrix=return_matrix,
+        )
+
+    expected = compare()
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 3)
+    with mock.patch.object(np, "packbits", wraps=np.packbits) as pack:
+        actual = compare()
+    pack.assert_called_once()
+    for field in dataclasses.fields(expected):
+        np.testing.assert_array_equal(
+            getattr(actual, field.name),
+            getattr(expected, field.name),
+            strict=True,
+        )
 
 
 def test_long_table_across_byte_boundary() -> None:

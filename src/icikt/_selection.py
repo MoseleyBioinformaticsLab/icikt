@@ -46,6 +46,7 @@ from typing import Any, TypeAlias, TypeGuard
 import numpy as np
 from numpy.typing import NDArray
 
+from icikt import _defaults
 from icikt import _validation
 
 Indices: TypeAlias = Sequence[int] | NDArray[np.integer[Any]]
@@ -128,6 +129,16 @@ class PairSelection:
 
     count: int
     batches: Callable[[int], Iterator[NDArray[np.intp]]]
+
+    def labels(
+        self, samples: tuple[Hashable, ...], axis: int
+    ) -> tuple[Hashable, ...]:
+        """Translate one side of the comparisons to table identifiers."""
+        return tuple(
+            samples[i]
+            for batch in self.batches(_defaults.PAIR_BATCH_SIZE)
+            for i in batch[axis].tolist()
+        )
 
 
 def _fill_gap(

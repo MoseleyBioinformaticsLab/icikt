@@ -38,6 +38,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any, Final, Literal, overload, TypeAlias
 
 import numpy as np
@@ -95,6 +96,29 @@ def missing_value_mask(
     return _extension.custom_mask(
         data, _validation.missing_markers(markers), include_nan
     )
+
+
+def _completeness_batches(
+    counter: _extension.MissingCounter,
+    features: int,
+    pairs: _selection.PairSelection,
+) -> Iterable[
+    tuple[
+        NDArray[np.intp],
+        NDArray[np.intp],
+        NDArray[np.intp],
+        NDArray[np.float64],
+    ]
+]:
+    """Reuse one mask for all batches and release it after the last count."""
+    for first, second in pairs.batches(_defaults.PAIR_BATCH_SIZE):
+        counts = counter.count(first, second)
+        fractions = (
+            (features - counts) / features
+            if features
+            else np.full(counts.shape, np.nan)
+        )
+        yield first, second, counts, fractions
 
 
 @overload
@@ -189,33 +213,54 @@ def pairwise_completeness(
         return_matrix, name="return_matrix"
     )
     features, size = values.shape
-    first, second = _selection.column_pairs(
+    pairs = _selection.select_pairs(
         size, include_only, include_diagonal=True, labels=labels
     )
-    counts = _extension.missing_counts(
-        missing_value_mask(values, global_na), first, second
-    )
-    fractions = (
-        (features - counts) / features
-        if features
-        else np.full(counts.shape, np.nan)
+    batches = _completeness_batches(
+        _extension.MissingCounter(
+            missing_value_mask(values, global_na), pairs.count
+        ),
+        features,
+        pairs,
     )
     samples = labels if labels is not None else tuple(range(size))
     if not return_matrix:
+        if 0 < pairs.count <= _defaults.PAIR_BATCH_SIZE:
+            (batch,) = batches
+            first, second, missingness, completeness = batch
+            s1 = tuple(samples[i] for i in first.tolist())
+            s2 = tuple(samples[i] for i in second.tolist())
+        else:
+            missingness = np.empty(pairs.count, dtype=np.intp)
+            completeness = np.empty(pairs.count)
+            offset = 0
+            for _, _, counts, fractions in batches:
+                rows = slice(offset, offset + counts.size)
+                missingness[rows] = counts
+                completeness[rows] = fractions
+                offset += counts.size
+            s1 = pairs.labels(samples, 0)
+            s2 = pairs.labels(samples, 1)
         return _results.PairwiseCompletenessTable(
             samples=samples,
-            s1=tuple(samples[i] for i in first),
-            s2=tuple(samples[i] for i in second),
-            missingness=counts,
-            completeness=fractions,
-            compared=np.ones(first.size, dtype=bool),
+            s1=s1,
+            s2=s2,
+            missingness=missingness,
+            completeness=completeness,
+            compared=np.ones(pairs.count, dtype=bool),
         )
+
+    if pairs.count <= _defaults.PAIR_BATCH_SIZE:
+        batches = tuple(batches)
     missingness = np.zeros((size, size), dtype=np.intp)
     completeness = np.zeros((size, size))
     compared = np.zeros((size, size), dtype=bool)
-    missingness[first, second] = missingness[second, first] = counts
-    completeness[first, second] = completeness[second, first] = fractions
-    compared[first, second] = compared[second, first] = True
+    for first, second, counts, fractions in batches:
+        forward = first, second
+        reverse = second, first
+        missingness[forward] = missingness[reverse] = counts
+        completeness[forward] = completeness[reverse] = fractions
+        compared[forward] = compared[reverse] = True
     return _results.PairwiseCompletenessResult(
         samples=samples,
         missingness=missingness,

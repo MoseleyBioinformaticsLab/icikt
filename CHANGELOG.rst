@@ -886,6 +886,16 @@ Changed
   For five observations and 256 samples, the Pearson matrix peaked at
   2.50 MB, down from 2.99 MB, and the long table at 1.73 MB, down from
   2.16 MB. For two samples the matrix peak rose from 5.7 KB to 7.2 KB.
+- Changed ``pairwise_completeness()`` to process up to 16,384 pairs per
+  batch. The Cython counter uses the full selection to choose between
+  scanning columns directly and packing the mask once for all batches.
+  Small tables reuse the batch's counts and fractions. Larger tables
+  use the same label lookup as ``cor_fast()`` and ``kt_fast()``.
+  For 65 features and 1,024 samples, peak traced allocations fell from
+  34.63 MB to 19.10 MB for matrices and from 29.89 MB to 21.51 MB for
+  long tables. Median table time fell from 90.53 ms to 51.84 ms.
+  For 1,025 features and 512 samples in column-major order, matrix time
+  rose from 14.57 ms to 14.85 ms as the peak fell from 8.67 MB to 5.78 MB.
 
 Removed
 ~~~~~~~
