@@ -38,7 +38,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Iterable, Sequence
+from collections.abc import Callable, Hashable, Iterable, Iterator, Sequence
+import dataclasses
+import functools
 from typing import Any, TypeAlias, TypeGuard
 
 import numpy as np
@@ -120,40 +122,82 @@ def label_positions(
     return first, second
 
 
-def _sample_pairs(
-    size: int, columns: NDArray[np.intp], *, include_diagonal: bool
-) -> NDArray[np.intp]:
-    """Generate pairs involving sorted, distinct columns in all-pairs order.
+@dataclasses.dataclass(frozen=True, slots=True)
+class PairSelection:
+    """Count selected pairs and iterate over them again without revalidation."""
 
-    For each selected column, first pair the preceding unselected columns
-    with all remaining selected columns. Then pair the selected column
-    with every later column. This visits each requested pair once and
-    skips pairs between unselected columns.
+    count: int
+    batches: Callable[[int], Iterator[NDArray[np.intp]]]
+
+
+def _fill_gap(
+    target: NDArray[np.intp],
+    first: int,
+    remaining: range | NDArray[np.intp],
+    offset: int,
+) -> int:
+    """Fill whole unselected rows together, or one partial row at a boundary."""
+    width = len(remaining)
+    row, skip = divmod(offset, width)
+    rows = target.shape[1] // width
+    if skip or not rows:
+        count = min(target.shape[1], width - skip)
+        target[0, :count] = first + row
+        target[1, :count] = remaining[skip : skip + count]
+        return count
+    count = rows * width
+    block = target[:, :count].reshape(2, rows, width)
+    block[0] = np.arange(first + row, first + row + rows)[:, None]
+    block[1] = remaining
+    return count
+
+
+def _sample_batches(
+    size: int,
+    columns: range | NDArray[np.intp],
+    total: int,
+    limit: int,
+) -> Iterator[NDArray[np.intp]]:
+    """Yield up to limit pairs in each two-row array, diagonals last.
+
+    Each selected column follows a gap of zero or more unselected columns.
+    Pair the gap with the remaining selections, then the selected column
+    with every later column. A batch boundary can split either group.
     """
-    count = len(columns)
-    total = count * (size - count) + count * (count - 1) // 2
-    if include_diagonal:
-        total += count
-    pairs = np.empty((2, total), dtype=np.intp)
-    first = start = 0
-    for index, column in enumerate(columns):
-        if first < column:
-            remaining = columns[index:]
-            stop = start + (column - first) * len(remaining)
-            block = pairs[:, start:stop].reshape(
-                2, column - first, len(remaining)
-            )
-            block[0] = np.arange(first, column)[:, None]
-            block[1] = remaining
-            start = stop
-        first = column + 1
-        stop = start + size - first
-        pairs[0, start:stop] = column
-        pairs[1, start:stop] = np.arange(first, size)
-        start = stop
-    if include_diagonal:
-        pairs[:, start:] = columns
-    return pairs
+    index = first = offset = diagonal = 0
+    for start in range(0, total, limit):
+        length = min(limit, total - start)
+        pairs = np.empty((2, length), dtype=np.intp)
+        used = 0
+        while used < length and index < len(columns):
+            column = int(columns[index])
+            width = len(columns) - index
+            gap = (column - first) * width
+            end = gap + size - column - 1
+            if offset < gap:
+                count = min(gap - offset, length - used)
+                count = _fill_gap(
+                    pairs[:, used : used + count],
+                    first,
+                    columns[index:],
+                    offset,
+                )
+            else:
+                count = min(end - offset, length - used)
+                right = column + 1 + offset - gap
+                pairs[0, used : used + count] = column
+                pairs[1, used : used + count] = np.arange(right, right + count)
+            used += count
+            offset += count
+            if offset == end:
+                index += 1
+                first = column + 1
+                offset = 0
+        if used < length:
+            stop = diagonal + length - used
+            pairs[:, used:] = columns[diagonal:stop]
+            diagonal = stop
+        yield pairs
 
 
 def _index_array(values: object) -> NDArray[Any]:
@@ -210,14 +254,14 @@ def _explicit_pairs(
     return ordered[:, np.r_[True, distinct]]
 
 
-def column_pairs(
+def select_pairs(
     size: int,
     selection: ColumnSelection | LabelSelection | None,
     *,
     include_diagonal: bool,
     labels: tuple[Hashable, ...] | None = None,
-) -> NDArray[np.intp]:
-    """Return two rows of sample indices with one comparison per column.
+) -> PairSelection:
+    """Validate the selection and count comparisons before allocating output.
 
     Resolve table rows and labels before interpreting the selection as
     explicit pairs or as samples to compare with every other column.
@@ -229,12 +273,19 @@ def column_pairs(
     if labels is not None and selection is not None:
         selection = label_positions(selection, labels)
     if isinstance(selection, tuple):
-        return _explicit_pairs(
+        pairs = _explicit_pairs(
             size, selection, include_diagonal=include_diagonal
         )
+        count = pairs.shape[1]
+
+        def batches(limit: int) -> Iterator[NDArray[np.intp]]:
+            for start in range(0, count, limit):
+                yield pairs[:, start : start + limit]
+
+        return PairSelection(count, batches)
 
     if selection is None:
-        columns = np.arange(size, dtype=np.intp)
+        columns: range | NDArray[np.intp] = range(size)
     elif _is_sample_sequence(selection):
         selected = {
             _validation.column_index(value, size, allow_float=False)
@@ -245,4 +296,26 @@ def column_pairs(
         columns = np.array(
             [_validation.column_index(selection, size)], dtype=np.intp
         )
-    return _sample_pairs(size, columns, include_diagonal=include_diagonal)
+    count = len(columns)
+    total = count * (size - count) + count * (count - 1) // 2
+    if include_diagonal:
+        total += count
+    return PairSelection(
+        total, functools.partial(_sample_batches, size, columns, total)
+    )
+
+
+def column_pairs(
+    size: int,
+    selection: ColumnSelection | LabelSelection | None,
+    *,
+    include_diagonal: bool,
+    labels: tuple[Hashable, ...] | None = None,
+) -> NDArray[np.intp]:
+    """Materialize the selected comparisons in one two-row array."""
+    selected = select_pairs(
+        size, selection, include_diagonal=include_diagonal, labels=labels
+    )
+    if not selected.count:
+        return np.empty((2, 0), dtype=np.intp)
+    return next(selected.batches(selected.count))

@@ -1287,14 +1287,29 @@ def test_sample_subsets(*, include_diagonal: bool) -> None:
                 expected = [
                     (i, j) for i, j in pairs if i in subset or j in subset
                 ]
-                actual = _selection.column_pairs(
+                selected = _selection.select_pairs(
                     size, selection, include_diagonal=include_diagonal
                 )
-                assert actual.dtype == np.intp
-                assert actual.shape == (2, len(expected))
-                np.testing.assert_array_equal(
-                    actual.T, np.array(expected, dtype=np.intp).reshape(-1, 2)
-                )
+                assert selected.count == len(expected)
+                for limit in (1, 3, 8, 32):
+                    batches = list(selected.batches(limit))
+                    for index, batch in enumerate(batches):
+                        remaining = len(expected) - index * limit
+                        assert batch.shape == (2, min(limit, remaining))
+                        assert batch.dtype == np.intp
+                    assert [
+                        tuple(pair) for batch in batches for pair in batch.T
+                    ] == expected
+
+
+def test_wide_sample_batches() -> None:
+    """The first batch is independent of the total number of comparisons."""
+    size = 100_000
+    selected = _selection.select_pairs(size, None, include_diagonal=True)
+    assert selected.count == size * (size + 1) // 2
+    np.testing.assert_array_equal(
+        next(selected.batches(3)), [[0, 0, 0], [1, 2, 3]]
+    )
 
 
 def test_sample_array() -> None:

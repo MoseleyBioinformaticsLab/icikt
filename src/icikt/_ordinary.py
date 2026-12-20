@@ -41,7 +41,7 @@ from __future__ import annotations
 from collections.abc import Hashable
 import dataclasses
 from time import perf_counter
-from typing import Any, Literal, overload, TypeAlias, TypeVar
+from typing import Any, Literal, overload, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -63,7 +63,6 @@ _Method: TypeAlias = Literal["pearson", "spearman"]
 _Selection: TypeAlias = (
     _selection.ColumnSelection | _selection.LabelSelection | None
 )
-_DType = TypeVar("_DType", bound=np.generic)
 
 
 def _missing_policy(use: str) -> str:
@@ -171,12 +170,13 @@ def kt_fast(
         alternative=alternative,
         continuity=continuity,
         include_only=None,
+        return_matrix=return_matrix,
     )
     if not return_matrix:
         return _results.KendallTauTable(
             samples=result.samples,
-            s1=result.labels(result.first),
-            s2=result.labels(result.second),
+            s1=result.labels(0),
+            s2=result.labels(1),
             tau=result.coefficient,
             pvalue=result.pvalue,
             n_values=result.n_values,
@@ -184,9 +184,9 @@ def kt_fast(
         )
     return _results.KendallTauResult(
         samples=result.samples,
-        tau=result.symmetric(result.coefficient),
-        pvalue=result.symmetric(result.pvalue),
-        n_values=result.symmetric(result.n_values),
+        tau=result.coefficient,
+        pvalue=result.pvalue,
+        n_values=result.n_values,
         run_time=result.run_time,
     )
 
@@ -304,52 +304,54 @@ def cor_fast(
         alternative=alternative,
         continuity=continuity,
         include_only=include_only,
+        return_matrix=return_matrix,
     )
-    compared = np.ones(result.first.size, dtype=bool)
     if not return_matrix:
         return _results.CorrelationTestTable(
             samples=result.samples,
-            s1=result.labels(result.first),
-            s2=result.labels(result.second),
+            s1=result.labels(0),
+            s2=result.labels(1),
             rho=result.coefficient,
             pvalue=result.pvalue,
             n_values=result.n_values,
-            compared=compared,
+            compared=result.compared(),
             run_time=result.run_time,
         )
     return _results.CorrelationTestResult(
         samples=result.samples,
-        rho=result.symmetric(result.coefficient),
-        pvalue=result.symmetric(result.pvalue),
-        n_values=result.symmetric(result.n_values),
-        compared=result.symmetric(compared),
+        rho=result.coefficient,
+        pvalue=result.pvalue,
+        n_values=result.n_values,
+        compared=result.compared(),
         run_time=result.run_time,
     )
 
 
 @dataclasses.dataclass(slots=True)
 class _Comparisons:
-    """Store each selected pair once until the output format is known."""
+    """Keep the selection alongside the final matrix or table columns."""
 
     samples: tuple[Hashable, ...]
-    first: NDArray[np.intp]
-    second: NDArray[np.intp]
+    pairs: _selection.PairSelection
     coefficient: NDArray[np.float64]
     pvalue: NDArray[np.float64]
     n_values: NDArray[np.intp]
-    run_time: float
+    mask: NDArray[np.bool_] | None
+    run_time: float = 0.0
 
-    def labels(self, indices: NDArray[np.intp]) -> tuple[Hashable, ...]:
-        """Translate one column of pair indices to sample identifiers."""
-        return tuple(self.samples[i] for i in indices)
+    def labels(self, axis: int) -> tuple[Hashable, ...]:
+        """Translate one side of the comparisons to table identifiers."""
+        return tuple(
+            self.samples[i]
+            for batch in self.pairs.batches(_defaults.PAIR_BATCH_SIZE)
+            for i in batch[axis].tolist()
+        )
 
-    def symmetric(self, column: NDArray[_DType]) -> NDArray[_DType]:
-        """Mirror selected entries and leave skipped cells at zero."""
-        size = len(self.samples)
-        matrix = np.zeros((size, size), dtype=column.dtype)
-        matrix[self.first, self.second] = column
-        matrix[self.second, self.first] = column
-        return matrix
+    def compared(self) -> NDArray[np.bool_]:
+        """Only a partially selected matrix has skipped cells."""
+        if self.mask is None:
+            return np.ones(self.coefficient.shape, dtype=bool)
+        return self.mask
 
 
 def _compare(
@@ -361,6 +363,7 @@ def _compare(
     alternative: _validation.Alternative,
     continuity: _Boolean,
     include_only: _Selection,
+    return_matrix: bool,
 ) -> _Comparisons:
     """Apply the missing-value policy before ranking or centering each pair."""
     policy = _missing_policy(use)
@@ -391,12 +394,9 @@ def _compare(
 
     size, features = missing.shape
     samples = labels if labels is not None else tuple(range(size))
-    first, second = _selection.column_pairs(
+    pairs = _selection.select_pairs(
         size, include_only, include_diagonal=True, labels=labels
     )
-    coefficient = np.full(first.size, np.nan)
-    pvalue = np.full(first.size, np.nan)
-    counts = np.zeros(first.size, dtype=np.intp)
     has_missing = missing.any()
     pairwise = policy == "pairwise.complete.obs" and has_missing
     if has_missing and not pairwise:
@@ -416,14 +416,44 @@ def _compare(
         else:
             features = 0
 
-    run_time = 0.0
-    if features and first.size:
+    shape = (size, size) if return_matrix else (pairs.count,)
+    coefficients = np.zeros(shape)
+    pvalues = np.zeros(shape)
+    counts = np.zeros(shape, dtype=np.intp)
+    partial = return_matrix and pairs.count < size * (size + 1) // 2
+    mask = np.zeros(shape, dtype=bool) if partial else None
+    result = _Comparisons(samples, pairs, coefficients, pvalues, counts, mask)
+    if not features and mask is None:
+        coefficients.fill(np.nan)
+        pvalues.fill(np.nan)
+        return result
+
+    offset = 0
+    for first, second in pairs.batches(_defaults.PAIR_BATCH_SIZE):
+        forward = first, second
+        reverse = second, first
+        if mask is not None:
+            mask[forward] = mask[reverse] = True
+            if not features:
+                coefficients[forward] = coefficients[reverse] = np.nan
+                pvalues[forward] = pvalues[reverse] = np.nan
+                continue
+        if return_matrix:
+            coefficient = np.empty(first.size)
+            pvalue = np.empty(first.size)
+            n_values = np.empty(first.size, dtype=np.intp)
+        else:
+            rows = slice(offset, offset + first.size)
+            coefficient = coefficients[rows]
+            pvalue = pvalues[rows]
+            n_values = counts[rows]
+            offset += first.size
         start = perf_counter()
         for index, (i, j) in enumerate(zip(first, second, strict=True)):
             a, b = columns[i], columns[j]
             if pairwise:
                 a, b = _masking.complete_pair(a, b, missing[i], missing[j])
-            counts[index] = a.size
+            n_values[index] = a.size
             if method == "pearson":
                 coefficient[index], pvalue[index] = _pearson.pearson(
                     a, b, alternative=alternative
@@ -442,7 +472,9 @@ def _compare(
                     continuity=continuity,
                     diagnostics=False,
                 )
-        run_time = perf_counter() - start
-    return _Comparisons(
-        samples, first, second, coefficient, pvalue, counts, run_time
-    )
+        result.run_time += perf_counter() - start
+        if return_matrix:
+            coefficients[forward] = coefficients[reverse] = coefficient
+            pvalues[forward] = pvalues[reverse] = pvalue
+            counts[forward] = counts[reverse] = n_values
+    return result

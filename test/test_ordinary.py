@@ -44,6 +44,7 @@ import pandas as pd
 import pytest
 
 import icikt
+from icikt import _defaults
 from icikt import _masking
 
 pytestmark = pytest.mark.filterwarnings("error")
@@ -62,6 +63,46 @@ def test_global_missing(use: str, function, field) -> None:
         assert np.isnan(result.pvalue).all()
         assert not result.n_values.any()
         assert result.run_time == 0.0
+
+
+@pytest.mark.parametrize("return_matrix", [False, True])
+@pytest.mark.parametrize("use", ["everything", "pairwise"])
+@pytest.mark.parametrize("method", ["pearson", "spearman", "kendall"])
+def test_comparison_batches(monkeypatch, method, use, *, return_matrix) -> None:
+    """Cross row and diagonal boundaries without changing any result field."""
+    data = pd.DataFrame(
+        [[2, 3, 4, 0], [5, 1, 2, 0], [7, 0, 5, 3], [1, np.nan, 4, 2]],
+        columns=list("abcd"),
+    )
+
+    def compare():
+        if method == "kendall":
+            return icikt.kt_fast(data, use=use, return_matrix=return_matrix)
+        selection = (
+            (iter("dcaabb"), iter("cbaddb"))
+            if method == "spearman"
+            else ["b", "d"]
+        )
+        return icikt.cor_fast(
+            data,
+            method=method,
+            use=use,
+            include_only=selection,
+            return_matrix=return_matrix,
+        )
+
+    expected = compare()
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 3)
+    actual = compare()
+    for field in dataclasses.fields(expected):
+        if field.name == "run_time":
+            assert (actual.run_time > 0) == (expected.run_time > 0)
+        else:
+            np.testing.assert_array_equal(
+                getattr(actual, field.name),
+                getattr(expected, field.name),
+                strict=True,
+            )
 
 
 def test_complete_rows() -> None:

@@ -877,6 +877,15 @@ Changed
   56.70 ms and peak traced allocations fell from 14.90 MB to 12.52 MB.
   Computing median ranks alone for all 96 samples as one class took
   35.52 ms, down from 66.23 ms.
+- Changed ``cor_fast()`` and ``kt_fast()`` to process at most 16,384
+  comparisons per batch. Each batch fills the symmetric matrices or
+  its rows in the long table. Self-comparisons still come last.
+  Explicit pair lists are sorted and deduplicated before batching.
+  Generating all pairs for 1,600 samples took 4.84 ms, down from
+  6.35 ms, and peak traced allocations fell from 20.52 MB to 0.54 MB.
+  For five observations and 256 samples, the Pearson matrix peaked at
+  2.50 MB, down from 2.99 MB, and the long table at 1.73 MB, down from
+  2.16 MB. For two samples the matrix peak rose from 5.7 KB to 7.2 KB.
 
 Removed
 ~~~~~~~

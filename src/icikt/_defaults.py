@@ -52,6 +52,7 @@ SCALE_MAX: Final = True
 RELATIVE_DIAGONAL: Final = True
 RETURN_MATRIX: Final = True
 IS_SQUARE: Final = True
+PAIR_BATCH_SIZE: Final = 16_384
 CHUNK_SIZE: Final = "auto"
 TASKS_PER_WORKER: Final = 64
 WORKERS: Final = 1
