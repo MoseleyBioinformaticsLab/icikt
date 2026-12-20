@@ -841,6 +841,19 @@ Changed
   928 bytes to 24 bytes. On a matrix with 1,000 features, 20 samples
   and 20% missing values, the full call fell from 523 µs to 400 µs.
   Peak traced allocations for the full call stayed at 219 KB.
+- Moved median selection for ``calculate_matrix_medians()`` and
+  ``test_left_censorship()`` into Cython. Both reuse a column buffer,
+  sort short columns by insertion and partition longer columns once.
+  Large strided scans can copy up to eight adjacent columns together.
+  Ties between positive and negative zero can change the sign of a
+  zero median without affecting censoring counts.
+  On the full yeast example with ``na_rm=True``, row medians took
+  10.25 ms, down from 34.63 ms, and peak traced allocations fell from
+  722 KB to 61 KB. The censoring test fell from 7.13 ms to 3.24 ms.
+  Omitting NaNs on a completely missing 6,887-by-12 matrix took
+  173 µs, up from 114 µs. With 100,000 rows, four columns and 20%
+  missing values, propagating NaNs took 9 µs, down from 150 µs, but
+  reserving the column buffer raised the peak from 402 KB to 802 KB.
 
 Removed
 ~~~~~~~

@@ -41,6 +41,7 @@ import pandas as pd
 import pytest
 
 import icikt
+from icikt import _masking
 
 pytestmark = pytest.mark.filterwarnings("error")
 
@@ -103,6 +104,88 @@ def test_integer_midpoints() -> None:
     data = np.array([[limits.min, limits.max], [limits.max, limits.max]])
     result = icikt.calculate_matrix_medians(data)
     np.testing.assert_array_equal(result, [-0.5, float(limits.max)])
+
+
+def test_unsigned_midpoint() -> None:
+    """Keep low bits until after the sum, even when it exceeds uint64."""
+    high = 2**63
+    values = np.array([[high, high], [high + 2049, high + 2048]], dtype="u8")
+    result = icikt.calculate_matrix_medians(values)
+    np.testing.assert_array_equal(result, [float(high + 2048), float(high)])
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64, np.longdouble])
+@pytest.mark.parametrize("size", [47, 48, 49, 50, 513])
+def test_observed_prefix(dtype, size: int) -> None:
+    """Reuse the column buffer across different numbers of observations."""
+    rng = np.random.default_rng(size)
+    data = rng.normal(size=(size, 5)).astype(dtype)
+    data[0, 1] = np.nan
+    data[:, 2] = np.nan
+    data[:-1, 3] = np.nan
+    data[:, 4] = data[0, 4]
+    data = data[::-1]
+    data.flags.writeable = False
+    before = data.copy()
+    expected = []
+    for column in data.T:
+        observed = np.sort(column[~np.isnan(column)]).astype(
+            np.result_type(dtype, np.float64)
+        )
+        n = observed.size
+        expected.append(
+            (observed[(n - 1) // 2] + observed[n // 2]) / 2 if n else np.nan
+        )
+    result = icikt.calculate_matrix_medians(data, na_rm=True)
+    np.testing.assert_array_equal(result, expected)
+    np.testing.assert_array_equal(data, before)
+
+
+def test_unaligned_swapped_rows() -> None:
+    """Normalize only the selected row of an unaligned, nonnative array."""
+    data = np.ndarray(
+        (2, 3),
+        dtype=np.dtype("f8").newbyteorder(),
+        buffer=bytearray(49),
+        offset=1,
+    )
+    data[:] = [[np.nan, 5, 7], [4, 6, 2]]
+    data.flags.writeable = False
+    result = icikt.calculate_matrix_medians(data, use="row", na_rm=True)
+    np.testing.assert_array_equal(result, [6, 4])
+
+
+def test_large_strided_columns() -> None:
+    """Include the last partial block when omitting missing values."""
+    data = np.arange(10_000 * 107, dtype=float).reshape(10_000, 107)
+    data[0] = np.nan
+    data.flags.writeable = False
+    result = icikt.calculate_matrix_medians(data[::-1], na_rm=True)
+    np.testing.assert_array_equal(result, data[5000])
+
+
+def test_explicit_mask() -> None:
+    """Propagate marked values or exclude them before selection."""
+    data = np.array([[0, 1], [3, 4], [5, 2]], dtype=np.float32)
+    mask = data == 0
+    np.testing.assert_array_equal(
+        _masking.column_medians(data, mask), [np.nan, 2]
+    )
+    np.testing.assert_array_equal(
+        _masking.column_medians(data, mask, na_rm=True), [4, 2]
+    )
+
+
+def test_invalid_buffers() -> None:
+    """Validate shapes and dtypes before reading raw column buffers."""
+    data = np.ones((4, 2))
+    with pytest.raises(ValueError, match="numeric matrix"):
+        _masking.column_medians(data.astype(complex))
+    with pytest.raises(ValueError, match="numeric matrix"):
+        _masking.column_medians(data[0])
+    for mask in (data, np.isnan(data[:-1]), np.isnan(data.T)):
+        with pytest.raises(ValueError, match="matching boolean mask"):
+            _masking.column_medians(data, mask)
 
 
 def test_invalid_options() -> None:

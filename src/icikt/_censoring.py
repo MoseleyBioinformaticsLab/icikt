@@ -96,41 +96,7 @@ def calculate_matrix_medians(
     values, _ = _validation.sample_matrix(data_matrix)
     if use == "row":
         values = values.T
-    return _column_medians(values, np.isnan(values), na_rm=na_rm)
-
-
-def _column_medians(
-    values: _Matrix, missing: NDArray[np.bool_], *, na_rm: bool
-) -> NDArray[np.floating[Any]]:
-    """Select the middle values in a private copy of each observed column.
-
-    Extract Python scalars before adding so integer sums are exact and
-    low-precision floats are promoted. Halve the operands first only if
-    their sum overflows, preserving subnormal midpoints otherwise.
-    """
-    dtype = np.result_type(values.dtype, np.float64)
-    medians = np.full(values.shape[1], np.nan, dtype=dtype)
-    with np.errstate(invalid="ignore", over="ignore", under="ignore"):
-        for i, column in enumerate(values.T):
-            mask = missing[:, i]
-            if not na_rm and mask.any():
-                continue
-            observed = column[~mask]
-            if not observed.size:
-                continue
-            middle = observed.size // 2
-            if observed.size % 2:
-                observed.partition(middle)
-                medians[i] = observed[middle]
-            else:
-                observed.partition((middle - 1, middle))
-                left = observed.item(middle - 1)
-                right = observed.item(middle)
-                total = left + right
-                medians[i] = (
-                    left / 2 + right / 2 if math.isinf(total) else total / 2
-                )
-    return medians
+    return icikt._masking.column_medians(values, na_rm=na_rm)
 
 
 def _class_counts(
@@ -159,7 +125,7 @@ def _class_counts(
         dtype=np.result_type(values.dtype, np.float32),
         requirements=["F", "A"],
     )
-    medians = _column_medians(samples, mask, na_rm=True)
+    medians = icikt._masking.column_medians(samples, mask, na_rm=True)
     return icikt._masking.censor_counts(samples, mask, eligible, medians)
 
 

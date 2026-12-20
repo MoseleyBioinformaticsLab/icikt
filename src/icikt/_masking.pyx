@@ -34,11 +34,11 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Build and count missing-value masks for feature-by-sample matrices."""
+"""Handle missing values, medians and censoring in sample matrices."""
 
 cimport cython
 cimport numpy as cnp
-from libc.math cimport isfinite, isinf, isnan
+from libc.math cimport isfinite, isinf, isnan, NAN
 from libc.stdint cimport uint64_t
 from libc.string cimport memcmp, memcpy
 
@@ -46,6 +46,12 @@ import numpy as np
 
 
 cdef extern from "numpy/arrayobject.h":
+    ctypedef enum NPY_SELECTKIND:
+        NPY_INTROSELECT
+
+    int PyArray_Partition(
+        cnp.ndarray data, cnp.ndarray kth, int axis, NPY_SELECTKIND kind
+    ) except -1
     cnp.npy_intp PyArray_CountNonzero(cnp.ndarray array) except -1
 
 
@@ -792,3 +798,291 @@ def censor_counts(
             values, missing, eligible, medians, rows
         )
     raise ValueError("expected float32, float64 or long double observations")
+
+
+ctypedef fused _Observation:
+    float
+    double
+    cnp.longdouble_t
+    cnp.int64_t
+    cnp.uint64_t
+
+
+cdef enum:
+    INSERTION_LIMIT = 48
+    BLOCK_BYTES = 8 * 1024 * 1024
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+cdef Py_ssize_t _collect(
+    const _Observation[:] column,
+    const cnp.npy_bool[:] mask,
+    bint na_rm,
+    _Observation[::1] work,
+) noexcept nogil:
+    """Compact one column into the front of a reusable buffer.
+
+    Args:
+        column: Sample values, possibly already stored in the buffer.
+        mask: Missing-value flags including NaNs, or None to check NaNs.
+        na_rm: Whether to omit missing values.
+        work: Writable space for at least the full column.
+
+    Returns:
+        Number of observed values, or zero if a missing value must
+        propagate to the result.
+
+    Notes:
+        The write position never exceeds the read position. A missing
+        value can be overwritten by the next observation.
+    """
+    cdef:
+        Py_ssize_t i, start = 0, count = 0
+        _Observation value
+
+    if mask is not None:
+        for i in range(column.shape[0]):
+            if not na_rm and mask[i]:
+                return 0
+            work[count] = column[i]
+            count += not mask[i]
+    elif _Observation is cnp.int64_t or _Observation is cnp.uint64_t:
+        for i in range(column.shape[0]):
+            work[i] = column[i]
+        count = column.shape[0]
+    elif na_rm:
+        while start < column.shape[0] and isnan(column[start]):
+            start += 1
+        for i in range(start, column.shape[0]):
+            value = column[i]
+            work[count] = value
+            count += not isnan(value)
+    else:
+        for i in range(column.shape[0]):
+            value = column[i]
+            if isnan(value):
+                return 0
+            work[i] = value
+        count = column.shape[0]
+    return count
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+cdef void _sort_small(_Observation[::1] work, Py_ssize_t count) noexcept nogil:
+    """Sort a short prefix by insertion without calling NumPy.
+
+    Args:
+        work: Contiguous buffer of collected observations.
+        count: Number of observations in the prefix.
+
+    Returns:
+        No value. Reorders the prefix in place.
+
+    Notes:
+        The quadratic loop is restricted to at most 48 observations.
+    """
+    cdef:
+        Py_ssize_t i, j
+        _Observation value
+
+    for i in range(1, count):
+        value = work[i]
+        j = i
+        while j > 0 and work[j - 1] > value:
+            work[j] = work[j - 1]
+            j -= 1
+        work[j] = value
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+cdef void _medians(
+    cnp.ndarray data,
+    const cnp.npy_bool[:, :] missing,
+    bint na_rm,
+    _Observation[::1] work,
+    _Median[::1] result,
+):
+    """Select each sample's middle value or pair of middle values.
+
+    Args:
+        data: Numeric matrix with features in rows.
+        missing: Optional boolean mask matching the matrix.
+        na_rm: Whether to omit missing values.
+        work: Native, aligned NumPy buffer for one full column.
+        result: Output vector with one entry per column.
+
+    Returns:
+        No value. Fills the result vector in column order.
+
+    Raises:
+        MemoryError: If the partition index, column block or temporary
+            views cannot be allocated.
+
+    Notes:
+        A single partition puts the upper middle value in place. For
+        even counts the maximum of the lower half is its neighbor.
+        Add integers as Python integers before division. For floating
+        inputs halve first only on overflow to retain subnormal sums.
+
+        On large, widely strided scans, copy adjacent columns together
+        to reuse each cache line. Limit the block to eight columns and
+        at most one byte per input cell. Skip this copy when the first
+        NaN can end a column scan early.
+    """
+    cdef:
+        Py_ssize_t i, j, count, middle, width = 0, offset, size
+        cnp.ndarray block
+        cnp.ndarray buffer = work.base
+        cnp.ndarray index = np.empty(1, dtype=np.intp)
+        cnp.intp_t[::1] kth = index
+        const _Observation[:, :] values = None
+        const cnp.npy_bool[:] mask = None
+        _Observation lower, upper
+        _Median total
+
+    if (
+        na_rm and data.nbytes >= BLOCK_BYTES
+        and abs(data.strides[0]) >= 128 and data.shape[1] >= 2 * buffer.itemsize
+    ):
+        width = min(8, data.shape[1] // buffer.itemsize)
+        block = np.empty((data.shape[0], width), dtype=buffer.dtype)
+        values = block
+    elif (
+        cnp.PyArray_ISBEHAVED_RO(data)
+        and cnp.PyArray_TYPE(data) == cnp.PyArray_TYPE(buffer)
+    ):
+        values = data
+
+    with nogil:
+        for j in range(data.shape[1]):
+            if missing is not None:
+                mask = missing[:, j]
+            if width:
+                offset = j % width
+                if offset == 0:
+                    size = min(width, data.shape[1] - j)
+                    with gil:
+                        cnp.PyArray_CopyInto(
+                            block[:, :size], data[:, j:j + size]
+                        )
+                count = _collect(values[:, offset], mask, na_rm, work)
+            elif values is None:
+                with gil:
+                    cnp.PyArray_CopyInto(buffer, data[:, j])
+                count = _collect[_Observation](work, mask, na_rm, work)
+            else:
+                count = _collect(values[:, j], mask, na_rm, work)
+            if not count:
+                result[j] = NAN
+                continue
+            middle = count // 2
+            if count <= INSERTION_LIMIT:
+                _sort_small(work, count)
+            else:
+                kth[0] = middle
+                with gil:
+                    PyArray_Partition(buffer[:count], index, 0, NPY_INTROSELECT)
+            upper = work[middle]
+            if count % 2:
+                result[j] = upper
+                continue
+            if count <= INSERTION_LIMIT:
+                lower = work[middle - 1]
+            else:
+                lower = work[0]
+                for i in range(1, middle):
+                    if work[i] > lower:
+                        lower = work[i]
+            if _Observation is cnp.int64_t or _Observation is cnp.uint64_t:
+                with gil:
+                    result[j] = (<object>lower + <object>upper) / 2
+            else:
+                total = <_Median>lower + <_Median>upper
+                if isinf(total):
+                    total = <_Median>lower / 2 + <_Median>upper / 2
+                    result[j] = total
+                else:
+                    result[j] = total / 2
+
+
+def column_medians(
+    cnp.ndarray data not None, cnp.ndarray missing=None, *, bint na_rm=False
+):
+    """Compute column medians without modifying the input.
+
+    Args:
+        data: Two-dimensional integer or floating-point array.
+        missing: Boolean mask of missing entries, including any NaNs.
+            If omitted, only NaNs are missing.
+        na_rm: Omit missing entries when True. Otherwise any missing
+            entry makes its column median NaN.
+
+    Returns:
+        A vector of float64 or wider medians. Empty columns and
+        midpoints of opposite infinities give NaN.
+
+    Raises:
+        TypeError: If the inputs are not NumPy arrays.
+        ValueError: If the data are not a real numeric matrix or the
+            mask is not a boolean matrix with matching dimensions.
+        MemoryError: If the buffer or output cannot be allocated.
+
+    Notes:
+        Reuse a column buffer for compaction and selection. Large
+        strided inputs may use up to eight extra columns of scratch
+        space. Widen float16 to float32 and integers to 64 bits. NumPy
+        introselect keeps the work linear in the number of cells.
+
+    Examples:
+        >>> import numpy as np
+        >>> from icikt import _masking
+        >>> data = np.array([[1.0, np.nan], [2.0, 4.0]])
+        >>> _masking.column_medians(data, na_rm=True).tolist()
+        [1.5, 4.0]
+    """
+    cdef:
+        int dtype = cnp.PyArray_TYPE(data)
+        cnp.ndarray result, buffer
+
+    if data.ndim != 2 or not (
+        cnp.PyArray_ISFLOAT(data) or cnp.PyArray_ISINTEGER(data)
+    ):
+        raise ValueError("expected a numeric matrix")
+    if missing is not None and (
+        missing.ndim != 2 or cnp.PyArray_TYPE(missing) != cnp.NPY_BOOL
+        or missing.shape[0] != data.shape[0]
+        or missing.shape[1] != data.shape[1]
+    ):
+        raise ValueError("expected a matching boolean mask")
+
+    data = np.asarray(data)
+    result = np.empty(
+        data.shape[1], dtype=np.result_type(data.dtype, np.float64)
+    )
+    if not data.shape[1]:
+        return result
+    if dtype == cnp.NPY_DOUBLE:
+        buffer = np.empty(data.shape[0], dtype=np.float64)
+        _medians[double, double](data, missing, na_rm, buffer, result)
+    elif dtype == cnp.NPY_FLOAT or dtype == cnp.NPY_FLOAT16:
+        buffer = np.empty(data.shape[0], dtype=np.float32)
+        _medians[float, double](data, missing, na_rm, buffer, result)
+    elif dtype == cnp.NPY_LONGDOUBLE:
+        buffer = np.empty(data.shape[0], dtype=np.longdouble)
+        _medians[cnp.longdouble_t, cnp.longdouble_t](
+            data, missing, na_rm, buffer, result
+        )
+    elif cnp.PyArray_ISUNSIGNED(data):
+        buffer = np.empty(data.shape[0], dtype=np.uint64)
+        _medians[cnp.uint64_t, double](
+            data, missing, na_rm, buffer, result
+        )
+    else:
+        buffer = np.empty(data.shape[0], dtype=np.int64)
+        _medians[cnp.int64_t, double](
+            data, missing, na_rm, buffer, result
+        )
+    return result
