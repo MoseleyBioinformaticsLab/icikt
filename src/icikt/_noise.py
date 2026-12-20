@@ -46,6 +46,15 @@ from numpy.typing import NDArray
 from icikt import _defaults
 from icikt import _validation
 
+try:
+    import icikt._sampling as _extension
+except ImportError as exc:
+    msg = (
+        "Could not load the icikt._sampling extension. Reinstall icikt "
+        "or rebuild it from the project root with 'python -m pip install -e .'."
+    )
+    raise ImportError(msg) from exc
+
 _Integer: TypeAlias = int | np.integer[Any]
 _Values: TypeAlias = (
     _Integer
@@ -117,22 +126,12 @@ def add_uniform_noise(
     """
     values = _vector(value, "value")
     scales = _vector(sd, "sd")
-    if not scales.size or not np.isfinite(scales).all() or (scales < 0).any():
-        raise ValueError("sd must contain finite, nonnegative deviations")
     count = _nonnegative(n_rep, "n_rep")
     use_zero = _validation.boolean_option(use_zero, name="use_zero")
     if rng is not None and not isinstance(rng, np.random.Generator):
         rng = _nonnegative(rng, "rng")
     generator = np.random.default_rng(rng)
-    shape = (count, values.size)
-    if scales.size == 1 and scales[0] > 0:
-        draws = generator.normal(scale=scales[0], size=shape)
-    else:
-        draws = np.zeros(shape)
-        if scales.size > 1:
-            repeated = np.resize(scales, shape)
-            active = repeated > 0
-            draws[active] = generator.normal(scale=repeated[active])
+    draws = _extension.normal_draws(scales, (count, values.size), generator)
     if not use_zero:
         draws += values
     return draws.T

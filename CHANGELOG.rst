@@ -854,6 +854,20 @@ Changed
   173 µs, up from 114 µs. With 100,000 rows, four columns and 20%
   missing values, propagating NaNs took 9 µs, down from 150 µs, but
   reserving the column buffer raised the peak from 402 KB to 802 KB.
+- Moved deviation checks and scaling for ``add_uniform_noise()`` into
+  the ``_sampling`` Cython extension and included it in the build and
+  CI checks. NumPy draws one standard normal per positive deviation.
+  Repeating a vector now fills the result backward in place, preserving
+  replicate order and generator state without allocating a repeated
+  vector or a mask. If several arguments are invalid, errors in
+  ``n_rep``, ``use_zero`` or ``rng`` now precede errors for empty vectors,
+  negative deviations or nonfinite deviations.
+  For 10,000 values and 100 replicates with deviations repeating
+  ``[1.5, 0, 2, 0]``, median call time fell from 55.96 ms to 9.76 ms
+  and peak traced allocations fell from 25.02 MB to 8.00 MB. With a
+  single deviation of 1.5 the call fell from 13.57 ms to 12.57 ms.
+  Validating 100,000 deviations for zero replicates took 147 µs, up
+  from 131 µs, while the peak fell from 101 KB to 1.5 KB.
 
 Removed
 ~~~~~~~

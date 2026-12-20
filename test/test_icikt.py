@@ -79,6 +79,7 @@ def _statistics(result: icikt.ICIKtResult) -> tuple[float, float, float, float]:
         ("_censoring", "_binomial"),
         ("_kendall", "_discordance"),
         ("_missing", "_masking"),
+        ("_noise", "_sampling"),
         ("_pearson", "_moments"),
     ],
 )

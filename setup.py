@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Build the Cython extensions for correlations, masking and binomial tests."""
+"""Build the Cython extensions for statistics and noise generation."""
 
 import os
 
@@ -52,7 +52,13 @@ ext_modules = [
         include_dirs=[np.get_include()],
         define_macros=trace_macros if trace else [],
     )
-    for module in ("_binomial", "_discordance", "_masking", "_moments")
+    for module in (
+        "_binomial",
+        "_discordance",
+        "_masking",
+        "_moments",
+        "_sampling",
+    )
 ]
 
 setuptools.setup(

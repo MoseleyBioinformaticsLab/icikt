@@ -237,6 +237,7 @@ banned-from = [
   "icikt._ranking",
   "icikt._reshape",
   "icikt._results",
+  "icikt._sampling",
   "icikt._selection",
   "icikt._spearman",
   "icikt._validation",

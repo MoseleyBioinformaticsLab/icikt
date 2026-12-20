@@ -90,6 +90,52 @@ def test_repeated_deviations() -> None:
     assert rng.random() == reference.random()
 
 
+@pytest.mark.parametrize(
+    "deviations",
+    [
+        [2, 0, 3, 1],
+        [0, 1, 0, 0, 0, 0, 2],
+        [2, 1, 3],
+        [0, 0],
+        [0] * 15 + [1],
+    ],
+    ids=["partial", "sparse", "positive", "zero", "unused-positive"],
+)
+@pytest.mark.parametrize("use_zero", [False, True])
+def test_scale_cycles(deviations: list[int], *, use_zero: bool) -> None:
+    """Match the draws and stream position through a partial final cycle."""
+    values = np.array([0.5, 2, -1, np.nan, 4])
+    sd = np.array(deviations[::-1], dtype=float)[::-1]
+    sd.flags.writeable = False
+    rng = np.random.default_rng(842)
+    result = icikt.add_uniform_noise(
+        values, n_rep=3, sd=sd, use_zero=use_zero, rng=rng
+    )
+
+    reference = np.random.default_rng(842)
+    expected = np.zeros(15)
+    for i in range(expected.size):
+        scale = deviations[i % len(deviations)]
+        if scale:
+            expected[i] = reference.normal(scale=scale)
+    expected = expected.reshape(3, 5).T
+    if not use_zero:
+        expected += values[:, None]
+    np.testing.assert_array_equal(result, expected, strict=True)
+    np.testing.assert_array_equal(sd, deviations)
+    assert rng.random() == reference.random()
+
+
+def test_unaligned_deviations() -> None:
+    """Read a nonaligned float64 vector without changing the caller's data."""
+    sd = np.ndarray(3, dtype=np.float64, buffer=bytearray(25), offset=1)
+    sd[:] = [0, 2, 3]
+    sd.flags.writeable = False
+    result = icikt.add_uniform_noise(0, sd=sd, n_rep=3, rng=34)
+    draws = np.random.default_rng(34).normal(scale=[2, 3])
+    np.testing.assert_array_equal(result, [[0, *draws]])
+
+
 @pytest.mark.parametrize("use_zero", [False, True])
 def test_moments(*, use_zero: bool) -> None:
     values = np.array([-2, 3, 7])
@@ -114,6 +160,17 @@ def test_single_value() -> None:
 def test_empty_output(size: int, count: int) -> None:
     result = icikt.add_uniform_noise(np.arange(size), sd=1, n_rep=count)
     assert result.shape == (size, count)
+
+
+def test_unused_deviations() -> None:
+    """Check the whole vector before consuming any random draws."""
+    rng = np.random.default_rng(23)
+    sd = np.array([1, 2, -1])
+    with pytest.raises(ValueError, match="sd"):
+        icikt.add_uniform_noise(0, sd=sd, rng=rng)
+    result = icikt.add_uniform_noise(0, sd=sd[:2], n_rep=0, rng=rng)
+    assert result.shape == (1, 0)
+    assert rng.random() == np.random.default_rng(23).random()
 
 
 @pytest.mark.parametrize(
