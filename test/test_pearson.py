@@ -216,3 +216,35 @@ def test_tail(size: int, rho: float, reference: float) -> None:
     for r, alternative in ((rho, "greater"), (-rho, "less")):
         actual = _pearson.pvalue(r, size, alternative)
         assert actual == pytest.approx(reference / 2, rel=tolerance, abs=0)
+
+
+def test_invalid_batch_inputs() -> None:
+    columns = np.arange(8.0).reshape(2, 4)
+
+    def run(i=0, j=1, *, size=1, workspace=None, alternative="two-sided"):
+        _moments.pearson_batch(
+            columns,
+            np.array([i], dtype=np.intp),
+            np.array([j], dtype=np.intp),
+            np.empty(1),
+            np.empty(size),
+            np.empty(1, dtype=np.intp),
+            workspace,
+            True,
+            alternative,
+            _pearson._density_at_zero,
+        )
+
+    with pytest.raises(ValueError, match="alternative"):
+        run(alternative="unknown")
+    with pytest.raises(ValueError, match="one entry"):
+        run(size=0)
+    with pytest.raises(ValueError, match="two workspace rows"):
+        run()
+    with pytest.raises(ValueError, match="two workspace rows"):
+        run(workspace=np.empty((1, 4)))
+    with pytest.raises(ValueError, match="insufficient workspace"):
+        run(workspace=np.empty((2, 3)))
+    for i, j in [(-1, 0), (2, 0), (0, -1), (0, 2)]:
+        with pytest.raises(IndexError, match="sample index"):
+            run(i, j, workspace=np.empty((2, 4)))

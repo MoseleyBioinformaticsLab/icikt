@@ -1029,6 +1029,31 @@ cdef double _tail(double odds, double df) noexcept nogil:
 
 
 @cython.cdivision(True)
+cdef double _student_t(
+    double r, Py_ssize_t df, double density_at_zero
+) noexcept nogil:
+    """Evaluate the two-sided probability for a validated correlation.
+
+    Args:
+        r: Absolute correlation strictly below one.
+        df: Positive degrees of freedom.
+        density_at_zero: Null density of the signed correlation at zero.
+
+    Returns:
+        The central series complement or the directly integrated tail,
+        whichever avoids cancellation.
+    """
+    cdef:
+        double square = r * r
+        double complement = (1 - r) * (1 + r)
+        double log_base = log1p(-square) if square <= 0.5 else log(complement)
+        double factor = 2 * density_at_zero * exp(df / 2.0 * log_base)
+
+    if square <= 2.0 / (df + 2.0):
+        return 1.0 - factor * r * _central(square, df)
+    return factor / (df * r) * _tail(complement / square, df)
+
+
 def student_t(double r, Py_ssize_t df, double density_at_zero):
     """Compute the two-sided Student t p-value for a correlation.
 
@@ -1064,16 +1089,136 @@ def student_t(double r, Py_ssize_t df, double density_at_zero):
         >>> round(_moments.student_t(0.5, 2, 0.5), 12)
         0.5
     """
-    cdef double square, complement, log_base, factor, probability
+    cdef double probability
     if df < 1 or not 0 <= r < 1:
         raise ValueError("expected positive df and r in [0, 1)")
     with nogil:
-        square = r * r
-        complement = (1 - r) * (1 + r)
-        log_base = log1p(-square) if square <= 0.5 else log(complement)
-        factor = 2 * density_at_zero * exp(df / 2.0 * log_base)
-        if square <= 2.0 / (df + 2.0):
-            probability = 1.0 - factor * r * _central(square, df)
-        else:
-            probability = factor / (df * r) * _tail(complement / square, df)
+        probability = _student_t(r, df, density_at_zero)
     return probability
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+def pearson_batch(
+    const cython.floating[:, :] columns not None,
+    const cnp.intp_t[:] first not None,
+    const cnp.intp_t[:] second not None,
+    double[::1] coefficients not None,
+    double[::1] pvalues not None,
+    cnp.intp_t[::1] counts not None,
+    double[:, ::1] workspace,
+    bint pairwise,
+    alternative,
+    density_at_zero,
+):
+    """Compute a batch of Pearson tests in selection order.
+
+    Args:
+        columns: Aligned native float32 or float64 matrix with one
+            sample per row and one feature per column.
+        first: First sample index of each comparison.
+        second: Corresponding second sample indices.
+        coefficients: Contiguous float64 output for the correlations.
+        pvalues: Contiguous float64 output for the probabilities.
+        counts: Contiguous intp output for retained observation counts.
+        workspace: Two contiguous float64 rows long enough to hold
+            any retained pair. May be None for complete float64 data.
+        pairwise: Drop NaNs independently for each pair. Otherwise
+            columns must already contain the common observations.
+        alternative: One of "two-sided", "greater" and "less".
+        density_at_zero: Callable returning the null correlation density
+            at zero given positive degrees of freedom.
+
+    Returns:
+        No value. Writes each result into the three output buffers.
+        Short, constant or nonfinite pairs retain their counts and
+        receive NaN for both statistics.
+
+    Raises:
+        TypeError: If the input buffers have unsupported types.
+        ValueError: If the vector lengths disagree, the alternative is
+            invalid or the workspace is too small.
+        IndexError: If a sample index is outside the matrix.
+
+    Notes:
+        The caller provides disjoint buffers for all writes. Complete doubles
+        need no copies. Other pairs share two double buffers for aligned
+        observations in feature order. The numeric loop releases the GIL
+        except when looking up a density for a new observation count.
+        A batch of p pairs and n features takes O(p * n) time and at
+        most O(n) additional space.
+
+    Examples:
+        >>> from icikt import _moments, _pearson
+        >>> import numpy as np
+        >>> data = np.array([[1., 2., 3.], [3., 2., 1.]])
+        >>> i = np.array([0], dtype=np.intp)
+        >>> rho, p, n = np.empty(1), np.empty(1), np.empty_like(i)
+        >>> _moments.pearson_batch(data, i, i + 1, rho, p, n, None,
+        ...                        False, "less", _pearson._density_at_zero)
+        >>> rho.tolist(), p.tolist(), n.tolist()
+        ([-1.0], [0.0], [3])
+    """
+    cdef:
+        Py_ssize_t n = columns.shape[1], size = columns.shape[0]
+        Py_ssize_t length = first.shape[0], i, j, k, row, count, previous = 0
+        Py_ssize_t capacity = 0
+        double[::1] left, right
+        double x, y, rho, r, probability, density = 0
+        bint two_sided = alternative == "two-sided"
+        bint greater = alternative == "greater"
+
+    if not two_sided and not greater and alternative != "less":
+        raise ValueError("invalid alternative")
+    if (
+        second.shape[0] != length or coefficients.shape[0] != length
+        or pvalues.shape[0] != length or counts.shape[0] != length
+    ):
+        raise ValueError("expected one entry per comparison")
+    if pairwise or cython.floating is float:
+        if workspace is None or workspace.shape[0] != 2:
+            raise ValueError("expected two workspace rows")
+        capacity = workspace.shape[1]
+        left, right = workspace[0], workspace[1]
+    with nogil:
+        for k in range(length):
+            i, j = first[k], second[k]
+            if i < 0 or i >= size or j < 0 or j >= size:
+                raise IndexError("sample index out of bounds")
+            count = n
+            rho = NAN
+            if pairwise or cython.floating is float:
+                count = 0
+                for row in range(n):
+                    x = columns[i, row]
+                    y = columns[j, row]
+                    if count < capacity:
+                        left[count] = x
+                        right[count] = y
+                    count += (not pairwise) | ((x == x) & (y == y))
+                if count > capacity:
+                    raise ValueError("insufficient workspace")
+                if count >= 3:
+                    rho = _coefficient(left[:count], right[:count])
+            elif cython.floating is double:
+                if count >= 3:
+                    rho = _coefficient(columns[i], columns[j])
+            counts[k] = count
+            coefficients[k] = rho
+            if rho != rho:
+                pvalues[k] = NAN
+                continue
+            r = fabs(rho)
+            if r == 1.0:
+                probability = 0.0
+            else:
+                if count != previous:
+                    with gil:
+                        density = density_at_zero(count - 2)
+                    previous = count
+                probability = _student_t(r, count - 2, density)
+            if not two_sided:
+                probability *= 0.5
+                if (rho > 0) != greater:
+                    probability = 1.0 - probability
+            pvalues[k] = probability

@@ -700,3 +700,65 @@ def test_invalid_correlation_options() -> None:
         icikt.cor_fast(data, include_only=2)
     with pytest.raises(KeyError, match="include_only"):
         icikt.cor_fast(pd.DataFrame(data), include_only="missing")
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("alternative", ["two-sided", "less", "greater"])
+@pytest.mark.parametrize("use", ["pairwise", "complete"])
+def test_pearson_batches(monkeypatch, dtype, alternative, use) -> None:
+    """Match individual tests across changes in counts and batch boundaries."""
+    data = np.array(
+        [
+            [1, 4, 3, 5, 9, 8, 1],
+            [5, 11, 3, 7, 2, -3, 10],
+            [1, 1, 1, 1, 1, 1, 1],
+            [3, np.nan, 4, 1, 5, np.nan, 9],
+            [2, np.inf, 3, 5, 1, 2, np.nan],
+        ],
+        dtype=dtype,
+    ).T[::-1]
+    data.flags.writeable = False
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 4)
+    with mock.patch.object(
+        _moments, "pearson_batch", wraps=_moments.pearson_batch
+    ) as batch:
+        table = icikt.cor_fast(
+            data, use=use, alternative=alternative, return_matrix=False
+        )
+    assert batch.call_count == 4
+    workspace = batch.call_args.kwargs["workspace"]
+    assert all(
+        call.kwargs["workspace"] is workspace for call in batch.call_args_list
+    )
+    for k, (i, j) in enumerate(zip(table.s1, table.s2, strict=True)):
+        values = data if use == "complete" else data[:, [i, j]]
+        kept = data[~np.isnan(values).any(axis=1)]
+        expected = icikt.cor_fast(
+            kept[:, i], kept[:, j], alternative=alternative
+        )
+        assert table.n_values[k] == kept.shape[0]
+        np.testing.assert_equal(table.rho[k], expected.rho[0, 1])
+        np.testing.assert_equal(table.pvalue[k], expected.pvalue[0, 1])
+
+
+@pytest.mark.parametrize("observed", [0, 5, _defaults.SPARSE_MIN_ROWS // 4])
+def test_pearson_workspace(observed) -> None:
+    data = np.full((_defaults.SPARSE_MIN_ROWS, 2), np.nan)
+    data[:observed] = np.arange(observed)[:, None]
+    with mock.patch.object(
+        _moments, "pearson_batch", wraps=_moments.pearson_batch
+    ) as batch:
+        result = icikt.cor_fast(data, use="pairwise")
+    if observed < data.shape[0] // 4:
+        batch.assert_not_called()
+    else:
+        assert batch.call_args.kwargs["workspace"].shape == (2, observed)
+    np.testing.assert_array_equal(result.n_values, observed)
+    np.testing.assert_array_equal(result.rho, 1 if observed else np.nan)
+
+
+def test_pearson_integer_matrix() -> None:
+    data = np.array([[0, 0], [1, 1], [4, 2], [7, 3]], dtype=np.uint64)
+    data += 2**63
+    result = icikt.cor_fast(data)
+    assert result.rho[0, 1] == pytest.approx(12 / math.sqrt(150))

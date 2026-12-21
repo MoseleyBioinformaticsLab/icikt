@@ -1006,6 +1006,19 @@ Changed
   13.09 MB to 8.66 MB. With four features and the same samples, the
   full ``pairwise_completeness()`` table call fell from 58.67 ms to
   17.12 ms and its peak fell from 21.51 MB to 17.35 MB.
+- Batched Pearson filtering, correlations and Student t probabilities
+  in Cython for aligned, native ``float32`` and ``float64`` matrices.
+  Complete ``float64`` samples need no copies. Other batches reuse
+  two buffers across the call. With at least 16,384 features and fewer
+  than 25% of values observed, ``cor_fast()`` still filters the masks
+  first to avoid reading every value for each pair. Two vectors and
+  other dtypes retain their original precision handling.
+  With 20 features, 64 samples and 20% missing values, median
+  ``float64`` comparison time fell from 8.83 ms to 0.72 ms and the
+  full call fell from 8.90 ms to 0.87 ms. With 6,887 features,
+  12 samples and 95% missing values, peak traced allocations rose
+  from 0.10 MB to 0.21 MB. The full call took 1.52 ms, up from
+  1.37 ms in one run, and 2.00 ms, down from 2.39 ms in another.
 
 Removed
 ~~~~~~~

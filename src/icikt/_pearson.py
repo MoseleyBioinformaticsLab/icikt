@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Pearson correlation and inference for a single pair of samples."""
+"""Pearson correlation and inference for individual pairs and batches."""
 
 from __future__ import annotations
 
@@ -46,6 +46,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from icikt import _binomial
+from icikt import _defaults
 from icikt import _validation
 
 try:
@@ -58,6 +59,49 @@ except ImportError as exc:
     raise ImportError(msg) from exc
 
 _Vector: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
+
+
+def prepare_batch(
+    columns: _Vector | tuple[_Vector, _Vector],
+    missing: NDArray[np.bool_] | None,
+    alternative: _validation.Alternative,
+) -> functools.partial[None] | None:
+    """Reuse one workspace across batches of aligned floating-point samples.
+
+    A pair cannot retain more features than the most complete sample.
+    For tall matrices, bound the workspace by that count. When very
+    few observations remain, filtering the masks first avoids reading
+    both full samples for each pair. Other dtypes retain the scalar
+    path for precision-aware conversion.
+    """
+    if (
+        isinstance(columns, tuple)
+        or columns.dtype not in (np.float64, np.float32)
+        or not columns.flags.aligned
+    ):
+        return None
+
+    workspace = None
+    if missing is not None or columns.dtype == np.float32:
+        capacity = columns.shape[1]
+        if missing is not None and capacity >= _defaults.SPARSE_MIN_ROWS:
+            observed = missing.size - np.count_nonzero(missing)
+            if (
+                observed
+                < missing.size * _defaults.PEARSON_MIN_OBSERVED_FRACTION
+            ):
+                return None
+            capacity -= min(map(np.count_nonzero, missing))
+        workspace = np.empty((2, capacity))
+
+    return functools.partial(
+        _extension.pearson_batch,
+        columns,
+        workspace=workspace,
+        pairwise=missing is not None,
+        alternative=alternative,
+        density_at_zero=_density_at_zero,
+    )
 
 
 def pearson(

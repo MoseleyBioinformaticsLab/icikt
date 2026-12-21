@@ -27,9 +27,9 @@ Change
   numerical accuracy, input preservation, and supported dtypes and
   strides before switching implementations. Recheck complexity and
   agreement with the reference tests after each change.
-- Benchmark Cython for batches of Pearson, Spearman and Kendall
-  comparisons. Measure the effect of reusing temporary buffers and
-  reducing calls between Python and Cython, especially for short pairs.
+- Benchmark Cython for batches of Spearman and Kendall comparisons.
+  Measure the effect of reusing temporary buffers and reducing calls
+  between Python and Cython, especially for short pairs.
   Release the GIL around native work where safe and check concurrent
   calls for shared state and buffer lifetime errors.
 - Benchmark writing statistics and selection masks directly into the
