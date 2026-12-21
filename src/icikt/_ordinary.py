@@ -40,6 +40,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable
 import dataclasses
+import functools
 from time import perf_counter
 from typing import Any, Literal, overload, TypeAlias
 
@@ -450,7 +451,6 @@ def _compare(
         return result
 
     batch = None
-    kendall_ranks = None
     if method == "pearson" and features and pairs.count:
         start = perf_counter()
         batch = _pearson.prepare_batch(
@@ -474,10 +474,16 @@ def _compare(
         and reuse_orders
     ):
         start = perf_counter()
-        kendall_ranks = [
+        ranks = tuple(
             _kendall.KendallRanks(column, allow_missing=pairwise)
             for column in columns
-        ]
+        )
+        batch = functools.partial(
+            _kendall.kendall_batch,
+            ranks,
+            alternative=alternative,
+            continuity=continuity,
+        )
         result.run_time += perf_counter() - start
     offset = 0
     for first, second in pairs.batches(_defaults.PAIR_BATCH_SIZE):
@@ -504,13 +510,6 @@ def _compare(
             batch(first, second, coefficient, pvalue, n_values)
         else:
             for index, (i, j) in enumerate(zip(first, second, strict=True)):
-                if kendall_ranks is not None:
-                    coefficient[index], pvalue[index], n_values[index] = (
-                        kendall_ranks[i].tau_b(
-                            kendall_ranks[j], alternative, continuity
-                        )
-                    )
-                    continue
                 a, b = columns[i], columns[j]
                 if pairwise:
                     a, b = _masking.complete_pair(a, b, missing[i], missing[j])

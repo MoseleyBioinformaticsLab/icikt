@@ -55,6 +55,7 @@ except ImportError as exc:
 
 
 KendallRanks = _extension.KendallRanks
+kendall_batch = _extension.kendall_batch
 MAX_RANK_SIZE = _extension.MAX_RANK_SIZE
 
 

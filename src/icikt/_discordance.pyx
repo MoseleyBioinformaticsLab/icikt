@@ -307,13 +307,58 @@ cpdef _PairStatistics pair_statistics(
     )
 
 
+@cython.final
+cdef class _Workspace:
+    """Keep scratch arrays private to one batch of ranked comparisons."""
+
+    cdef:
+        double[::1] values
+        intp_t[::1] ranks
+        int64_t[::1] tree, seen
+
+    def __cinit__(self):
+        """Mark both buffer pairs as unallocated until the first scan."""
+        self.values = None
+        self.tree = None
+
+    cdef void reserve(self, Py_ssize_t size, intp_t largest) except *:
+        """Grow the row and rank buffers independently as needed.
+
+        Args:
+            size: Upper bound on the number of retained features.
+            largest: Highest possible second-sample rank, starting at one.
+
+        Returns:
+            No value. The caller fills the row buffers and clears the
+            active part of the Fenwick tree before each scan.
+
+        Raises:
+            MemoryError: If the working arrays cannot be allocated.
+
+        Notes:
+            Release the smaller buffers before allocating replacements.
+            The scan restores all touched joint tie counters to zero,
+            including those used to recount second-sample ties.
+        """
+        if self.values is None or size > self.values.shape[0]:
+            self.values = None
+            self.ranks = None
+            self.values = np.empty(size)
+            self.ranks = np.empty(size, dtype=np.intp)
+        if self.tree is None or largest >= self.tree.shape[0]:
+            self.tree = None
+            self.seen = None
+            self.tree = np.empty(largest + 1, dtype=np.int64)
+            self.seen = np.zeros(largest + 1, dtype=np.int64)
+
+
 @cython.boundscheck(False)
 @cython.wraparound(False)
 @cython.initializedcheck(False)
 cdef _PairStatistics _scan(
     const double[::1] values, const intp_t[::1] ranks, intp_t largest,
     _Ties y_ties, Py_ssize_t x_missing, Py_ssize_t complete,
-    bint recount_y=False
+    bint recount_y=False, _Workspace work=None
 ):
     """Count inversions and joint ties in ascending first-sample order.
 
@@ -326,6 +371,7 @@ cdef _PairStatistics _scan(
         x_missing: Length of the initial group of missing first values.
         complete: Number of rows observed in both samples.
         recount_y: Rebuild second-sample ties after pairwise deletion.
+        work: Optional batch storage reserved through rank largest.
 
     Returns:
         Counts and variance sums in the order of pair_statistics.
@@ -342,10 +388,16 @@ cdef _PairStatistics _scan(
         intp_t slot
         int64_t earlier = 0, discordant = 0, joint = 0
         _Ties x_ties = _Ties(0, 0, 0)
-        int64_t[::1] tree = np.zeros(largest + 1, dtype=np.int64)
-        int64_t[::1] seen = np.zeros(largest + 1, dtype=np.int64)
+        int64_t[::1] tree, seen
 
+    if work is None:
+        tree = np.zeros(largest + 1, dtype=np.int64)
+        seen = np.zeros(largest + 1, dtype=np.int64)
+    else:
+        tree, seen = work.tree, work.seen
     with nogil:
+        if work is not None:
+            tree[1:largest + 1] = 0
         if recount_y:
             for i in range(size):
                 seen[ranks[i]] += 1
@@ -776,12 +828,15 @@ cdef class KendallRanks:
 
     @cython.boundscheck(False)
     @cython.wraparound(False)
-    cdef _PairStatistics _counts(self, KendallRanks other, bint local):
+    cdef _PairStatistics _counts(
+        self, KendallRanks other, bint local, _Workspace work=None
+    ):
         """Gather aligned dense ranks for one discordance scan.
 
         Args:
             other: Second sample in the same original feature order.
             local: Drop jointly missing rows before counting ties.
+            work: Optional batch storage for the aligned ranks and scan.
 
         Returns:
             Counts and variance sums in the order of pair_statistics.
@@ -816,8 +871,12 @@ cdef class KendallRanks:
                 ties.triples, ties.triples, complete, size - dropped,
             )
 
-        values = np.empty(size)
-        ranks = np.empty(size, dtype=np.intp)
+        if work is None:
+            values = np.empty(size)
+            ranks = np.empty(size, dtype=np.intp)
+        else:
+            work.reserve(size, other.largest)
+            values, ranks = work.values[:size], work.ranks[:size]
         with nogil:
             for k in range(self.missing):
                 if other.missing and other.ranks[self.order[k]] == 1:
@@ -835,7 +894,8 @@ cdef class KendallRanks:
             values = values[:size - dropped]
             ranks = ranks[:size - dropped]
         return _scan(
-            values, ranks, other.largest, ties, self.missing - dropped, complete
+            values, ranks, other.largest, ties, self.missing - dropped,
+            complete, False, work,
         )
 
     def statistics(
@@ -866,11 +926,14 @@ cdef class KendallRanks:
 
     @cython.boundscheck(False)
     @cython.wraparound(False)
-    cdef _PairStatistics _complete_counts(self, KendallRanks other):
+    cdef _PairStatistics _complete_counts(
+        self, KendallRanks other, _Workspace work=None
+    ):
         """Count pairs using only rows observed in both samples.
 
         Args:
             other: Second sample in the same original feature order.
+            work: Optional batch storage for the aligned ranks and scan.
 
         Returns:
             Counts and variance sums in the order of pair_statistics.
@@ -896,14 +959,18 @@ cdef class KendallRanks:
             bint tied
 
         if self is other or not (self.missing or other.missing):
-            return self._counts(other, True)
+            return self._counts(other, True, work)
         if other.order.shape[0] != size:
             raise ValueError("samples must have the same length")
         capacity = size - max(self.missing, other.missing)
         if not capacity:
             return 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0
-        values = np.empty(capacity)
-        ranks = np.empty(capacity, dtype=np.intp)
+        if work is None:
+            values = np.empty(capacity)
+            ranks = np.empty(capacity, dtype=np.intp)
+        else:
+            work.reserve(capacity, other.largest)
+            values, ranks = work.values, work.ranks
         with nogil:
             for k in range(self.missing, size):
                 row = self.order[k]
@@ -915,7 +982,8 @@ cdef class KendallRanks:
                 count += 1
         tied = other.largest - (other.missing > 0) < size - other.missing
         return _scan(
-            values[:count], ranks[:count], other.largest, ties, 0, count, tied
+            values[:count], ranks[:count], other.largest, ties, 0, count,
+            tied, work,
         )
 
     def tau_b(self, KendallRanks other not None, alternative, bint continuity):
@@ -940,3 +1008,83 @@ cdef class KendallRanks:
             counts, "asymptotic", alternative, continuity, False
         )
         return statistics[0], statistics[1], counts[9]
+
+
+def kendall_batch(
+    tuple samples not None,
+    const intp_t[:] first not None,
+    const intp_t[:] second not None,
+    double[::1] coefficients not None,
+    double[::1] pvalues not None,
+    intp_t[::1] counts not None,
+    alternative,
+    bint continuity,
+):
+    """Compute ordinary Kendall tests in selection order.
+
+    Args:
+        samples: Tuple of KendallRanks over the same feature rows.
+        first: First sample index of each comparison.
+        second: Corresponding second sample indices.
+        coefficients: Contiguous float64 output for tau-b.
+        pvalues: Contiguous float64 output for asymptotic probabilities.
+        counts: Contiguous intp output for complete observation counts.
+        alternative: One of "two-sided", "less" and "greater".
+        continuity: Move a nonzero score one unit toward zero.
+
+    Returns:
+        No value. Fills three disjoint outputs. Pairs with fewer than
+        two distinct retained ranks in either sample keep their counts
+        and receive NaN for both statistics.
+
+    Raises:
+        TypeError: If a selected sample is not a KendallRanks instance.
+        ValueError: If vector lengths disagree or the alternative is invalid.
+        IndexError: If a sample index is outside the tuple.
+        MemoryError: If allocating the working arrays fails.
+
+    Notes:
+        Each pair retains only rows observed in both samples. Rank
+        gathering and inversion counting release the GIL. For p pairs
+        of n features, the batch takes O(p n log n) time and O(n)
+        additional space. Self-comparisons need no scan buffers.
+
+    Examples:
+        >>> import numpy as np
+        >>> from icikt import _discordance
+        >>> x = np.arange(3.0)
+        >>> samples = tuple(map(_discordance.KendallRanks, (x, x[::-1])))
+        >>> i = np.array([0], dtype=np.intp)
+        >>> tau, p, n = np.empty(1), np.empty(1), np.empty_like(i)
+        >>> _discordance.kendall_batch(
+        ...     samples, i, i + 1, tau, p, n, "two-sided", False
+        ... )
+        >>> tau.tolist(), n.tolist()
+        ([-1.0], [3])
+    """
+    cdef:
+        Py_ssize_t k, i, j, size = len(samples), length = first.shape[0]
+        KendallRanks left, right
+        _Workspace work = _Workspace()
+        _PairStatistics retained
+
+    if alternative not in ("two-sided", "less", "greater"):
+        raise ValueError("invalid alternative")
+    if (
+        second.shape[0] != length or coefficients.shape[0] != length
+        or pvalues.shape[0] != length or counts.shape[0] != length
+    ):
+        raise ValueError("expected one entry per comparison")
+    for k in range(length):
+        i, j = first[k], second[k]
+        if i < 0 or i >= size or j < 0 or j >= size:
+            raise IndexError("sample index out of bounds")
+        left, right = samples[i], samples[j]
+        if left is None or right is None:
+            raise TypeError("expected prepared Kendall ranks")
+        retained = left._complete_counts(right, work)
+        statistics, _ = _inference(
+            retained, "asymptotic", alternative, continuity, False
+        )
+        coefficients[k], pvalues[k] = statistics[0], statistics[1]
+        counts[k] = retained[9]

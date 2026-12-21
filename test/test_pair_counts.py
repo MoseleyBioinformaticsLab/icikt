@@ -529,3 +529,62 @@ def test_native_distribution_limits() -> None:
         _discordance.discordant_cdf(-1, 0)
     with pytest.raises(OverflowError):
         _discordance.discordant_cdf(2**33, 0)
+
+
+def test_kendall_batch_validation() -> None:
+    rank = _discordance.KendallRanks(np.arange(4.0))
+    short = _discordance.KendallRanks(np.arange(3.0))
+
+    def compare(i=0, j=1, *, other=rank, outputs=1, alternative="two-sided"):
+        _discordance.kendall_batch(
+            (rank, other),
+            np.array([i], dtype=np.intp),
+            np.array([j], dtype=np.intp),
+            np.empty(1),
+            np.empty(outputs),
+            np.empty(1, dtype=np.intp),
+            alternative,
+            False,
+        )
+
+    with pytest.raises(ValueError, match="alternative"):
+        compare(alternative="unknown")
+    with pytest.raises(ValueError, match="one entry"):
+        compare(outputs=0)
+    with pytest.raises(ValueError, match="same length"):
+        compare(other=short)
+    with pytest.raises(TypeError, match="prepared Kendall ranks"):
+        compare(other=None)
+    for i, j in [(-1, 0), (2, 0), (0, -1), (0, 2)]:
+        with pytest.raises(IndexError, match="sample index"):
+            compare(i, j)
+
+
+@pytest.mark.parametrize("continuity", [False, True])
+@pytest.mark.parametrize("alternative", ["less", "greater", "two-sided"])
+def test_kendall_batch_reuses_buffers(alternative, *, continuity) -> None:
+    """Alternate scan lengths, rank bounds, missing prefixes and joint ties."""
+    data = np.array(
+        [
+            [1, 1, np.nan, np.nan, 2, 3, 4, np.nan],
+            [0, 0, 1, 1, 0, 0, 1, 1],
+            [7, 6, 5, 4, 3, 2, 1, 0],
+            [1, 1, 1, 1, 1, np.nan, np.nan, 1],
+            [np.nan] * 8,
+            [-np.inf, 1, 1, 2, 3, 4, 5, np.inf],
+        ]
+    )[:, ::-1]
+    data.flags.writeable = False
+    samples = tuple(
+        _discordance.KendallRanks(x, allow_missing=True) for x in data
+    )
+    pairs = list(itertools.product(range(len(samples)), repeat=2))
+    first, second = np.array(pairs + pairs[::-1], dtype=np.intp).T
+    tau, pvalue = np.empty((2, first.size))
+    counts = np.empty(first.size, dtype=np.intp)
+    _discordance.kendall_batch(
+        samples, first, second, tau, pvalue, counts, alternative, continuity
+    )
+    for k, (i, j) in enumerate(zip(first, second, strict=True)):
+        expected = samples[i].tau_b(samples[j], alternative, continuity)
+        np.testing.assert_equal((tau[k], pvalue[k], counts[k]), expected)

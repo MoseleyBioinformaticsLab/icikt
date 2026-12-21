@@ -1032,6 +1032,17 @@ Changed
   traced allocations fell from 6.55 MB to 5.61 MB. With four
   ``float64`` samples and listwise deletion, time rose from 17.28 ms
   to 18.20 ms in one run and fell from 23.47 ms to 20.78 ms in another.
+- Batched ordinary Kendall comparisons in Cython when ``kt_fast()``
+  reuses sample rankings. Each batch reuses its own aligned rank
+  buffers, Fenwick tree and joint tie counters. Self-comparisons
+  skip these buffers. The scans release the GIL and preserve pairwise
+  deletion, tie corrections and observation counts.
+  With 20 features, 64 ``float64`` samples and 20% missing values,
+  median comparison time fell from 6.97 ms to 1.71 ms and the full
+  call fell from 7.00 ms to 1.89 ms. With 100,000 features and four
+  samples at the same missing rate, peak traced allocations rose
+  from 9.37 MB to 9.38 MB. The full call took 65.78 ms, up from
+  57.09 ms in one run, and 60.83 ms, down from 63.35 ms in another.
 
 Removed
 ~~~~~~~
