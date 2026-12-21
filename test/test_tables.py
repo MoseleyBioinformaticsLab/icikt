@@ -110,6 +110,29 @@ def test_pair_label_bounds() -> None:
         _pairs.pair_labels(samples, 4, 2)
 
 
+def test_ici_batch_destinations() -> None:
+    """Reject mismatched batches and writes outside the result arrays."""
+    statistics = [(0.5, 0.2, 0.8, 1.0)]
+    matrices = np.zeros((4, 2, 2))
+    mask = np.zeros((2, 2), dtype=bool)
+    for shape in [(1, 1), (2, 2)]:
+        pairs = np.zeros(shape, dtype=np.intp)
+        with pytest.raises(ValueError, match="one pair per comparison"):
+            _pairs.store_ici(pairs, statistics, *matrices, mask, np.nan, 0)
+    for i, j in [(-1, 0), (0, -1), (2, 0), (0, 2)]:
+        pairs = np.array([[i], [j]], dtype=np.intp)
+        with pytest.raises(IndexError):
+            _pairs.store_ici(pairs, statistics, *matrices, mask, np.nan, 0)
+    pairs = np.array([[0], [1]], dtype=np.intp)
+    for offset in (-1, 2):
+        with pytest.raises(ValueError, match="does not fit"):
+            _pairs.store_ici(
+                pairs, statistics, *matrices[:, 0], mask[0], np.nan, offset
+            )
+    assert not matrices.any()
+    assert not mask.any()
+
+
 @pytest.mark.parametrize("perspective", ["global", "local"])
 @pytest.mark.parametrize("relative", [False, True])
 def test_kendall_table_matches_matrices(

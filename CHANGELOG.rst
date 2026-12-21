@@ -1055,6 +1055,17 @@ Changed
   the full call for eight features and 180 samples fell from 278.43 ms
   to 208.45 ms. For 6,887 features and 20 samples it rose from 200.70 ms
   to 209.12 ms in one run and fell from 271.36 ms to 244.05 ms in another.
+- Wrote ``ici_kendalltau()`` statistics and comparison masks directly
+  into both triangles of the result matrices or into long table columns
+  in Cython. The same pass tracks the largest defined maximum tau across
+  batches for scaling before adding relative diagonals.
+  With 200 samples, median time to store 19,900 comparisons fell from
+  9.98 ms to 1.52 ms for matrices and from 10.64 ms to 0.68 ms for
+  tables. With eight features and 20% missing values, the full matrix
+  call fell from 38.18 ms to 25.84 ms and peak traced allocations fell
+  from 5.94 MB to 4.90 MB. With 100,000 features and four samples, the
+  full table call was slower in four of five runs. In a separate
+  30-call check its median rose from 55.59 ms to 58.03 ms.
 
 Removed
 ~~~~~~~

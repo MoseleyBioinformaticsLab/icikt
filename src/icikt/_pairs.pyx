@@ -34,13 +34,14 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Normalize explicit comparisons and generate sample pairs in matrix order."""
+"""Select sample pairs and assemble results in matrix or table order."""
 
 cimport cython
 cimport numpy as cnp
 from cpython.pyport cimport PY_SSIZE_T_MAX
 from cpython.ref cimport Py_INCREF
 from cpython.tuple cimport PyTuple_New, PyTuple_SET_ITEM
+from libc.math cimport fmax
 from libc.stdint cimport UINT32_MAX, uint64_t
 
 import numpy as np
@@ -519,3 +520,96 @@ def pair_labels(
         _set_label(first, count + i, samples[i])
         _set_label(second, count + i, samples[i])
     return first, second
+
+
+@cython.wraparound(False)
+def store_ici(
+    const cnp.intp_t[:, :] pairs not None,
+    list statistics not None,
+    raw,
+    pvalue,
+    tau_max,
+    completeness,
+    compared,
+    double maximum,
+    Py_ssize_t offset,
+):
+    """Write one batch of ICI Kendall statistics into the result arrays.
+
+    Args:
+        pairs: Two rows of sample indices in comparison order.
+        statistics: One tuple of tau, p-value, maximum tau and completeness
+            for each column of pairs.
+        raw: Writable square matrix or long column for unscaled tau.
+        pvalue: Matching output for the p-value of each comparison.
+        tau_max: Matching output for the upper bound on tau.
+        completeness: Matching output for the fraction of complete features.
+        compared: Matching boolean output marking all computed pairs.
+        maximum: Largest defined bound in earlier batches, initially NaN.
+        offset: First destination row for a table. Ignored for matrices.
+
+    Returns:
+        The largest defined bound across all batches so far, or NaN if
+        every bound was undefined.
+
+    Raises:
+        ValueError: If the batch and statistics differ in length, the
+            index array lacks two rows or the table has too few rows.
+        IndexError: If a sample index lies outside a destination matrix.
+
+    Notes:
+        Matrix writes include both triangles. Table writes follow the
+        input order. Skipped cells and relative diagonals are untouched.
+        Unpacking the Python tuples requires the GIL. Each batch takes
+        linear time and constant extra space.
+
+    Examples:
+        >>> from icikt import _pairs
+        >>> import numpy as np
+        >>> indices = np.array([[0], [1]], dtype=np.intp)
+        >>> outputs = np.zeros((4, 2, 2))
+        >>> mask = np.zeros((2, 2), dtype=bool)
+        >>> _pairs.store_ici(indices, [(0.5, 0.2, 0.8, 1.0)],
+        ...                  *outputs, mask, np.nan, 0)
+        0.8
+        >>> mask.tolist()
+        [[False, True], [True, False]]
+    """
+    cdef:
+        Py_ssize_t k, i, j, count = len(statistics)
+        bint matrix = raw.ndim == 2
+        double tau, probability, bound, fraction
+        double[:, :] raw_mat, p_mat, max_mat, complete_mat
+        cnp.npy_bool[:, :] mask
+        double[:] raw_col, p_col, max_col, complete_col
+        cnp.npy_bool[:] compared_col
+
+    if pairs.shape[0] != 2 or pairs.shape[1] != count:
+        raise ValueError("expected one pair per comparison")
+    if matrix:
+        raw_mat, p_mat, max_mat = raw, pvalue, tau_max
+        complete_mat, mask = completeness, compared
+    else:
+        raw_col, p_col, max_col = raw, pvalue, tau_max
+        complete_col, compared_col = completeness, compared
+        if offset < 0 or offset > raw_col.shape[0] - count:
+            raise ValueError("batch does not fit in the result table")
+
+    for k in range(count):
+        tau, probability, bound, fraction = statistics[k]
+        maximum = fmax(maximum, bound)
+        if matrix:
+            i, j = pairs[0, k], pairs[1, k]
+            raw_mat[i, j] = raw_mat[j, i] = tau
+            p_mat[i, j] = p_mat[j, i] = probability
+            max_mat[i, j] = max_mat[j, i] = bound
+            complete_mat[i, j] = complete_mat[j, i] = fraction
+            mask[i, j] = mask[j, i] = True
+        else:
+            i = offset + k
+            raw_col[i] = tau
+            p_col[i] = probability
+            max_col[i] = bound
+            complete_col[i] = fraction
+            compared_col[i] = True
+    return maximum

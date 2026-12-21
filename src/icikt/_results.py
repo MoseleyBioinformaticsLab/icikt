@@ -38,15 +38,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Sequence
+from collections.abc import Hashable
 import dataclasses
-from typing import Any, Literal, TYPE_CHECKING
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import NDArray
 
-if TYPE_CHECKING:
-    from icikt import _selection
+from icikt import _selection
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -481,29 +480,21 @@ class KendallAccumulator:
     def store(
         self,
         batch: NDArray[np.intp],
-        statistics: Sequence[tuple[float, float, float, float]],
+        statistics: list[tuple[float, float, float, float]],
     ) -> None:
         """Store one batch and retain the largest defined maximum tau."""
-        raw, pvalue, tau_max, fraction = np.asarray(statistics, dtype=float).T
-        if self.scale_max:
-            self.maximum = np.fmax.reduce(tau_max, initial=self.maximum)
-        if self.return_matrix:
-            first, second = batch
-            forward = first, second
-            reverse = second, first
-            self.raw[forward] = self.raw[reverse] = raw
-            self.pvalue[forward] = self.pvalue[reverse] = pvalue
-            self.tau_max[forward] = self.tau_max[reverse] = tau_max
-            self.completeness[forward] = self.completeness[reverse] = fraction
-            self.compared[forward] = self.compared[reverse] = True
-        else:
-            rows = slice(self.offset, self.offset + batch.shape[1])
-            self.raw[rows] = raw
-            self.pvalue[rows] = pvalue
-            self.tau_max[rows] = tau_max
-            self.completeness[rows] = fraction
-            self.compared[rows] = True
-            self.offset += batch.shape[1]
+        self.maximum = _selection.store_ici(
+            batch,
+            statistics,
+            self.raw,
+            self.pvalue,
+            self.tau_max,
+            self.completeness,
+            self.compared,
+            self.maximum,
+            self.offset,
+        )
+        self.offset += batch.shape[1]
 
     def finish(
         self, keep: NDArray[np.bool_], run_time: float
@@ -511,7 +502,7 @@ class KendallAccumulator:
         """Scale all selected pairs together before adding relative counts."""
         size = len(self.samples)
         cor = self.raw.copy()
-        if not np.isnan(self.maximum):
+        if self.scale_max and not np.isnan(self.maximum):
             cor /= self.maximum
         if self.relative_diagonal:
             feature_count = keep.shape[1]

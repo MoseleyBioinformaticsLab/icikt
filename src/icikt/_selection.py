@@ -57,6 +57,8 @@ except ImportError as exc:
     )
     raise ImportError(msg) from exc
 
+store_ici = _extension.store_ici
+
 Indices: TypeAlias = Sequence[int] | NDArray[np.integer[Any]]
 ColumnSelection: TypeAlias = (
     int
