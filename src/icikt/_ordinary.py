@@ -173,10 +173,11 @@ def kt_fast(
         return_matrix=return_matrix,
     )
     if not return_matrix:
+        s1, s2 = result.pairs.labels(result.samples)
         return _results.KendallTauTable(
             samples=result.samples,
-            s1=result.pairs.labels(result.samples, 0),
-            s2=result.pairs.labels(result.samples, 1),
+            s1=s1,
+            s2=s2,
             tau=result.coefficient,
             pvalue=result.pvalue,
             n_values=result.n_values,
@@ -307,10 +308,11 @@ def cor_fast(
         return_matrix=return_matrix,
     )
     if not return_matrix:
+        s1, s2 = result.pairs.labels(result.samples)
         return _results.CorrelationTestTable(
             samples=result.samples,
-            s1=result.pairs.labels(result.samples, 0),
-            s2=result.pairs.labels(result.samples, 1),
+            s1=s1,
+            s2=s2,
             rho=result.coefficient,
             pvalue=result.pvalue,
             n_values=result.n_values,

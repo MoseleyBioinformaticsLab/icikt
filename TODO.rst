@@ -27,11 +27,14 @@ Change
   numerical accuracy, input preservation, and supported dtypes and
   strides before switching implementations. Recheck complexity and
   agreement with the reference tests after each change.
-- Benchmark Cython for processing batches of comparisons and assembling
-  results. Measure the effect of reusing temporary buffers and reducing
-  calls between Python and Cython, especially for many short pairs.
+- Benchmark Cython for batches of Pearson, Spearman and Kendall
+  comparisons. Measure the effect of reusing temporary buffers and
+  reducing calls between Python and Cython, especially for short pairs.
   Release the GIL around native work where safe and check concurrent
   calls for shared state and buffer lifetime errors.
+- Benchmark writing statistics and selection masks directly into the
+  final matrices and table columns. Check symmetry, skipped comparisons,
+  relative diagonals and scaling across batch boundaries.
 - Compare threads with processes using the optimized paths. Measure
   startup, data transfer, memory per worker, and throughput before
   choosing the default. Preserve control over worker count and chunk

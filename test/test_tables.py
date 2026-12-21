@@ -38,7 +38,9 @@
 
 import dataclasses
 import itertools
+import sys
 from typing import Literal
+import weakref
 
 import numpy as np
 import pandas as pd
@@ -46,8 +48,66 @@ import pytest
 
 import icikt
 from icikt import _defaults
+from icikt import _pairs
+from icikt import _selection
 
 pytestmark = pytest.mark.filterwarnings("error")
+
+
+@pytest.mark.parametrize("limit", [1, 3, 16])
+def test_pair_labels(monkeypatch, limit: int) -> None:
+    """Both columns preserve identity across gaps and relative diagonals."""
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", limit)
+    samples = (object(), ("sample", 1), 2, "2", object())
+    pairs = _selection.select_pairs(5, [1, 4], include_diagonal=False)
+    first, second = pairs.labels(samples, relative_diagonal=True)
+    expected = [
+        (i, j)
+        for i, j in itertools.combinations(range(5), 2)
+        if i in (1, 4) or j in (1, 4)
+    ]
+    expected.extend((i, i) for i in range(5))
+    for a, b, (i, j) in zip(first, second, expected, strict=True):
+        assert a is samples[i]
+        assert b is samples[j]
+
+
+def test_pair_label_lifetime() -> None:
+    """Each output owns its labels and releases them with the tuple."""
+
+    class Label:
+        pass
+
+    samples = (Label(), Label())
+    ref = weakref.ref(samples[0])
+    first, second = _pairs.pair_labels(samples, 3, 2)
+    del samples
+    assert first[0] is first[1] is second[1] is ref()
+    del first
+    assert second[1] is ref()
+    del second
+    assert ref() is None
+
+
+def test_pair_label_bounds() -> None:
+    """Reject malformed selections, including errors after a valid pair."""
+    samples = (object(), object())
+    for count, limit in [(-1, 1), (1, 0)]:
+        with pytest.raises(ValueError, match="positive batch limit"):
+            _pairs.pair_labels(samples, count, limit)
+    with pytest.raises(OverflowError, match="too many sample labels"):
+        _pairs.pair_labels(samples, sys.maxsize, 1, relative_diagonal=True)
+    for shape in [(1, 2), (2, 1)]:
+        with pytest.raises(ValueError, match="one pair per comparison"):
+            _pairs.pair_labels(
+                samples, 2, 1, explicit=np.zeros(shape, dtype=np.intp)
+            )
+    for pair in [(-1, 1), (0, -1), (2, 0), (0, 2)]:
+        indices = np.array([(0, 1), pair], dtype=np.intp).T
+        with pytest.raises(IndexError, match="out of bounds"):
+            _pairs.pair_labels(samples, 2, 1, explicit=indices)
+    with pytest.raises(ValueError, match="too many pairs"):
+        _pairs.pair_labels(samples, 4, 2)
 
 
 @pytest.mark.parametrize("perspective", ["global", "local"])

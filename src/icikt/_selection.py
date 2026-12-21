@@ -40,7 +40,6 @@ from __future__ import annotations
 
 from collections.abc import Hashable, Iterable, Iterator, Sequence
 import dataclasses
-import itertools
 from typing import Any, TypeAlias, TypeGuard
 
 import numpy as np
@@ -173,17 +172,19 @@ class PairSelection:
     def labels(
         self,
         samples: tuple[Hashable, ...],
-        axis: int,
         *,
-        extra: tuple[Hashable, ...] = (),
-    ) -> tuple[Hashable, ...]:
-        """Translate one side of each pair and append any relative diagonal."""
-        selected = (
-            samples[i]
-            for batch in self.batches(_defaults.PAIR_BATCH_SIZE)
-            for i in batch[axis].tolist()
+        batch: NDArray[np.intp] | None = None,
+        relative_diagonal: bool = False,
+    ) -> tuple[tuple[Hashable, ...], tuple[Hashable, ...]]:
+        """Translate both endpoints, reusing a complete batch if available."""
+        return _extension.pair_labels(
+            samples,
+            self.count,
+            _defaults.PAIR_BATCH_SIZE,
+            self.columns,
+            self.explicit if batch is None else batch,
+            relative_diagonal,
         )
-        return tuple(itertools.chain(selected, extra))
 
 
 def _index_array(values: object) -> NDArray[Any]:

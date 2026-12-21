@@ -997,6 +997,15 @@ Changed
   Counting sample uses took 0.51 ms, down from 0.89 ms. With four
   features and 512 disjoint pairs, median ``pairwise_completeness()``
   time for table output fell from 0.263 ms to 0.144 ms.
+- Built both sample label columns of long tables in one Cython pass.
+  Explicit pairs and single-batch completeness tables reuse existing
+  indices. Other selections reuse one bounded index buffer. The tuples
+  retain the original label objects, including those appended for
+  relative counts. With 1,024 samples, median label assembly time fell
+  from 47.63 ms to 8.19 ms and peak traced allocations fell from
+  13.09 MB to 8.66 MB. With four features and the same samples, the
+  full ``pairwise_completeness()`` table call fell from 58.67 ms to
+  17.12 ms and its peak fell from 21.51 MB to 17.35 MB.
 
 Removed
 ~~~~~~~

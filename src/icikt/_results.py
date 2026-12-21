@@ -533,11 +533,13 @@ class KendallAccumulator:
             )
 
         if not self.return_matrix:
-            extra = self.samples if self.relative_diagonal else ()
+            s1, s2 = self.pairs.labels(
+                self.samples, relative_diagonal=self.relative_diagonal
+            )
             return ICIKendallTauTable(
                 samples=self.samples,
-                s1=self.pairs.labels(self.samples, 0, extra=extra),
-                s2=self.pairs.labels(self.samples, 1, extra=extra),
+                s1=s1,
+                s2=s2,
                 cor=cor,
                 raw=self.raw,
                 pvalue=self.pvalue,

@@ -106,19 +106,18 @@ def _completeness_batches(
     tuple[
         NDArray[np.intp],
         NDArray[np.intp],
-        NDArray[np.intp],
         NDArray[np.float64],
     ]
 ]:
     """Reuse one mask for all batches and release it after the last count."""
-    for first, second in pairs.batches(_defaults.PAIR_BATCH_SIZE):
-        counts = counter.count(first, second)
+    for batch in pairs.batches(_defaults.PAIR_BATCH_SIZE):
+        counts = counter.count(batch[0], batch[1])
         fractions = (
             (features - counts) / features
             if features
             else np.full(counts.shape, np.nan)
         )
-        yield first, second, counts, fractions
+        yield batch, counts, fractions
 
 
 @overload
@@ -226,21 +225,18 @@ def pairwise_completeness(
     samples = labels if labels is not None else tuple(range(size))
     if not return_matrix:
         if 0 < pairs.count <= _defaults.PAIR_BATCH_SIZE:
-            (batch,) = batches
-            first, second, missingness, completeness = batch
-            s1 = tuple(samples[i] for i in first.tolist())
-            s2 = tuple(samples[i] for i in second.tolist())
+            ((batch, missingness, completeness),) = batches
+            s1, s2 = pairs.labels(samples, batch=batch)
         else:
             missingness = np.empty(pairs.count, dtype=np.intp)
             completeness = np.empty(pairs.count)
             offset = 0
-            for _, _, counts, fractions in batches:
+            for _, counts, fractions in batches:
                 rows = slice(offset, offset + counts.size)
                 missingness[rows] = counts
                 completeness[rows] = fractions
                 offset += counts.size
-            s1 = pairs.labels(samples, 0)
-            s2 = pairs.labels(samples, 1)
+            s1, s2 = pairs.labels(samples)
         return _results.PairwiseCompletenessTable(
             samples=samples,
             s1=s1,
@@ -255,7 +251,8 @@ def pairwise_completeness(
     missingness = np.zeros((size, size), dtype=np.intp)
     completeness = np.zeros((size, size))
     compared = np.zeros((size, size), dtype=bool)
-    for first, second, counts, fractions in batches:
+    for batch, counts, fractions in batches:
+        first, second = batch
         forward = first, second
         reverse = second, first
         missingness[forward] = missingness[reverse] = counts

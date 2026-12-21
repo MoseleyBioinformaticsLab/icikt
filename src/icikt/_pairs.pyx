@@ -38,6 +38,9 @@
 
 cimport cython
 cimport numpy as cnp
+from cpython.pyport cimport PY_SSIZE_T_MAX
+from cpython.ref cimport Py_INCREF
+from cpython.tuple cimport PyTuple_New, PyTuple_SET_ITEM
 from libc.stdint cimport UINT32_MAX, uint64_t
 
 import numpy as np
@@ -57,6 +60,7 @@ cdef struct _Cursor:
 @cython.wraparound(False)
 cdef int _fill(
     cnp.intp_t[:, ::1] output,
+    Py_ssize_t length,
     Py_ssize_t size,
     const cnp.intp_t[::1] columns,
     _Cursor* cursor,
@@ -64,7 +68,8 @@ cdef int _fill(
     """Fill one batch and save the position of the next pair.
 
     Args:
-        output: Fresh two-row array with one column per requested pair.
+        output: Two-row buffer with room for the requested pairs.
+        length: Number of columns to fill, at most the buffer width.
         size: Number of samples.
         columns: Sorted selection or None for all samples.
         cursor: Private position of this iterator in the upper triangle
@@ -81,7 +86,7 @@ cdef int _fill(
         Py_ssize_t count = size if columns is None else columns.shape[0]
         Py_ssize_t row = cursor.row, index = cursor.index
         Py_ssize_t offset = cursor.offset, diagonal = cursor.diagonal
-        Py_ssize_t length = output.shape[1], used = 0
+        Py_ssize_t used = 0
         Py_ssize_t column = cursor.column, width, take, k
 
     while used < length and index < count:
@@ -172,7 +177,7 @@ def sample_batches(
         batch = np.empty((2, length), dtype=np.intp)
         output = batch
         with nogil:
-            _fill(output, size, columns, &cursor)
+            _fill(output, length, size, columns, &cursor)
         output = None
         total -= length
         yield batch
@@ -407,3 +412,110 @@ def pair_uses(Py_ssize_t size, const cnp.intp_t[:, :] pairs not None):
             if a != b:
                 counts[b] += 1
     return result
+
+
+cdef inline void _set_label(
+    tuple output, Py_ssize_t index, object label
+) noexcept:
+    """Give a new tuple its own reference to an existing sample label.
+
+    Args:
+        output: Unpublished tuple allocated by PyTuple_New.
+        index: In-bounds slot that has never been filled.
+        label: Sample identifier borrowed from the input tuple.
+
+    Returns:
+        No value. PyTuple_SET_ITEM takes ownership of the new reference.
+    """
+    Py_INCREF(label)
+    PyTuple_SET_ITEM(output, index, label)
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+def pair_labels(
+    tuple samples not None,
+    Py_ssize_t count,
+    Py_ssize_t limit,
+    const cnp.intp_t[::1] columns=None,
+    const cnp.intp_t[:, :] explicit=None,
+    bint relative_diagonal=False,
+):
+    """Build both label columns of a long table in comparison order.
+
+    Args:
+        samples: Original sample identifiers in matrix order.
+        count: Number of selected comparisons before relative counts.
+        limit: Maximum number of pairs in the temporary index buffer.
+        columns: Sorted selection or None for all samples.
+        explicit: Optional two-row array containing all selected pairs.
+            When supplied, read its indices directly instead of generating
+            pairs from columns.
+        relative_diagonal: Append every sample to both tuples for the
+            relative counts in an ICI Kendall table.
+
+    Returns:
+        Two equally sized tuples referring to the original sample labels.
+
+    Raises:
+        ValueError: If the requested count, selection or limit is invalid.
+        IndexError: If a pair refers to an unknown sample.
+        OverflowError: If the final length exceeds the platform index range.
+        MemoryError: If allocation of the tuples or index buffer fails.
+
+    Notes:
+        Fill both tuples in one pass. Generating implicit pairs uses
+        O(min(count, limit)) temporary space. Explicit pairs need no
+        additional index storage. Label references require the GIL.
+
+    Examples:
+        >>> from icikt import _pairs
+        >>> _pairs.pair_labels(("a", "b", "c"), 3, 2)
+        (('a', 'a', 'b'), ('b', 'c', 'c'))
+    """
+    cdef:
+        Py_ssize_t size = len(samples), offset = 0
+        Py_ssize_t extra = size if relative_diagonal else 0
+        Py_ssize_t length, i, j, k
+        _Cursor cursor = _Cursor(0, 0, 0, 0, 0)
+        cnp.intp_t[:, ::1] buffer
+        const cnp.intp_t[:, :] indices
+        tuple first, second
+
+    if count < 0 or limit <= 0:
+        raise ValueError("expected nonnegative count and positive batch limit")
+    if count > PY_SSIZE_T_MAX - extra:
+        raise OverflowError("too many sample labels")
+    if explicit is not None and (
+        explicit.shape[0] != 2 or explicit.shape[1] != count
+    ):
+        raise ValueError("expected one pair per comparison")
+    if not count:
+        return (samples, samples) if relative_diagonal else ((), ())
+    if explicit is None:
+        buffer = np.empty((2, min(count, limit)), dtype=np.intp)
+        indices = buffer
+    else:
+        indices = explicit
+
+    first = PyTuple_New(count + extra)
+    second = PyTuple_New(count + extra)
+    while offset < count:
+        if explicit is None:
+            length = min(limit, count - offset)
+            with nogil:
+                _fill(buffer, length, size, columns, &cursor)
+        else:
+            length = count
+        for k in range(length):
+            i = indices[0, k]
+            j = indices[1, k]
+            if i < 0 or i >= size or j < 0 or j >= size:
+                raise IndexError("sample index out of bounds")
+            _set_label(first, offset + k, samples[i])
+            _set_label(second, offset + k, samples[j])
+        offset += length
+    for i in range(extra):
+        _set_label(first, count + i, samples[i])
+        _set_label(second, count + i, samples[i])
+    return first, second
