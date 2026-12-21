@@ -1053,6 +1053,8 @@ Removed
   SciPy must now require it directly. The CI
   run with minimum versions now pins only NumPy 2.0.0, and the Ruff
   import conventions for SciPy modules were removed.
+- Dropped the proposed ``all`` extra from the 2.0 roadmap. No planned
+  feature requires an optional runtime dependency.
 
 Fixed
 ~~~~~

@@ -4,17 +4,7 @@ TODO
 2.0.0
 -----
 
-1. Input handling and numerical correctness
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-Add
-~~~
-
-- Group optional runtime features under ``all`` as they are introduced.
-  Test that each feature names the extra to install when its dependencies
-  are missing and that unrelated features still work.
-
-2. Cython optimization, matrix execution and diagnostics
+1. Cython optimization, matrix execution and diagnostics
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change
@@ -57,7 +47,7 @@ Add
   progress controls. Test file output, memory pressure warnings, and
   platforms without memory counters. Keep library calls quiet by default.
 
-3. Command line and compatibility
+2. Command line and compatibility
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change
@@ -90,7 +80,7 @@ Add
   precision, and missing-value encoding. Define output naming, overwrite
   behavior, and cleanup after failed writes. Keep progress on stderr.
 
-4. Benchmarks and documentation
+3. Benchmarks and documentation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Add
@@ -146,7 +136,7 @@ Change
   relevant guide sections from the changelog. Restate unreleased entries
   that refer to 1.x names in terms of the 2.0 API.
 
-5. Release verification and publication
+4. Release verification and publication
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change
