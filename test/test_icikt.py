@@ -57,6 +57,7 @@ import icikt
 from icikt import _correlations
 from icikt import _defaults
 from icikt import _execution
+from icikt import _kendall
 from icikt import _masking
 from icikt import _missing
 from icikt import _results
@@ -489,7 +490,7 @@ def test_comparison_run_time() -> None:
             _correlations, "perf_counter", return_value=0.0
         ) as clock,
         mock.patch.object(_missing, "missing_as_nan") as prepare,
-        mock.patch.object(_correlations, "_compare_columns") as compare,
+        mock.patch.object(_kendall, "KendallRanks") as rank,
         mock.patch.object(_results.KendallAccumulator, "store") as store,
         mock.patch.object(_defaults, "PAIR_BATCH_SIZE", 2),
     ):
@@ -506,11 +507,76 @@ def test_comparison_run_time() -> None:
             clock.return_value += 1.0
 
         prepare.side_effect = prepared
-        compare.side_effect = compared
+        rank.return_value.statistics.side_effect = compared
         store.side_effect = stored
         result = icikt.ici_kendalltau(np.ones((3, 3)))
 
     assert result.run_time == 0.375
+
+
+@pytest.mark.parametrize("perspective", ["global", "local"])
+def test_reuse_selected_ranks(monkeypatch, perspective) -> None:
+    """Rank only requested samples, once across batches and diagonals."""
+    data = np.array(
+        [
+            [0, 0, 0, 6, 1],
+            [0, 0, 1, 5, 2],
+            [0, 2, 1, 4, 3],
+            [1, 2, 0, 4, 4],
+            [1, 1, 3, 2, 5],
+            [2, 1, 0, 1, 6],
+        ],
+        dtype=float,
+    )
+    data.flags.writeable = False
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 1)
+    with mock.patch.object(
+        _kendall, "KendallRanks", wraps=_kendall.KendallRanks
+    ) as rank:
+        table = icikt.ici_kendalltau(
+            data,
+            perspective=perspective,
+            diag_good=False,
+            include_only=([0, 0, 0, 1, 3], [1, 2, 3, 1, 3]),
+            alternative="greater",
+            continuity=True,
+            return_matrix=False,
+        )
+    assert rank.call_count == 4
+    columns = np.where(data == 0, np.nan, data).T
+    for k, (i, j) in enumerate(zip(table.s1, table.s2, strict=True)):
+        expected = icikt.ici_kt(
+            columns[i],
+            columns[j],
+            perspective=perspective,
+            alternative="greater",
+            continuity=True,
+        )
+        np.testing.assert_equal(table.raw[k], expected.tau)
+        np.testing.assert_equal(table.pvalue[k], expected.pvalue)
+        np.testing.assert_equal(table.tau_max[k], expected.tau_max)
+        np.testing.assert_equal(table.completeness[k], expected.completeness)
+
+
+def test_disjoint_pairs_skip_rank_storage() -> None:
+    """Independent comparisons do not need reusable rank vectors."""
+    data = np.arange(1.0, 21.0).reshape(5, 4)
+    with mock.patch.object(_kendall, "KendallRanks") as rank:
+        table = icikt.ici_kendalltau(
+            data, include_only=([0, 1], [2, 3]), return_matrix=False
+        )
+    rank.assert_not_called()
+    np.testing.assert_array_equal(table.raw[:2], 1)
+
+
+def test_local_rank_limit(monkeypatch) -> None:
+    """The local pair count limit applies after jointly missing rows drop."""
+    data = np.array([[0, 0, 0], [1, 2, 1], [2, 1, 3]])
+    monkeypatch.setattr(_kendall, "MAX_RANK_SIZE", 2)
+    with mock.patch.object(_kendall, "KendallRanks") as rank:
+        result = icikt.ici_kendalltau(data, perspective="local")
+    rank.assert_not_called()
+    np.testing.assert_array_equal(result.raw[0], [1, -1, 1])
 
 
 def test_keyword_only_options() -> None:

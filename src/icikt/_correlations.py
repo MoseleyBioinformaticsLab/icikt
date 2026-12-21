@@ -38,6 +38,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import functools
 from time import perf_counter
 from typing import Any, Literal, overload, TypeAlias
@@ -55,6 +56,7 @@ from icikt import _validation
 
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 _Boolean: TypeAlias = bool | np.bool_
+_Statistics: TypeAlias = tuple[float, float, float, float]
 
 
 def ici_kt(
@@ -146,7 +148,7 @@ def _compare_columns(
     method: _validation.Method,
     alternative: _validation.Alternative,
     continuity: bool,
-) -> tuple[float, float, float, float]:
+) -> _Statistics:
     """Return the four statistics needed for the result matrices."""
     statistics, _ = _kendall.tau_b(
         x,
@@ -158,6 +160,54 @@ def _compare_columns(
         diagnostics=False,
     )
     return statistics
+
+
+def _ranked_mapper(
+    data: NDArray[np.float64],
+    pairs: _selection.PairSelection,
+    *,
+    relative_diagonal: bool,
+    perspective: _validation.Perspective,
+    method: _validation.Method,
+    alternative: _validation.Alternative,
+    continuity: bool,
+) -> Callable[[NDArray[np.intp]], list[_Statistics]]:
+    """Keep rankings of repeated samples for one serial matrix call."""
+    columns = np.asarray(data).T
+    size = len(columns)
+    total = size * (size - 1 if relative_diagonal else size + 1) // 2
+    repeated = (
+        np.flatnonzero(pairs.repeated(size))
+        if pairs.count < total
+        else range(size)
+    )
+    local = perspective == "local"
+    ranks: list[_kendall.KendallRanks | None] = [None] * size
+    for index in repeated:
+        ranks[index] = _kendall.KendallRanks(columns[index], allow_missing=True)
+
+    def compare(i: int, j: int) -> _Statistics:
+        first, second = ranks[i], ranks[j]
+        if first is None and second is None and i != j:
+            return _compare_columns(
+                *columns[[i, j]],
+                perspective=perspective,
+                method=method,
+                alternative=alternative,
+                continuity=continuity,
+            )
+        if first is None:
+            first = _kendall.KendallRanks(columns[i], allow_missing=True)
+        if i == j:
+            second = first
+        elif second is None:
+            second = _kendall.KendallRanks(columns[j], allow_missing=True)
+        return first.statistics(second, method, alternative, continuity, local)
+
+    def compute(batch: NDArray[np.intp]) -> list[_Statistics]:
+        return [compare(i, j) for i, j in batch]
+
+    return compute
 
 
 @overload
@@ -359,6 +409,18 @@ def ici_kendalltau(
         alternative=alternative,
         continuity=continuity,
     )
+    prepare_local = None
+    if pairs.count > 1 and prepared.shape[0] <= _kendall.MAX_RANK_SIZE:
+        prepare_local = functools.partial(
+            _ranked_mapper,
+            prepared,
+            pairs,
+            relative_diagonal=relative_diagonal,
+            perspective=perspective,
+            method=method,
+            alternative=alternative,
+            continuity=continuity,
+        )
     start = perf_counter()
     with _execution.pair_mapper(
         prepared,
@@ -366,6 +428,7 @@ def ici_kendalltau(
         compare=compare,
         workers=workers,
         chunk_size=chunk_size,
+        prepare_local=prepare_local,
     ) as compute:
         run_time = perf_counter() - start
         for batch in pairs.batches(_defaults.PAIR_BATCH_SIZE):
@@ -376,6 +439,6 @@ def ici_kendalltau(
             del statistics
         start = perf_counter()
     run_time += perf_counter() - start
-    del prepared, compute
+    del prepared, compute, prepare_local
     keep = np.logical_not(missing_mask, out=missing_mask).T
     return results.finish(keep, run_time if pairs.count else 0.0)

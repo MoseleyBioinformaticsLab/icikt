@@ -81,6 +81,7 @@ from icikt import _results
 
 
 cdef const int64_t MAX_FEATURES = 3037000500
+MAX_RANK_SIZE = MAX_FEATURES
 
 
 ctypedef (
@@ -686,37 +687,46 @@ cdef tuple _inference(
 cdef class KendallRanks:
     """Retain a sample's order, dense ranks and marginal tie corrections.
 
-    Each instance owns its ranking for one set of complete rows. Comparing
-    samples requires the same retained rows in the same original order.
+    NaNs share the lowest rank when allowed. Removing jointly missing
+    rows changes only the size of that tie group in each sample.
     """
 
     cdef:
         intp_t[::1] order, ranks
         intp_t largest
+        Py_ssize_t missing
         _Ties ties
 
     @cython.boundscheck(False)
     @cython.wraparound(False)
-    def __cinit__(self, const double[:] values not None):
-        """Rank one complete sample in its original feature order.
+    def __cinit__(
+        self, const double[:] values not None, bint allow_missing=False
+    ):
+        """Rank one sample in its original feature order.
 
         Args:
             values: Native float64 vector, possibly strided or read-only.
+            allow_missing: Rank NaNs below negative infinity for ICI
+                comparisons. Ordinary Kendall requires complete rows.
 
         Raises:
-            ValueError: If the vector contains NaNs or has the wrong format.
+            ValueError: If the format is wrong or NaNs are disallowed
+                and present.
             OverflowError: If the sample is too long for pair counting.
             MemoryError: If sorting or allocating ranks fails.
         """
-        cdef Py_ssize_t size = values.shape[0], missing, k, start = 0
+        cdef Py_ssize_t size = values.shape[0], k, start = 0
 
-        self.order = _missing_first_order(values, &missing)
-        if missing:
+        self.order = _missing_first_order(values, &self.missing)
+        if self.missing and not allow_missing:
             raise ValueError("Kendall ranks require complete observations")
         self.ranks = np.empty(size, dtype=np.intp)
         with nogil:
             for k in range(size):
-                if k == 0 or values[self.order[k]] != values[self.order[k - 1]]:
+                if k == 0 or k == self.missing or (
+                    k > self.missing
+                    and values[self.order[k]] != values[self.order[k - 1]]
+                ):
                     _add_group(&self.ties, k - start)
                     start = k
                     self.largest += 1
@@ -725,6 +735,124 @@ cdef class KendallRanks:
 
     @cython.boundscheck(False)
     @cython.wraparound(False)
+    cdef _Ties _retained_ties(self, Py_ssize_t dropped) noexcept nogil:
+        """Recalculate marginal ties after shortening the missing prefix.
+
+        Args:
+            dropped: Number of jointly missing rows to omit, at most
+                the length of this sample's missing prefix.
+
+        Returns:
+            Pair count and variance sums for the remaining groups.
+
+        Notes:
+            Accumulate in rank order to match an independent sort even
+            when large groups make the variance sums inexact in float64.
+        """
+        cdef:
+            Py_ssize_t k, start = self.missing, size = self.order.shape[0]
+            _Ties ties = _Ties(0, 0, 0)
+
+        if not dropped:
+            return self.ties
+        _add_group(&ties, self.missing - dropped)
+        for k in range(start + 1, size):
+            if self.ranks[self.order[k]] != self.ranks[self.order[k - 1]]:
+                _add_group(&ties, k - start)
+                start = k
+        _add_group(&ties, size - start)
+        return ties
+
+    @cython.boundscheck(False)
+    @cython.wraparound(False)
+    cdef _PairStatistics _counts(self, KendallRanks other, bint local):
+        """Gather aligned dense ranks for one discordance scan.
+
+        Args:
+            other: Second sample in the same original feature order.
+            local: Drop jointly missing rows before counting ties.
+
+        Returns:
+            Counts and variance sums in the order of pair_statistics.
+
+        Raises:
+            ValueError: If the numbers of rows differ.
+            MemoryError: If the working arrays cannot be allocated.
+
+        Notes:
+            Jointly missing rows belong to the first sample's missing
+            prefix and have rank one in the second sample if it has any
+            missing values. After filtering, the tree can leave rank one
+            unused. Dense ranks fit exactly in float64 under the pair
+            count limit. A self-comparison has only concordances and
+            joint ties, so it needs no tree.
+        """
+        cdef:
+            Py_ssize_t size = self.order.shape[0], k, joint = 0, dropped = 0
+            Py_ssize_t complete = size - self.missing
+            double[::1] values
+            intp_t[::1] ranks
+            _Ties ties
+
+        if other.order.shape[0] != size:
+            raise ValueError("samples must have the same length")
+        if self is other:
+            if local:
+                dropped = self.missing
+            ties = self._retained_ties(dropped)
+            return (
+                0, ties.pairs, ties.pairs, ties.pairs, ties.term, ties.term,
+                ties.triples, ties.triples, complete, size - dropped,
+            )
+
+        values = np.empty(size)
+        ranks = np.empty(size, dtype=np.intp)
+        with nogil:
+            for k in range(self.missing):
+                if other.missing and other.ranks[self.order[k]] == 1:
+                    joint += 1
+                    if local:
+                        dropped += 1
+                        continue
+                ranks[k - dropped] = other.ranks[self.order[k]]
+            for k in range(self.missing, size):
+                values[k - dropped] = self.ranks[self.order[k]]
+                ranks[k - dropped] = other.ranks[self.order[k]]
+            ties = other._retained_ties(dropped)
+        complete -= other.missing - joint
+        if dropped:
+            values = values[:size - dropped]
+            ranks = ranks[:size - dropped]
+        return _scan(
+            values, ranks, other.largest, ties, self.missing - dropped, complete
+        )
+
+    def statistics(
+        self, KendallRanks other not None, method, alternative,
+        bint continuity, bint local
+    ):
+        """Evaluate ICI Kendall statistics from reusable sample orders.
+
+        Args:
+            other: Second sample over the same original feature rows.
+            method: Validated inference method.
+            alternative: Validated direction of the test.
+            continuity: Correct the asymptotic score toward zero.
+            local: Exclude rows missing from both samples.
+
+        Returns:
+            Tau-b, p-value, maximum tau and completeness, all NaN if
+            either retained sample has fewer than two ranks.
+
+        Raises:
+            ValueError: If lengths differ or a defined coefficient has
+                ties in an exact test.
+            MemoryError: If the scan or inference exhausts memory.
+        """
+        return _inference(
+            self._counts(other, local), method, alternative, continuity, False
+        )[0]
+
     def tau_b(self, KendallRanks other not None, alternative, bint continuity):
         """Compare two aligned complete samples using their stored ranks.
 
@@ -740,35 +868,9 @@ cdef class KendallRanks:
         Raises:
             ValueError: If the numbers of rows differ.
             MemoryError: If the working arrays cannot be allocated.
-
-        Notes:
-            Dense ranks fit exactly in float64 under the pair count limit.
-            For a self-comparison every marginal tie is a joint tie and
-            there are no discordances, so no scan is needed.
         """
-        cdef:
-            Py_ssize_t size = self.order.shape[0], k
-            double[::1] values
-            intp_t[::1] ranks
-            _PairStatistics counts
-            _Ties ties = self.ties
-
-        if other.order.shape[0] != size:
-            raise ValueError("samples must have the same length")
-        if self is other:
-            counts = (
-                0, ties.pairs, ties.pairs, ties.pairs, ties.term, ties.term,
-                ties.triples, ties.triples, size, size,
-            )
-        else:
-            values = np.empty(size)
-            ranks = np.empty(size, dtype=np.intp)
-            with nogil:
-                for k in range(size):
-                    values[k] = self.ranks[self.order[k]]
-                    ranks[k] = other.ranks[self.order[k]]
-            counts = _scan(values, ranks, other.largest, other.ties, 0, size)
         statistics, _ = _inference(
-            counts, "asymptotic", alternative, continuity, False
+            self._counts(other, False), "asymptotic", alternative,
+            continuity, False,
         )
         return statistics[:2]

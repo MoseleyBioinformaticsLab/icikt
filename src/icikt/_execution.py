@@ -54,6 +54,7 @@ from icikt import _defaults
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 _Result = TypeVar("_Result")
 _Comparison: TypeAlias = Callable[[NDArray[_Real], NDArray[_Real]], _Result]
+_Batch: TypeAlias = Callable[[NDArray[np.intp]], list[_Result]]
 
 
 @functools.lru_cache(maxsize=1)
@@ -85,12 +86,15 @@ def pair_mapper(
     compare: _Comparison[_Result],
     workers: int | Literal["all"],
     chunk_size: int | Literal["auto"],
-) -> Iterator[Callable[[NDArray[np.intp]], list[_Result]]]:
+    prepare_local: Callable[[], _Batch[_Result]] | None = None,
+) -> Iterator[_Batch[_Result]]:
     """Map successive batches in order using one pool or the calling process.
 
     Size the pool and its chunks for the largest batch. Each row of a
-    batch holds one pair of column indices. Each comparison receives
-    private copies of both columns. A single chunk runs locally.
+    batch holds one pair of column indices. A single chunk runs locally.
+    Only local execution can prepare a custom batch function to reuse
+    work across comparisons. Otherwise each comparison receives private
+    copies of both columns.
 
     The parent owns the shared copy until all workers exit. An exception
     during comparison or result assembly terminates the pool before the
@@ -105,6 +109,9 @@ def pair_mapper(
         chunk_size = max(1, 1 + (size - 1) // tasks)
     processes = min(processes, 1 + (size - 1) // chunk_size)
     if processes <= 1:
+        if prepare_local is not None:
+            yield prepare_local()
+            return
         values = np.asarray(data)
 
         def local(pairs: NDArray[np.intp]) -> list[_Result]:

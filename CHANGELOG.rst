@@ -932,6 +932,16 @@ Changed
   entries missing independently, it took 28.41 ms, down from 29.37 ms.
   On ``yeast_missing`` with zeros treated as missing, the median rose
   from 2.84 s to 2.92 s.
+- Reused Cython sample rankings across serial ``ici_kendalltau()`` batches
+  in both perspectives. Local comparisons remove jointly missing rows
+  and recompute the affected tie counts before inference. Spearman and
+  ICI Kendall comparisons now share the check for repeated samples in
+  partial selections. Disjoint pairs still use direct comparisons.
+  For 6,887 features and 12 samples with 20% of entries missing
+  independently, median call time fell from 38.97 ms to 15.78 ms in
+  global mode and from 38.80 ms to 16.33 ms in local mode. Peak traced
+  allocations rose from 1.30 MB and 1.29 MB, respectively, to 2.30 MB.
+  A single pair of four features took 0.154 ms, up from 0.152 ms.
 
 Removed
 ~~~~~~~

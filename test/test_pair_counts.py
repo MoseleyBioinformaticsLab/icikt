@@ -433,6 +433,36 @@ def test_kendall_rank_inputs() -> None:
         ranks.tau_b(other, "two-sided", False)
 
 
+@pytest.mark.parametrize("local", [False, True])
+def test_reused_rank_statistics(*, local: bool) -> None:
+    """Treat missing ranks separately from negative infinity in either order."""
+    vectors = np.array(list(itertools.product([np.nan, -np.inf, 1], repeat=3)))
+    ranks = [_discordance.KendallRanks(x, allow_missing=True) for x in vectors]
+    for i, j in itertools.product(range(len(vectors)), repeat=2):
+        expected, _ = _discordance.tau_b(
+            vectors[i], vectors[j], "auto", "less", False, False, local
+        )
+        actual = ranks[i].statistics(ranks[j], "auto", "less", False, local)
+        np.testing.assert_equal(actual, expected)
+
+
+def test_reused_ranks_exact_after_filtering() -> None:
+    """A missing tie can disappear entirely or shrink to a singleton."""
+    x = np.array([np.nan, np.nan, np.nan, 2, 1, 3])
+    y = np.array([np.nan, np.nan, 1, 2, 3, 4])
+    first = _discordance.KendallRanks(x, allow_missing=True)
+    second = _discordance.KendallRanks(y, allow_missing=True)
+    with pytest.raises(ValueError, match="without ties"):
+        first.statistics(second, "exact", "greater", False, False)
+    expected = icikt.ici_kt(x, y, method="exact", alternative="greater")
+    assert first.statistics(second, "exact", "greater", False, True) == (
+        expected.tau,
+        expected.pvalue,
+        expected.tau_max,
+        0.75,
+    )
+
+
 @pytest.mark.skipif(
     np.dtype(np.intp).itemsize < 8, reason="requires 64-bit indices"
 )

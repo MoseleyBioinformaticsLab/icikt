@@ -45,7 +45,6 @@ from typing import Any, TypeAlias
 import numpy as np
 from numpy.typing import NDArray
 
-from icikt import _defaults
 from icikt import _moments
 from icikt import _pearson
 from icikt import _selection
@@ -69,10 +68,7 @@ def rank_cache(
     )
     repeated = None
     if pairs.count < size * (size + 1) // 2:
-        uses = np.zeros(size, dtype=np.intp)
-        for batch in pairs.batches(_defaults.PAIR_BATCH_SIZE):
-            np.add.at(uses, batch, 1)
-        repeated = uses > 1
+        repeated = pairs.repeated(size)
     return _moments.SpearmanRanks(size, observed, repeated)
 
 

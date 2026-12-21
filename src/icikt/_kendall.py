@@ -55,6 +55,7 @@ except ImportError as exc:
 
 
 KendallRanks = _extension.KendallRanks
+MAX_RANK_SIZE = _extension.MAX_RANK_SIZE
 
 
 def tau_b(
