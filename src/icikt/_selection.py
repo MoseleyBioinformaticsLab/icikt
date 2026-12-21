@@ -131,13 +131,13 @@ class PairSelection:
     count: int
     batches: Callable[[int], Iterator[NDArray[np.intp]]]
 
-    def repeated(self, size: int) -> NDArray[np.bool_]:
-        """Identify samples used in multiple pairs, counting a diagonal once."""
+    def uses(self, size: int) -> NDArray[np.intp]:
+        """Count each sample's selected pairs, including its diagonal once."""
         uses = np.zeros(size, dtype=np.intp)
         for first, second in self.batches(_defaults.PAIR_BATCH_SIZE):
             np.add.at(uses, first, 1)
             np.add.at(uses, second[first != second], 1)
-        return uses > 1
+        return uses
 
     def labels(
         self,

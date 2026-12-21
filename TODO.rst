@@ -27,11 +27,6 @@ Change
   numerical accuracy, input preservation, and supported dtypes and
   strides before switching implementations. Recheck complexity and
   agreement with the reference tests after each change.
-- Evaluate reusing observed sort orders in ``cor_fast()`` for Spearman
-  comparisons that retain different rows after pairwise deletion.
-  Recompute centered midranks and tie flags for each subset. Measure
-  preparation costs and peak memory for sparse and partial selections
-  before adopting the faster ranking path.
 - Benchmark Cython for pair selection, batch processing, and result
   assembly. Measure the effect of reusing temporary buffers and reducing
   calls between Python and Cython, especially for many short pairs.

@@ -330,14 +330,14 @@ def test_sparse_kendall_order_reuse(monkeypatch) -> None:
     data = np.array(
         [[1, 1, np.nan], [2, np.nan, 2], [np.nan, 2, 3], [3, 3, np.nan]]
     )
-    monkeypatch.setattr(_defaults, "KENDALL_SPARSE_MIN_ROWS", 4)
+    monkeypatch.setattr(_defaults, "SPARSE_MIN_ROWS", 4)
     with mock.patch.object(_kendall, "tau_b", wraps=_kendall.tau_b) as direct:
         icikt.kt_fast(data, use="pairwise")
         direct.assert_not_called()
         data[1, 2] = np.nan
         compact = icikt.kt_fast(data, use="pairwise")
         assert direct.call_count == 3
-    monkeypatch.setattr(_defaults, "KENDALL_SPARSE_MIN_ROWS", 5)
+    monkeypatch.setattr(_defaults, "SPARSE_MIN_ROWS", 5)
     cached = icikt.kt_fast(data, use="pairwise")
     for name in ("tau", "pvalue", "n_values"):
         np.testing.assert_array_equal(
@@ -537,7 +537,8 @@ def test_spearman_reuses_ranks_across_batches(monkeypatch, use) -> None:
     assert updated.rho[0, 1] == 1
 
 
-def test_spearman_distinct_pairwise_subsets() -> None:
+@pytest.mark.parametrize("selection", [0, None])
+def test_spearman_distinct_pairwise_subsets(selection) -> None:
     """Dropping different rows can remove a tie from just one comparison."""
     data = np.array(
         [
@@ -549,13 +550,52 @@ def test_spearman_distinct_pairwise_subsets() -> None:
         ]
     )
     result = icikt.cor_fast(
-        data, method="spearman", use="pairwise", include_only=0
+        data, method="spearman", use="pairwise", include_only=selection
     )
     np.testing.assert_array_equal(result.n_values[0], [5, 5, 4, 4])
     assert result.rho[0, 2] == 1
     assert result.pvalue[0, 2] == pytest.approx(1 / 12)
     assert result.rho[0, 3] == pytest.approx(3 / math.sqrt(10))
     assert result.pvalue[0, 3] == pytest.approx(1 - 3 / math.sqrt(10))
+
+
+def test_spearman_selected_orders(monkeypatch) -> None:
+    """Reuse only selected orders across batches, including equal counts."""
+    data = np.arange(60.0).reshape(10, 6)
+    data[[0, 1, 2, 3], [0, 2, 3, 5]] = np.nan
+    data[3:6, 0] = 2
+    selected = np.array([0, 2, 3, 5])
+    pairs = tuple(selected[i] for i in np.triu_indices(4))
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 1)
+    with mock.patch.object(
+        _moments, "SpearmanOrder", wraps=_moments.SpearmanOrder
+    ) as prepare:
+        result = icikt.cor_fast(
+            data, method="spearman", use="pairwise", include_only=pairs
+        )
+    assert prepare.call_count == 4
+    monkeypatch.setattr(_defaults, "SPEARMAN_ORDER_MIN_PAIRS", 11)
+    direct = icikt.cor_fast(
+        data, method="spearman", use="pairwise", include_only=pairs
+    )
+    for name in ("rho", "pvalue", "n_values", "compared"):
+        np.testing.assert_array_equal(
+            getattr(result, name), getattr(direct, name)
+        )
+
+
+def test_spearman_order_fallbacks(monkeypatch) -> None:
+    """Skip order preparation for sparse inputs and one-use columns."""
+    monkeypatch.setattr(_defaults, "SPARSE_MIN_ROWS", 512)
+    data = np.full((512, 4), np.nan)
+    data[:12, :] = np.arange(48).reshape(12, 4)
+    data[0, 1] = np.nan
+    with mock.patch.object(_moments, "SpearmanOrder") as prepare:
+        result = icikt.cor_fast(data, method="spearman", use="pairwise")
+        assert result.n_values[0, 1] == 11
+        data[12:, :] = 0
+        icikt.cor_fast(data, method="spearman", use="pairwise", include_only=0)
+        prepare.assert_not_called()
 
 
 def test_spearman_pairwise_removes_last_tie() -> None:

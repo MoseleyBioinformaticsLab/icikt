@@ -45,6 +45,7 @@ from typing import Any, TypeAlias
 import numpy as np
 from numpy.typing import NDArray
 
+from icikt import _defaults
 from icikt import _moments
 from icikt import _pearson
 from icikt import _selection
@@ -56,20 +57,49 @@ _Ranks: TypeAlias = tuple[NDArray[np.float64] | None, bool]
 
 
 def rank_cache(
-    size: int,
+    columns: _Vector | tuple[_Vector, _Vector],
     pairs: _selection.PairSelection,
     missing: NDArray[np.bool_] | None,
-) -> _moments.SpearmanRanks:
-    """Identify reusable columns and their lengths before pairwise deletion."""
-    observed = (
-        missing.shape[1] - np.count_nonzero(missing, axis=1)
-        if missing is not None
-        else None
-    )
-    repeated = None
+) -> _moments.SpearmanRanks | dict[int, _moments.SpearmanOrder]:
+    """Reuse full rankings or sort orders for changing pairwise subsets.
+
+    Preparing orders pays off when each selected column participates in
+    multiple comparisons. For a few short pairs the setup dominates.
+    Very sparse, tall inputs need less memory with compact pair sorts.
+    A shared missing mask always permits reusing complete rankings.
+    """
+    size = len(columns)
+    uses = None
     if pairs.count < size * (size + 1) // 2:
-        repeated = pairs.repeated(size)
-    return _moments.SpearmanRanks(size, observed, repeated)
+        uses = pairs.uses(size)
+    repeated = None if uses is None else uses > 1
+    if missing is None:
+        return _moments.SpearmanRanks(size, None, repeated)
+
+    features = missing.shape[1]
+    observed = features - np.count_nonzero(missing, axis=1)
+    small = (
+        features < _defaults.SPEARMAN_ORDER_MIN_ROWS
+        and pairs.count < _defaults.SPEARMAN_ORDER_MIN_PAIRS
+    )
+    if small or (uses is not None and (uses == 1).any()):
+        return _moments.SpearmanRanks(size, observed, repeated)
+
+    selected = range(size) if uses is None else np.flatnonzero(uses)
+    counts = observed if uses is None else observed[selected]
+    sparse = (
+        features >= _defaults.SPARSE_MIN_ROWS
+        and counts.mean() < features * _defaults.SPEARMAN_MIN_OBSERVED_FRACTION
+    )
+    if sparse or (
+        counts.min() == counts.max()
+        and all(
+            np.array_equal(missing[i], missing[selected[0]])
+            for i in selected[1:]
+        )
+    ):
+        return _moments.SpearmanRanks(size, observed, repeated)
+    return {i: _moments.SpearmanOrder(columns[i]) for i in selected}
 
 
 def spearman(

@@ -963,6 +963,18 @@ Changed
   zeros treated as missing, time fell from 3.08 s to 1.00 s and the
   peak rose from 1.55 MB to 11.92 MB. With 20 complete features and
   64 samples, median time rose from 7.27 ms to 7.62 ms.
+- Reused observed sort orders in ``cor_fast()`` for Spearman comparisons
+  with different pairwise subsets. Cython computes centered midranks
+  and detects ties on the retained rows of each pair. Preparation now
+  counts toward reported run time. Only selected samples are sorted.
+  Selections with a sample used once, shared missing masks, small calls
+  and very sparse tall matrices keep the previous ranking path.
+  With 6,887 features, 12 samples and 20% of entries missing independently,
+  median call time fell from 22.94 ms to 8.93 ms and peak traced
+  allocations rose from 0.28 MB to 1.00 MB. On ``yeast_missing`` with
+  zeros treated as missing, time fell from 2.41 s to 0.35 s and the
+  peak rose from 1.35 MB to 7.88 MB. With 20 complete features and
+  64 samples, median time rose from 5.50 ms to 5.75 ms.
 
 Removed
 ~~~~~~~

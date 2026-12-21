@@ -75,6 +75,12 @@ def test_midranks(dtype) -> None:
     ranks, tied = _moments.midranks(values[::-1])
     assert tied
     np.testing.assert_array_equal(ranks, [-0.5, 1, -2, 2.5, -2, 1])
+    order = _moments.SpearmanOrder(values[::-1])
+    mask = _moments.SpearmanOrder([1, np.nan, 4, 2, 3, 5])
+    count, (left, right) = order.pair(mask)
+    assert count == 5
+    np.testing.assert_equal(left, (np.array([0, -1.5, 2, -1.5, 1]), True))
+    np.testing.assert_equal(right, (np.array([-2, 1, -1, 0, 2]), False))
     np.testing.assert_array_equal(values, original)
 
 
@@ -89,6 +95,40 @@ def test_midranks_non_native_storage() -> None:
     ranks, tied = _moments.midranks(values)
     assert tied
     np.testing.assert_array_equal(ranks, [-0.5, 2, -2, -0.5, 1])
+    order = _moments.SpearmanOrder(values)
+    values.fill(np.nan)
+    count, (left, right) = order.pair(order)
+    assert count == 5
+    assert left is right
+    np.testing.assert_equal(left, (ranks, tied))
+
+
+def test_spearman_order_subsets() -> None:
+    """A subset can lose an entire run, its final tie or all variation."""
+    order = _moments.SpearmanOrder([1, 1, 1, 2, 2, 3, 4])
+    for retained in ([0, 1], [0, 1, 2], [0, 5, 6], [0, 1, 5, 6]):
+        values = np.full(7, np.nan)
+        values[retained] = np.arange(len(retained))
+        other = _moments.SpearmanOrder(values)
+        count, (left, right) = order.pair(other)
+        assert count == len(retained)
+        if count < 3:
+            assert left == right == (None, True)
+        else:
+            np.testing.assert_equal(
+                left,
+                _moments.midranks(np.array([1, 1, 1, 2, 2, 3, 4])[retained]),
+            )
+            assert right is other.pair(other)[1][0]
+            assert right is other.pair(order)[1][0]
+
+
+def test_spearman_order_validation() -> None:
+    for sample in (np.ones((2, 3)), ["x", "y"]):
+        with pytest.raises(ValueError, match="numeric vector"):
+            _moments.SpearmanOrder(sample)
+    with pytest.raises(ValueError, match="aligned sample vectors"):
+        _moments.SpearmanOrder([]).pair(_moments.SpearmanOrder([1]))
 
 
 def test_rank_cache_retains_only_repeated_columns() -> None:

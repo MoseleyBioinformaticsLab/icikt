@@ -355,7 +355,7 @@ def _reuse_kendall_orders(missing: NDArray[np.bool_]) -> bool:
     """
     features = missing.shape[1]
     return (
-        features < _defaults.KENDALL_SPARSE_MIN_ROWS
+        features < _defaults.SPARSE_MIN_ROWS
         or missing.size - np.count_nonzero(missing) >= 2 * features
     )
 
@@ -448,9 +448,18 @@ def _compare(
         return result
 
     ranks = None
+    spearman_orders = None
     kendall_ranks = None
     if method == "spearman" and features >= 3 and pairs.count > 1:
-        ranks = _spearman.rank_cache(size, pairs, missing if pairwise else None)
+        start = perf_counter()
+        cache = _spearman.rank_cache(
+            columns, pairs, missing if pairwise else None
+        )
+        if isinstance(cache, dict):
+            spearman_orders = cache
+        else:
+            ranks = cache
+        result.run_time += perf_counter() - start
     elif (
         method == "kendall"
         and size
@@ -490,6 +499,14 @@ def _compare(
                     kendall_ranks[i].tau_b(
                         kendall_ranks[j], alternative, continuity
                     )
+                )
+                continue
+            if spearman_orders is not None:
+                n_values[index], pair = spearman_orders[i].pair(
+                    spearman_orders[j]
+                )
+                coefficient[index], pvalue[index] = _spearman.from_ranks(
+                    pair, alternative=alternative, continuity=continuity
                 )
                 continue
             a, b = columns[i], columns[j]

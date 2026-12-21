@@ -426,7 +426,7 @@ def ici_kendalltau(
     prepare = None
     if pairs.count > 1 and prepared.shape[0] <= _kendall.MAX_RANK_SIZE:
         total = size * (size - 1 if relative_diagonal else size + 1) // 2
-        repeated = pairs.repeated(size) if pairs.count < total else None
+        repeated = pairs.uses(size) > 1 if pairs.count < total else None
         prepare = functools.partial(
             _ranked_comparison,
             repeated=repeated,

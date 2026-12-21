@@ -383,6 +383,154 @@ def midranks(sample):
 
 
 @cython.final
+cdef class SpearmanOrder:
+    """Keep the observed row order and tie boundaries of one sample.
+
+    Args:
+        sample: Numeric vector in feature order. Only NaNs are missing.
+
+    Raises:
+        ValueError: If the input is not a numeric vector.
+        MemoryError: If preparation exhausts memory.
+
+    Notes:
+        Sorting once costs O(n log n) time and O(n) space. Each pair
+        takes O(n) time and temporary space, including the map from
+        original rows to positions in the two aligned rank vectors.
+    """
+    cdef:
+        const cnp.npy_bool[::1] missing, equal
+        const cnp.intp_t[::1] order
+        tuple full
+
+    def __cinit__(self, sample):
+        """Record adjacent equalities in the original numeric precision.
+
+        Args:
+            sample: One-dimensional array of integers or floats.
+
+        Raises:
+            ValueError: If the sample has an unsupported shape or dtype.
+            MemoryError: If sorting or allocating the snapshot fails.
+        """
+        cdef cnp.ndarray values = np.asarray(sample)
+        if values.ndim != 1 or not (
+            cnp.PyArray_ISFLOAT(values) or cnp.PyArray_ISINTEGER(values)
+        ):
+            raise ValueError("expected a numeric vector")
+        missing = np.isnan(values)
+        rows = np.flatnonzero(~missing)
+        observed = values[rows]
+        if cnp.PyArray_TYPE(values) == cnp.NPY_FLOAT16:
+            observed = observed.astype(np.float32)
+        permutation = observed.argsort()
+        ordered = observed[permutation]
+        self.order = rows[permutation]
+        self.missing = missing
+        self.equal = ordered[1:] == ordered[:-1]
+
+    @cython.boundscheck(False)
+    @cython.wraparound(False)
+    cdef tuple _subset(
+        self, const cnp.intp_t[::1] positions, Py_ssize_t size
+    ):
+        """Assign centered ranks to the retained members of each run.
+
+        Args:
+            positions: Compact row indices in feature order, or -1 for
+                excluded rows. Only the pair method supplies this map.
+            size: Number of retained rows, at least three.
+
+        Returns:
+            Centered midranks and a flag for ties among the retained
+            observations. A constant subset gives (None, True).
+
+        Raises:
+            MemoryError: If the output vector cannot be allocated.
+        """
+        cdef:
+            Py_ssize_t i = 0, j, k, start, stop = 0, pos
+            Py_ssize_t count = self.order.shape[0]
+            bint tied = False
+            double rank, center = (size - 1) * 0.5
+            double[::1] ranks
+
+        if size == count and self.full is not None:
+            return self.full
+        result = np.empty(size)
+        ranks = result
+        with nogil:
+            while i < count:
+                j = i + 1
+                if j == count or not self.equal[i]:
+                    pos = positions[self.order[i]]
+                    if pos >= 0:
+                        ranks[pos] = stop - center
+                        stop += 1
+                else:
+                    start = stop
+                    stop += positions[self.order[i]] >= 0
+                    while j < count and self.equal[j - 1]:
+                        stop += positions[self.order[j]] >= 0
+                        j += 1
+                    if stop - start == size:
+                        with gil:
+                            return None, True
+                    tied |= stop - start > 1
+                    rank = (start - size + stop) * 0.5
+                    for k in range(i, j):
+                        pos = positions[self.order[k]]
+                        if pos >= 0:
+                            ranks[pos] = rank
+                i = j
+        return result, tied
+
+    @cython.boundscheck(False)
+    @cython.wraparound(False)
+    def pair(self, SpearmanOrder other not None):
+        """Rank two samples on their shared observations.
+
+        Args:
+            other: Sample with the same features in the same order.
+
+        Returns:
+            The retained count and two (ranks, tied) pairs in feature
+            order. Fewer than three rows give (None, True) on both
+            sides. Leave the returned ranks unchanged for later calls.
+
+        Raises:
+            ValueError: If the original sample lengths differ.
+            MemoryError: If the row map or rank vectors cannot be allocated.
+        """
+        cdef:
+            Py_ssize_t n = self.missing.shape[0], i, size = 0
+            cnp.intp_t[::1] positions
+            bint keep
+
+        if n != other.missing.shape[0]:
+            raise ValueError("expected aligned sample vectors")
+        if self is other and self.full is not None:
+            return self.order.shape[0], (self.full, self.full)
+        positions = np.empty(n, dtype=np.intp)
+        with nogil:
+            for i in range(n):
+                keep = not (self.missing[i] | other.missing[i])
+                positions[i] = size if keep else -1
+                size += keep
+        if size < 3:
+            return size, ((None, True), (None, True))
+        left = self._subset(positions, size)
+        if self is other:
+            return size, (left, left)
+        right = other._subset(positions, size)
+        if size == self.order.shape[0]:
+            self.full = left
+        if size == other.order.shape[0]:
+            other.full = right
+        return size, (left, right)
+
+
+@cython.final
 cdef class SpearmanRanks:
     """Reuse centered midranks and tie flags within one correlation call.
 
