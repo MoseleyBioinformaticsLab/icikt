@@ -27,9 +27,6 @@ Change
   numerical accuracy, input preservation, and supported dtypes and
   strides before switching implementations. Recheck complexity and
   agreement with the reference tests after each change.
-- Benchmark Cython for normalizing explicit pairs, removing duplicates
-  and counting each sample's uses. Preserve comparison order, validation
-  and broadcasting when one sample is paired with many.
 - Benchmark Cython for processing batches of comparisons and assembling
   results. Measure the effect of reusing temporary buffers and reducing
   calls between Python and Cython, especially for many short pairs.

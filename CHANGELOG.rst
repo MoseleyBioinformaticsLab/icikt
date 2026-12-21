@@ -987,6 +987,16 @@ Changed
   the last of 100,000 samples increased pair generation time from
   0.170 ms to 0.197 ms. The full table call took 16.30 ms, down from
   16.42 ms.
+- Moved explicit pair normalization, duplicate removal and sample usage
+  counts into Cython. For up to ``2**32`` samples, each unordered
+  pair fits in one 64-bit sort key. Already ordered keys skip sorting.
+  Wider sample indices retain separate coordinates. Both paths resolve
+  negative indices before comparison and put self-comparisons last.
+  For 100,000 random pairs, median selection time fell from 31.39 ms to
+  3.59 ms and peak traced allocations fell from 6.71 MB to 2.40 MB.
+  Counting sample uses took 0.51 ms, down from 0.89 ms. With four
+  features and 512 disjoint pairs, median ``pairwise_completeness()``
+  time for table output fell from 0.263 ms to 0.144 ms.
 
 Removed
 ~~~~~~~

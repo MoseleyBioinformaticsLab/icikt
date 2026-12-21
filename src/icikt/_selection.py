@@ -168,11 +168,7 @@ class PairSelection:
             uses[self.columns] = selected
             return uses
 
-        uses = np.zeros(self.size, dtype=np.intp)
-        for first, second in self.batches(_defaults.PAIR_BATCH_SIZE):
-            np.add.at(uses, first, 1)
-            np.add.at(uses, second[first != second], 1)
-        return uses
+        return _extension.pair_uses(self.size, self.explicit)
 
     def labels(
         self,
@@ -207,41 +203,16 @@ def _explicit_pairs(
     )
     try:
         first, second = map(_index_array, selection)
+        pairs = _extension.explicit_pairs(size, first, second, include_diagonal)
     except ValueError as exc:
         raise ValueError(message) from exc
-    if first.ndim != 1 or second.ndim != 1:
-        raise ValueError(message)
-    if first.size != second.size and min(first.size, second.size) != 1:
-        raise ValueError(message)
-
-    pairs = np.empty((2, max(first.size, second.size)), dtype=np.intp)
-    for row, indices in enumerate((first, second)):
-        if indices.dtype.kind in "iu":
-            if np.any(indices >= size) or np.any(indices < -size):
-                raise IndexError(
-                    f"include_only index out of bounds for {size} columns"
-                )
-            pairs[row] = indices
-        else:
-            pairs[row] = [
-                _validation.column_index(value, size, allow_float=False)
-                for value in indices
-            ]
-    pairs[pairs < 0] += size
-    pairs.sort(axis=0)
-    diagonal = pairs[0] == pairs[1]
-    if not include_diagonal and diagonal.any():
+    if pairs is None:
         raise ValueError(
             "include_only compares a sample with itself, but diag_good "
             "replaces self-comparisons with relative counts. Pass "
             "diag_good=False to compute them."
         )
-    if pairs.shape[1] < 2:
-        return pairs
-    order = np.lexsort((pairs[1], pairs[0], diagonal))
-    ordered = pairs[:, order]
-    distinct = np.any(ordered[:, 1:] != ordered[:, :-1], axis=0)
-    return ordered[:, np.r_[True, distinct]]
+    return pairs
 
 
 def select_pairs(

@@ -1677,6 +1677,73 @@ def test_distinct_pairs_in_matrix_order() -> None:
     np.testing.assert_array_equal(table, original)
 
 
+@pytest.mark.parametrize("dtype", [np.int8, np.uint16, np.int64, np.uint64])
+def test_strided_explicit_indices(dtype) -> None:
+    """Resolve reversed pairs and repeated diagonals in unaligned storage."""
+    table = np.ndarray(
+        (7, 2),
+        dtype=np.dtype(dtype).newbyteorder("S"),
+        buffer=bytearray(113),
+        offset=1,
+    )
+    table[:] = [[2, 2], [1, 3], [0, 2], [0, 0], [3, 1], [2, 2], [3, 0]]
+    table.flags.writeable = False
+    original = table.copy()
+    selected = _selection.select_pairs(4, table[::-1], include_diagonal=True)
+    np.testing.assert_array_equal(
+        np.concatenate(list(selected.batches(2)), axis=1),
+        [[0, 0, 1, 0, 2], [2, 3, 3, 0, 2]],
+    )
+    np.testing.assert_array_equal(selected.uses(), [3, 1, 2, 2])
+    np.testing.assert_array_equal(table, original)
+
+
+@pytest.mark.skipif(sys.maxsize < 2**32, reason="requires 64-bit indices")
+@pytest.mark.parametrize("size", [2**32, 2**32 + 1, sys.maxsize])
+def test_explicit_pair_key_limits(size: int) -> None:
+    """The last column may be a partner as well as a diagonal."""
+    last = size - 1
+    columns = np.array([last, 0, last - 1, 1, last], dtype=np.uint64)
+    for selection in ((columns, [-1]), ([-1], columns)):
+        pairs = _selection.select_pairs(size, selection, include_diagonal=True)
+        (batch,) = pairs.batches(5)
+        np.testing.assert_array_equal(
+            batch, [[0, 1, last - 1, last], [last] * 4]
+        )
+        assert batch.dtype == np.intp
+        with pytest.raises(ValueError, match="itself.*diag_good=False"):
+            _selection.select_pairs(size, selection, include_diagonal=False)
+    single = _selection.select_pairs(
+        size, ([-size], [-1]), include_diagonal=False
+    )
+    np.testing.assert_array_equal(next(single.batches(1)), [[0], [last]])
+
+
+def test_explicit_pair_bounds_before_narrowing() -> None:
+    """An oversized unsigned index must never turn into a negative alias."""
+    for values in (
+        [2**100],
+        [-(2**100)],
+        np.array([2**63, 2**64 - 1], dtype=np.uint64),
+    ):
+        with pytest.raises(IndexError, match="include_only"):
+            _selection.select_pairs(4, (values, [0]), include_diagonal=True)
+
+
+def test_explicit_usage_counts() -> None:
+    """Validate both endpoints before indexing the output vector."""
+    pairs = np.array([[2, 0, 1], [2, 1, 2]], dtype=np.intp)
+    pairs.flags.writeable = False
+    np.testing.assert_array_equal(
+        _pairs.pair_uses(4, pairs[:, ::-1]), [1, 2, 2, 0]
+    )
+    with pytest.raises(ValueError, match="two rows"):
+        _pairs.pair_uses(4, pairs[:1])
+    for pair in ((-1, 0), (0, -1), (4, 0), (0, 4)):
+        with pytest.raises(IndexError, match="out of bounds"):
+            _pairs.pair_uses(4, np.array(pair, dtype=np.intp)[:, None])
+
+
 @pytest.mark.parametrize(
     "selection",
     [
