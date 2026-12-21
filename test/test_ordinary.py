@@ -762,3 +762,38 @@ def test_pearson_integer_matrix() -> None:
     data += 2**63
     result = icikt.cor_fast(data)
     assert result.rho[0, 1] == pytest.approx(12 / math.sqrt(150))
+
+
+@pytest.mark.parametrize("alternative", ["less", "greater", "two-sided"])
+@pytest.mark.parametrize("continuity", [False, True])
+def test_spearman_batches(monkeypatch, alternative, *, continuity) -> None:
+    """Change inference methods and retained rows within the same batch."""
+    data = np.array(
+        [
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+            [3, 6, 1, 4, 2, 9, 8, 7, 5, 10],
+            [1, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+            [np.nan, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+            [1, 2, *([np.nan] * 8)],
+            [0] * 10,
+        ]
+    ).T[::-1]
+    data.flags.writeable = False
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 8)
+    options = dict(
+        method="spearman", alternative=alternative, continuity=continuity
+    )
+    with mock.patch.object(
+        _moments, "spearman_batch", wraps=_moments.spearman_batch
+    ) as batch:
+        table = icikt.cor_fast(
+            data, use="pairwise", return_matrix=False, **options
+        )
+    assert [call.args[1].size for call in batch.call_args_list] == [8, 8, 5]
+    for k, (i, j) in enumerate(zip(table.s1, table.s2, strict=True)):
+        values = data[:, [i, j]]
+        kept = values[~np.isnan(values).any(axis=1)]
+        expected = icikt.cor_fast(kept, include_only=([0], [1]), **options)
+        assert table.n_values[k] == kept.shape[0]
+        np.testing.assert_equal(table.rho[k], expected.rho[0, 1])
+        np.testing.assert_equal(table.pvalue[k], expected.pvalue[0, 1])

@@ -341,3 +341,49 @@ def test_undefined(values) -> None:
         )
         assert math.isnan(rho)
         assert math.isnan(pvalue)
+
+
+def test_batch_validation() -> None:
+    columns = np.arange(8).reshape(2, 4)
+    ranks = _moments.SpearmanRanks(2, None, None)
+
+    def run(
+        i=0,
+        j=1,
+        *,
+        cache=ranks,
+        length=1,
+        outputs=None,
+        alternative="two-sided",
+    ):
+        _moments.spearman_batch(
+            columns,
+            np.full(length, i, dtype=np.intp),
+            np.full(length, j, dtype=np.intp),
+            np.empty(length if outputs is None else outputs),
+            np.empty(length),
+            np.empty(length, dtype=np.intp),
+            cache,
+            None,
+            alternative,
+            False,
+            None,
+            _spearman._exact_cdf,
+            None,
+        )
+
+    run(length=0)
+    with pytest.raises(ValueError, match="alternative"):
+        run(alternative="unknown")
+    with pytest.raises(ValueError, match="one rank slot"):
+        run(cache=_moments.SpearmanRanks(1, None, None))
+    with pytest.raises(ValueError, match="one entry"):
+        run(outputs=0)
+    for i, j in [(-1, 0), (2, 0), (0, -1), (0, 2)]:
+        with pytest.raises(IndexError, match="sample index"):
+            run(i, j)
+    with pytest.raises(TypeError, match="prepared sample orders"):
+        run(cache={0: None, 1: None})
+    order = _moments.SpearmanOrder(np.arange(5))
+    with pytest.raises(ValueError, match="one position"):
+        run(cache={0: order, 1: order})

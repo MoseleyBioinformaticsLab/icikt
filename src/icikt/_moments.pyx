@@ -485,8 +485,6 @@ cdef class SpearmanOrder:
                 i = j
         return result, tied
 
-    @cython.boundscheck(False)
-    @cython.wraparound(False)
     def pair(self, SpearmanOrder other not None):
         """Rank two samples on their shared observations.
 
@@ -502,16 +500,38 @@ cdef class SpearmanOrder:
             ValueError: If the original sample lengths differ.
             MemoryError: If the row map or rank vectors cannot be allocated.
         """
+        return self._pair(other, None)
+
+    @cython.boundscheck(False)
+    @cython.wraparound(False)
+    cdef tuple _pair(self, SpearmanOrder other, cnp.intp_t[::1] positions):
+        """Rank one pair using a reusable row map.
+
+        Args:
+            other: Order for the second sample.
+            positions: Writable scratch vector with one slot per feature,
+                or None to allocate one when needed.
+
+        Returns:
+            The common observation count and both centered rank results.
+            Neither result retains the row map.
+
+        Raises:
+            ValueError: If either sample or the map has a different length.
+            MemoryError: If allocating the ranks fails.
+        """
         cdef:
             Py_ssize_t n = self.missing.shape[0], i, size = 0
-            cnp.intp_t[::1] positions
             bint keep
 
         if n != other.missing.shape[0]:
             raise ValueError("expected aligned sample vectors")
         if self is other and self.full is not None:
             return self.order.shape[0], (self.full, self.full)
-        positions = np.empty(n, dtype=np.intp)
+        if positions is None:
+            positions = np.empty(n, dtype=np.intp)
+        elif n != positions.shape[0]:
+            raise ValueError("expected one position per feature")
         with nogil:
             for i in range(n):
                 keep = not (self.missing[i] | other.missing[i])
@@ -745,7 +765,7 @@ def column_ranks(
 
 @cython.boundscheck(False)
 @cython.wraparound(False)
-def rank_products(const double[::1] x, const double[::1] y, bint tied):
+cpdef tuple rank_products(const double[::1] x, const double[::1] y, bint tied):
     """Compute the numerator and optional denominator of Spearman's rho.
 
     Args:
@@ -899,7 +919,7 @@ def spearman_cdf(int size):
 
 
 @cython.cdivision(True)
-def spearman_as89(int size, int distance):
+cpdef double spearman_as89(int size, int distance) except -1:
     """Approximate the lower tail of Spearman's squared rank distance.
 
     Args:
@@ -1222,3 +1242,212 @@ def pearson_batch(
                 if (rho > 0) != greater:
                     probability = 1.0 - probability
             pvalues[k] = probability
+
+
+@cython.cdivision(True)
+cpdef tuple spearman_test(
+    tuple pair, alternative, bint continuity, exact_cdf, density_at_zero
+):
+    """Calculate Spearman's rho and its probability from two rankings.
+
+    Args:
+        pair: Two (centered midranks, tied) pairs in observation order.
+            A missing rank vector marks a constant or short sample.
+        alternative: One of "two-sided", "less" and "greater".
+        continuity: Apply R's correction to the Student t approximation.
+        exact_cdf: Callable returning exact lower tails by sample size.
+        density_at_zero: Callable returning the null correlation density
+            at zero given positive degrees of freedom.
+
+    Returns:
+        The coefficient and p-value, both NaN for undefined comparisons.
+
+    Raises:
+        ValueError: If rank lengths differ or the alternative is invalid.
+        MemoryError: If allocating an exact distribution fails.
+
+    Notes:
+        Untied ranks use the exact permutation distribution through nine
+        observations and AS 89 through 1,290. Reversing one ranking
+        negates the dot product, so both tails use the same lower tail
+        of squared distance. For ties or longer vectors, choose the tail
+        before applying the continuity correction to the correlation.
+        Twice the squared norm of untied ranks is n * (n² - 1) / 6.
+        For long samples compute this scale and its increment as Python
+        integers before conversion to avoid overflow and double rounding.
+
+    Examples:
+        >>> from icikt import _moments, _pearson, _spearman
+        >>> ranks = _moments.midranks([1, 2, 3, 4])
+        >>> _moments.spearman_test((ranks, ranks), "greater", False,
+        ...                        _spearman._exact_cdf,
+        ...                        _pearson._density_at_zero)
+        (1.0, 0.041666666666666664)
+    """
+    cdef:
+        bint two_sided = alternative == "two-sided"
+        bint less = alternative == "less"
+        bint tied
+        Py_ssize_t size
+        double product, scale, rho, tested, probability, density
+        int distance
+
+    if not two_sided and not less and alternative != "greater":
+        raise ValueError("invalid alternative")
+    (left, tied_x), (right, tied_y) = pair
+    if left is None or right is None or left.size < 3:
+        return NAN, NAN
+
+    size = left.size
+    tied = tied_x or tied_y
+    product, norm = rank_products(left, right, tied)
+    if two_sided:
+        less = product < 0
+    if size <= 1290:
+        scale = size * (<double>size * size - 1) / 6
+    else:
+        exact_scale = left.size * (left.size ** 2 - 1) // 6
+        scale = exact_scale
+    if tied or size > 1290:
+        rho = product / (scale / 2 if norm is None else <double>norm)
+        rho = min(1.0, max(-1.0, rho))
+        tested = rho
+        if continuity:
+            scale = scale + 1 if size <= 1290 else <double>(exact_scale + 1)
+            tested += (1 - rho) / scale
+        if fabs(tested) == 1.0:
+            probability = 0.0
+        else:
+            density = density_at_zero(size - 2)
+            with nogil:
+                probability = _student_t(fabs(tested), size - 2, density) / 2
+        if (tested > 0) == less:
+            probability = 1.0 - probability
+    else:
+        rho = (2 * product) / scale
+        distance = <int>(scale + 2 * product if less else scale - 2 * product)
+        if size <= EXACT_LIMIT:
+            probability = exact_cdf(size)[distance]
+        else:
+            probability = spearman_as89(size, distance)
+    if two_sided:
+        probability = min(1.0, 2 * probability)
+    return rho, probability
+
+
+def spearman_batch(
+    columns,
+    const cnp.intp_t[:] first not None,
+    const cnp.intp_t[:] second not None,
+    double[::1] coefficients not None,
+    double[::1] pvalues not None,
+    cnp.intp_t[::1] counts not None,
+    cache,
+    missing,
+    alternative,
+    bint continuity,
+    complete_pair,
+    exact_cdf,
+    density_at_zero,
+):
+    """Rank and test a bounded selection of Spearman comparisons.
+
+    Args:
+        columns: Numeric samples in feature order, one per row.
+        first: First sample index of each comparison.
+        second: Corresponding second sample indices.
+        coefficients: Contiguous float64 output for correlations.
+        pvalues: Contiguous float64 output for probabilities.
+        counts: Contiguous intp output for observation counts.
+        cache: SpearmanRanks or a dictionary of indices to SpearmanOrder
+            snapshots for this selection.
+        missing: Per-sample NaN masks for pairwise deletion, else None.
+        alternative: One of "two-sided", "less" and "greater".
+        continuity: Whether to correct the Student t approximation.
+        complete_pair: Callable filtering two samples by their masks.
+        exact_cdf: Callable returning exact lower tails by sample size.
+        density_at_zero: Callable returning the null correlation density
+            at zero given positive degrees of freedom.
+
+    Returns:
+        No value. Fills the three disjoint outputs in selection order.
+
+    Raises:
+        ValueError: If lengths disagree or the alternative is invalid.
+        IndexError: If a sample index is outside the matrix.
+        KeyError: If a selected sample lacks a prepared order.
+        TypeError: If the cache contains an invalid order.
+        MemoryError: If allocating rank vectors or the row map fails.
+
+    Notes:
+        Complete rankings skip column access on cache hits. Prepared
+        orders share one row map across all pairs in this batch. The
+        numeric scans release the GIL. Each pair takes linear time
+        after sorting, except when a subset needs a fresh sort.
+
+    Examples:
+        >>> import numpy as np
+        >>> from icikt import _masking, _moments, _pearson, _spearman
+        >>> data = np.array([[1, 2, 3], [3, 2, 1]])
+        >>> cache = _moments.SpearmanRanks(2, None, None)
+        >>> i = np.array([0], dtype=np.intp)
+        >>> rho, p, n = np.empty(1), np.empty(1), np.empty_like(i)
+        >>> _moments.spearman_batch(
+        ...     data, i, i + 1, rho, p, n, cache, None, "two-sided", False,
+        ...     _masking.complete_pair, _spearman._exact_cdf,
+        ...     _pearson._density_at_zero,
+        ... )
+        >>> rho.tolist(), p.tolist(), n.tolist()
+        ([-1.0], [0.3333333333333333], [3])
+    """
+    cdef:
+        Py_ssize_t k, i, j, n, size = len(columns), length = first.shape[0]
+        SpearmanRanks ranks
+        SpearmanOrder left, right
+        cnp.intp_t[::1] positions
+
+    if (
+        second.shape[0] != length or coefficients.shape[0] != length
+        or pvalues.shape[0] != length or counts.shape[0] != length
+    ):
+        raise ValueError("expected one entry per comparison")
+    if length == 0:
+        return
+    n = len(columns[0])
+    if isinstance(cache, dict):
+        ranks = None
+        positions = np.empty(n, dtype=np.intp)
+    else:
+        ranks = cache
+        if ranks is None or len(ranks.ranks) != size:
+            raise ValueError("expected one rank slot per sample")
+    for k in range(length):
+        i, j = first[k], second[k]
+        if i < 0 or i >= size or j < 0 or j >= size:
+            raise IndexError("sample index out of bounds")
+        if ranks is None:
+            left, right = cache[i], cache[j]
+            if left is None or right is None:
+                raise TypeError("expected prepared sample orders")
+            n, pair = left._pair(right, positions)
+        elif missing is None:
+            a, b = ranks.ranks[i], ranks.ranks[j]
+            if a is None:
+                a = ranks._get(i, columns[i])
+            if b is None:
+                b = a if i == j else ranks._get(j, columns[j])
+            pair = a, b
+            del a, b
+        else:
+            a, b = complete_pair(columns[i], columns[j], missing[i], missing[j])
+            n = len(a)
+            if n < 3:
+                pair = (None, True), (None, True)
+            else:
+                pair = ranks.pair(i, j, a, b)
+            del a, b
+        counts[k] = n
+        coefficients[k], pvalues[k] = spearman_test(
+            pair, alternative, continuity, exact_cdf, density_at_zero
+        )
+        del pair

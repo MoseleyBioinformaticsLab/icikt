@@ -46,6 +46,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from icikt import _defaults
+from icikt import _masking
 from icikt import _moments
 from icikt import _pearson
 from icikt import _selection
@@ -53,7 +54,28 @@ from icikt import _validation
 
 _exact_cdf = functools.cache(_moments.spearman_cdf)
 _Vector: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
-_Ranks: TypeAlias = tuple[NDArray[np.float64] | None, bool]
+
+
+def prepare_batch(
+    columns: _Vector | tuple[_Vector, _Vector],
+    pairs: _selection.PairSelection,
+    missing: NDArray[np.bool_] | None,
+    alternative: _validation.Alternative,
+    *,
+    continuity: bool,
+) -> functools.partial[None]:
+    """Share the selected samples' rankings or orders across batches."""
+    return functools.partial(
+        _moments.spearman_batch,
+        columns,
+        cache=rank_cache(columns, pairs, missing),
+        missing=missing,
+        alternative=alternative,
+        continuity=continuity,
+        complete_pair=_masking.complete_pair,
+        exact_cdf=_exact_cdf,
+        density_at_zero=_pearson._density_at_zero,
+    )
 
 
 def rank_cache(
@@ -112,57 +134,10 @@ def spearman(
     """Return Spearman's rho and its p-value for aligned, complete vectors."""
     if x.size < 3:
         return math.nan, math.nan
-    return from_ranks(
+    return _moments.spearman_test(
         (_moments.midranks(x), _moments.midranks(y)),
-        alternative=alternative,
-        continuity=continuity,
+        alternative,
+        continuity,
+        _exact_cdf,
+        _pearson._density_at_zero,
     )
-
-
-def from_ranks(
-    pair: tuple[_Ranks, _Ranks],
-    *,
-    alternative: _validation.Alternative,
-    continuity: bool,
-) -> tuple[float, float]:
-    """Calculate rho and its p-value from at least three aligned ranks.
-
-    As in R's cor.test(), ties or more than 1,290 observations select
-    the Student t approximation. Otherwise use the permutation distribution
-    through nine observations and the AS 89 approximation above nine.
-
-    Without ties, scale is twice the squared norm of either centered
-    rank vector. Reversing one ranking negates the dot product, so both
-    one-sided tests use the same lower tail of the squared distance.
-    For the t approximation, R chooses the tail using rho, then tests
-    (scale * rho + 1) / (scale + 1) if continuity is requested.
-    """
-    (left, tied_x), (right, tied_y) = pair
-    if left is None or right is None:
-        return math.nan, math.nan
-
-    size = left.size
-    tied = tied_x or tied_y
-    product, norm = _moments.rank_products(left, right, tied)
-    scale = size * (size**2 - 1) // 6
-    tail = alternative
-    if alternative == "two-sided":
-        tail = "less" if product < 0 else "greater"
-
-    if tied or size > 1290:
-        rho = product / (norm if norm is not None else scale / 2)
-        rho = min(1.0, max(-1.0, rho))
-        tested = rho + (1 - rho) / (scale + 1) if continuity else rho
-        probability = _pearson.pvalue(tested, size, tail)
-    else:
-        score = int(2 * product)
-        rho = score / scale
-        distance = scale + score if tail == "less" else scale - score
-        if size <= 9:
-            probability = _exact_cdf(size)[distance]
-        else:
-            probability = _moments.spearman_as89(size, distance)
-
-    if alternative == "two-sided":
-        probability = min(1.0, 2 * probability)
-    return rho, probability

@@ -1019,6 +1019,19 @@ Changed
   12 samples and 95% missing values, peak traced allocations rose
   from 0.10 MB to 0.21 MB. The full call took 1.52 ms, up from
   1.37 ms in one run, and 2.00 ms, down from 2.39 ms in another.
+- Batched Spearman comparisons in Cython. Complete samples reuse
+  cached ranks without extracting the columns again. When pairwise
+  deletion changes which features remain, samples with prepared sort
+  orders share one row map per batch. Single and batched comparisons
+  use the same code for exact, AS 89 and Student t probabilities.
+  With 20 features and 64 complete ``float64`` samples, median
+  comparison time fell from 5.31 ms to 1.83 ms and the full
+  ``cor_fast()`` call fell from 5.23 ms to 2.12 ms. With 20% missing
+  values, the full call fell from 9.35 ms to 5.63 ms. With 100,000
+  features, four ``float32`` samples and 20% missing values, peak
+  traced allocations fell from 6.55 MB to 5.61 MB. With four
+  ``float64`` samples and listwise deletion, time rose from 17.28 ms
+  to 18.20 ms in one run and fell from 23.47 ms to 20.78 ms in another.
 
 Removed
 ~~~~~~~

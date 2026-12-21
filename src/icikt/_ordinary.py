@@ -449,25 +449,23 @@ def _compare(
         pvalues.fill(np.nan)
         return result
 
-    pearson_batch = None
-    ranks = None
-    spearman_orders = None
+    batch = None
     kendall_ranks = None
     if method == "pearson" and features and pairs.count:
         start = perf_counter()
-        pearson_batch = _pearson.prepare_batch(
+        batch = _pearson.prepare_batch(
             columns, missing if pairwise else None, alternative
         )
         result.run_time += perf_counter() - start
     elif method == "spearman" and features >= 3 and pairs.count > 1:
         start = perf_counter()
-        cache = _spearman.rank_cache(
-            columns, pairs, missing if pairwise else None
+        batch = _spearman.prepare_batch(
+            columns,
+            pairs,
+            missing if pairwise else None,
+            alternative,
+            continuity=continuity,
         )
-        if isinstance(cache, dict):
-            spearman_orders = cache
-        else:
-            ranks = cache
         result.run_time += perf_counter() - start
     elif (
         method == "kendall"
@@ -502,8 +500,8 @@ def _compare(
             n_values = counts[rows]
             offset += first.size
         start = perf_counter()
-        if pearson_batch is not None:
-            pearson_batch(first, second, coefficient, pvalue, n_values)
+        if batch is not None:
+            batch(first, second, coefficient, pvalue, n_values)
         else:
             for index, (i, j) in enumerate(zip(first, second, strict=True)):
                 if kendall_ranks is not None:
@@ -513,14 +511,6 @@ def _compare(
                         )
                     )
                     continue
-                if spearman_orders is not None:
-                    n_values[index], pair = spearman_orders[i].pair(
-                        spearman_orders[j]
-                    )
-                    coefficient[index], pvalue[index] = _spearman.from_ranks(
-                        pair, alternative=alternative, continuity=continuity
-                    )
-                    continue
                 a, b = columns[i], columns[j]
                 if pairwise:
                     a, b = _masking.complete_pair(a, b, missing[i], missing[j])
@@ -528,12 +518,6 @@ def _compare(
                 if method == "pearson":
                     coefficient[index], pvalue[index] = _pearson.pearson(
                         a, b, alternative=alternative
-                    )
-                elif ranks is not None and a.size >= 3:
-                    coefficient[index], pvalue[index] = _spearman.from_ranks(
-                        ranks.pair(i, j, a, b),
-                        alternative=alternative,
-                        continuity=continuity,
                     )
                 elif method == "spearman":
                     coefficient[index], pvalue[index] = _spearman.spearman(
