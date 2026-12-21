@@ -100,24 +100,32 @@ def test_packed_counts(features: int, order: str) -> None:
     first, second = np.triu_indices(mask.shape[1])
     expected = np.count_nonzero(mask[:, first] | mask[:, second], axis=0)
     counter = _masking.MissingCounter(mask, first.size)
-    counts = np.concatenate(
-        [
-            counter.count(first[:13], second[:13]),
-            counter.count(first[13:], second[13:]),
-        ]
-    )
+    counts = np.empty(first.size, dtype=np.intp)
+    fractions = np.empty(first.size)
+    for rows in (slice(None, 13), slice(13, None)):
+        counter.store(first[rows], second[rows], counts[rows], fractions[rows])
     np.testing.assert_array_equal(counts, expected, strict=True)
+    if features:
+        np.testing.assert_array_equal(
+            fractions, (features - expected) / features
+        )
+    else:
+        assert np.isnan(fractions).all()
 
 
-def test_sparse_counts() -> None:
+@pytest.mark.parametrize("limit", [2, 3])
+def test_sparse_counts(monkeypatch, limit) -> None:
     """A direct scan must respect strides and the requested pair order."""
     data = np.ones((130, 24))
     data[::2, 0] = 0
     data[::3, 4] = 0
     data[::5, 8] = 0
     values = data[::-1, ::2]
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", limit)
+    pairs = ([4, 2, 4], [4, 0, 2])
+    matrix = icikt.pairwise_completeness(values, include_only=pairs)
     table = icikt.pairwise_completeness(
-        values, include_only=([4, 2, 4], [4, 0, 2]), return_matrix=False
+        values, include_only=pairs, return_matrix=False
     )
     assert table.s1 == (0, 2, 4)
     assert table.s2 == (2, 4, 4)
@@ -126,6 +134,13 @@ def test_sparse_counts() -> None:
         missing[:, table.s1] | missing[:, table.s2], axis=0
     )
     np.testing.assert_array_equal(table.missingness, expected, strict=True)
+    assert matrix.compared.sum() == 5
+    for name in ("missingness", "completeness", "compared"):
+        result = getattr(matrix, name)
+        np.testing.assert_array_equal(result, result.T)
+        np.testing.assert_array_equal(
+            result[table.s1, table.s2], getattr(table, name), strict=True
+        )
 
 
 def test_missing_counts_validation() -> None:
@@ -137,12 +152,32 @@ def test_missing_counts_validation() -> None:
     with pytest.raises(ValueError, match="nonnegative"):
         _masking.MissingCounter(mask, -1)
     counter = _masking.MissingCounter(mask, 1)
+    count = np.zeros(1, dtype=np.intp)
+    fraction = np.zeros(1)
     with pytest.raises(ValueError, match="same length"):
-        counter.count(index, index[:0])
+        counter.store(index, index[:0], count, fraction)
     with pytest.raises(IndexError, match="out of bounds"):
-        counter.count(index - 1, index)
+        counter.store(index - 1, index, count, fraction)
     with pytest.raises(IndexError, match="out of bounds"):
-        counter.count(index, index + 4)
+        counter.store(index, index + 4, count, fraction)
+    with pytest.raises(ValueError, match="one result row"):
+        counter.store(index, index, count[:0], fraction)
+    with pytest.raises(ValueError, match="one result row"):
+        counter.store(index, index, count, fraction[:0])
+
+
+def test_completeness_matrix_destinations() -> None:
+    """Check both dimensions of each output before any unchecked writes."""
+    counter = _masking.MissingCounter(np.ones((2, 4), dtype=bool), 2)
+    index = np.array([3], dtype=np.intp)
+    outputs = [np.zeros((4, 4), dtype=t) for t in (np.intp, float, bool)]
+    for i, output in enumerate(outputs):
+        for truncated in (output[:-1], output[:, :-1]):
+            buffers = outputs.copy()
+            buffers[i] = truncated
+            with pytest.raises(ValueError, match="square sample matrices"):
+                counter.store(index, index, *buffers)
+    assert not any(output.any() for output in outputs)
 
 
 @pytest.mark.parametrize("return_matrix", [True, False])

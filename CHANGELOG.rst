@@ -1066,6 +1066,18 @@ Changed
   from 5.94 MB to 4.90 MB. With 100,000 features and four samples, the
   full table call was slower in four of five runs. In a separate
   30-call check its median rose from 55.59 ms to 58.03 ms.
+- Combined missing feature counts and completeness fractions in one
+  Cython pass for ``pairwise_completeness()``. The scan releases the GIL
+  and fills long table columns or both matrix triangles and their
+  selection mask. Sparse scans that fit in one batch store the selected
+  results first so the full missing-value mask can be released before
+  allocating the matrices.
+  With 65 features and 1,024 samples, median counting and matrix
+  assembly time fell from 49.43 ms to 27.31 ms. The full matrix call
+  fell from 54.66 ms to 30.81 ms and peak traced allocations fell from
+  19.10 MB to 18.38 MB. With 1,025 features and 512 samples, the full
+  table call rose from 12.65 ms to 13.46 ms in one run and fell from
+  10.26 ms to 8.98 ms in another.
 
 Removed
 ~~~~~~~

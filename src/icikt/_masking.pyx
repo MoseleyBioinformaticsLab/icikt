@@ -590,6 +590,9 @@ cdef class MissingCounter:
             count is negative.
         MemoryError: If the packed mask cannot be allocated.
 
+    Attributes:
+        direct: Whether the scan retains the full boolean mask.
+
     Notes:
         Scan selected columns directly for small selections, limiting
         repeated strided scans on wide matrices. Otherwise retain only
@@ -602,12 +605,14 @@ cdef class MissingCounter:
         >>> mask = np.array([[True, True], [False, True], [False, False]])
         >>> counter = _masking.MissingCounter(mask, 2)
         >>> pairs = np.array([[0, 0], [1, 0]], dtype=np.intp)
-        >>> counter.count(*pairs).tolist()
+        >>> counts, fractions = np.empty(2, dtype=np.intp), np.empty(2)
+        >>> counter.store(*pairs, counts, fractions)
+        >>> counts.tolist()
         [2, 1]
     """
     cdef:
-        Py_ssize_t samples
-        bint direct
+        Py_ssize_t features, samples
+        readonly bint direct
         const cnp.npy_bool[:, :] flags
         const cnp.uint8_t[:, ::1] packed
 
@@ -626,6 +631,7 @@ cdef class MissingCounter:
             raise ValueError("expected a two-dimensional boolean mask")
         if pairs < 0:
             raise ValueError("pair count must be nonnegative")
+        self.features = mask.shape[0]
         self.samples = mask.shape[1]
         self.direct = pairs <= self.samples // 4 and (
             pairs <= 4 or cnp.PyArray_ISFORTRAN(mask)
@@ -641,46 +647,68 @@ cdef class MissingCounter:
     @cython.boundscheck(False)
     @cython.wraparound(False)
     @cython.initializedcheck(False)
-    def count(
+    @cython.cdivision(True)
+    def store(
         self,
         const cnp.intp_t[:] first not None,
         const cnp.intp_t[:] second not None,
+        cnp.ndarray missingness not None,
+        cnp.ndarray completeness not None,
+        cnp.npy_bool[:, :] compared=None,
     ):
-        """Count features missing in either sample of each pair in a batch.
+        """Count missing features and write completeness for a batch.
 
         Args:
             first: Zero-based indices of the first samples.
             second: Corresponding indices of the second samples.
+            missingness: Writable native integer counts, one per pair
+                or a square matrix with one row per sample.
+            completeness: Matching float64 output for the fraction of
+                features observed in both samples.
+            compared: Boolean matrix marking selected pairs, or None
+                for table columns in pair order.
 
         Returns:
-            An array of integer counts in pair order. A feature missing
-            from both samples counts once, including on the diagonal.
+            No value. Writes both triangles for matrix results. Skipped
+            cells retain their original values.
 
         Raises:
             TypeError: If the inputs are not compatible buffers.
-            ValueError: If the index vectors have incompatible types or
-                their lengths differ.
+            ValueError: If buffer types or shapes are incompatible.
             IndexError: If a sample position is outside the mask.
-            MemoryError: If the counts cannot be allocated.
 
         Notes:
-            The constructor initializes the view used by the chosen
-            scan. Its lifetime spans every batch, so the inner loop
-            can skip repeated initialization checks.
-            Copy packed words into local variables to support unaligned
-            rows and a final partial word. Bit order does not affect the
-            number of set bits in the union.
+            Count a shared gap only once, including on the diagonal.
+            With no features the count is zero and the fraction is NaN.
+            The scan releases the GIL. Copying packed words into local
+            variables supports unaligned rows and a final partial word.
         """
         cdef:
             Py_ssize_t i, j, a, b, total, width = 0, limit = 0
-            Py_ssize_t pairs = first.shape[0]
-            cnp.intp_t[::1] counts
+            Py_ssize_t pairs = first.shape[0], size = self.samples
+            Py_ssize_t features = self.features
+            cnp.intp_t[:] counts
+            double[:] fractions
+            cnp.intp_t[:, :] count_matrix
+            double[:, :] fraction_matrix
+            double fraction
             uint64_t x, y
 
         if pairs != second.shape[0]:
             raise ValueError("sample index vectors must have the same length")
-        result = np.empty(pairs, dtype=np.intp)
-        counts = result
+        if compared is None:
+            counts, fractions = missingness, completeness
+            if counts.shape[0] != pairs or fractions.shape[0] != pairs:
+                raise ValueError("expected one result row per pair")
+        else:
+            count_matrix, fraction_matrix = missingness, completeness
+            if (
+                count_matrix.shape[0] != size or count_matrix.shape[1] != size
+                or fraction_matrix.shape[0] != size
+                or fraction_matrix.shape[1] != size
+                or compared.shape[0] != size or compared.shape[1] != size
+            ):
+                raise ValueError("expected square sample matrices")
         if not self.direct:
             width = self.packed.shape[1]
             limit = width - width % 8
@@ -688,11 +716,11 @@ cdef class MissingCounter:
         with nogil:
             for i in range(pairs):
                 a, b = first[i], second[i]
-                if a < 0 or a >= self.samples or b < 0 or b >= self.samples:
+                if a < 0 or a >= size or b < 0 or b >= size:
                     raise IndexError("sample index out of bounds")
                 total = 0
                 if self.direct:
-                    for j in range(self.flags.shape[0]):
+                    for j in range(features):
                         total += (self.flags[j, a] | self.flags[j, b]) != 0
                 else:
                     for j in range(0, limit, 8):
@@ -704,8 +732,16 @@ cdef class MissingCounter:
                         memcpy(&x, &self.packed[a, limit], width - limit)
                         memcpy(&y, &self.packed[b, limit], width - limit)
                         total += _popcount(x | y)
-                counts[i] = total
-        return result
+                fraction = (
+                    <double>(features - total) / features if features else NAN
+                )
+                if compared is None:
+                    counts[i] = total
+                    fractions[i] = fraction
+                else:
+                    count_matrix[a, b] = count_matrix[b, a] = total
+                    fraction_matrix[a, b] = fraction_matrix[b, a] = fraction
+                    compared[a, b] = compared[b, a] = True
 
 
 ctypedef fused _Median:
