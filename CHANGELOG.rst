@@ -975,6 +975,18 @@ Changed
   zeros treated as missing, time fell from 2.41 s to 0.35 s and the
   peak rose from 1.35 MB to 7.88 MB. With 20 complete features and
   64 samples, median time rose from 5.50 ms to 5.75 ms.
+- Moved sample pair generation into the ``_pairs`` Cython extension.
+  Each iterator fills independent batches without holding the GIL and
+  preserves comparison order across batch boundaries. For selections
+  by sample, counting each sample's uses now takes time linear in the
+  number of samples. Explicit pair lists still require a scan.
+  For 1,500 samples, generating all pairs took 2.61 ms, down from
+  4.55 ms, and peak traced allocations fell from 0.54 MB to 0.53 MB.
+  With four features and 256 samples, median ``pairwise_completeness()``
+  time for table output fell from 5.87 ms to 4.11 ms. Selecting only
+  the last of 100,000 samples increased pair generation time from
+  0.170 ms to 0.197 ms. The full table call took 16.30 ms, down from
+  16.42 ms.
 
 Removed
 ~~~~~~~

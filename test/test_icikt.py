@@ -60,6 +60,7 @@ from icikt import _execution
 from icikt import _kendall
 from icikt import _masking
 from icikt import _missing
+from icikt import _pairs
 from icikt import _results
 from icikt import _selection
 from icikt import _validation
@@ -84,6 +85,7 @@ def _statistics(result: icikt.ICIKtResult) -> tuple[float, float, float, float]:
         ("_missing", "_masking"),
         ("_noise", "_sampling"),
         ("_pearson", "_moments"),
+        ("_selection", "_pairs"),
     ],
 )
 def test_missing_extension(
@@ -1441,6 +1443,10 @@ def test_sample_subsets(*, include_diagonal: bool) -> None:
                     size, selection, include_diagonal=include_diagonal
                 )
                 assert selected.count == len(expected)
+                np.testing.assert_array_equal(
+                    selected.uses(),
+                    [sum(i in pair for pair in expected) for i in columns],
+                )
                 for limit in (1, 3, 8, 32):
                     batches = list(selected.batches(limit))
                     for index, batch in enumerate(batches):
@@ -1452,14 +1458,52 @@ def test_sample_subsets(*, include_diagonal: bool) -> None:
                     ] == expected
 
 
-def test_wide_sample_batches() -> None:
+@pytest.mark.parametrize("size", [100_000, sys.maxsize])
+def test_wide_sample_batches(size: int) -> None:
     """The first batch is independent of the total number of comparisons."""
-    size = 100_000
     selected = _selection.select_pairs(size, None, include_diagonal=True)
     assert selected.count == size * (size + 1) // 2
     np.testing.assert_array_equal(
         next(selected.batches(3)), [[0, 0, 0], [1, 2, 3]]
     )
+
+
+def test_independent_sample_batches() -> None:
+    """Concurrent iterators keep their own row offsets and output buffers."""
+    selected = _selection.select_pairs(7, [2, 4, 6], include_diagonal=True)
+    expected = next(selected.batches(selected.count))
+    with futures.ThreadPoolExecutor(max_workers=4) as pool:
+        runs = list(pool.map(lambda n: list(selected.batches(n)), (1, 2, 4, 7)))
+    for batches in runs:
+        np.testing.assert_array_equal(np.concatenate(batches, axis=1), expected)
+        batches[0].fill(-1)
+    np.testing.assert_array_equal(
+        next(selected.batches(selected.count)), expected
+    )
+
+
+def test_sample_batch_bounds() -> None:
+    """Reject invalid native loop limits and inconsistent dimensions."""
+    with pytest.raises(ValueError, match="positive batch limit"):
+        next(_pairs.sample_batches(2, None, 1, 0))
+    with pytest.raises(ValueError, match="too many pairs"):
+        next(_pairs.sample_batches(2, None, 4, 4))
+    for columns in ([-1], [2], [0, 0]):
+        with pytest.raises(ValueError, match="invalid selected column"):
+            list(
+                _pairs.sample_batches(2, np.array(columns, dtype=np.intp), 3, 1)
+            )
+
+
+def test_sample_uses_without_batches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Counting selected partners takes one pass over the sample axis."""
+    monkeypatch.setattr(
+        _pairs, "sample_batches", mock.Mock(side_effect=AssertionError)
+    )
+    selected = _selection.select_pairs(100_000, None, include_diagonal=False)
+    np.testing.assert_array_equal(selected.uses(), 99_999)
+    partial = _selection.select_pairs(6, [2, -1, 2], include_diagonal=True)
+    np.testing.assert_array_equal(partial.uses(), [2, 2, 6, 2, 2, 6])
 
 
 def test_sample_array() -> None:

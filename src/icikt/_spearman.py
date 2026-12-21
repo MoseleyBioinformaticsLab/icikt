@@ -71,7 +71,7 @@ def rank_cache(
     size = len(columns)
     uses = None
     if pairs.count < size * (size + 1) // 2:
-        uses = pairs.uses(size)
+        uses = pairs.uses()
     repeated = None if uses is None else uses > 1
     if missing is None:
         return _moments.SpearmanRanks(size, None, repeated)

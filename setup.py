@@ -57,6 +57,7 @@ ext_modules = [
         "_discordance",
         "_masking",
         "_moments",
+        "_pairs",
         "_sampling",
     )
 ]
