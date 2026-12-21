@@ -942,6 +942,16 @@ Changed
   global mode and from 38.80 ms to 16.33 ms in local mode. Peak traced
   allocations rose from 1.30 MB and 1.29 MB, respectively, to 2.30 MB.
   A single pair of four features took 0.154 ms, up from 0.152 ms.
+- Changed ``ici_kendalltau()`` workers to reuse sample ranks and sort
+  orders across tasks and batches. Each worker receives the selection
+  flags once and ranks repeated samples on demand. It keeps up to
+  16 MiB of rank and index arrays, evicting the least recently used
+  sample first. Disjoint pairs still use direct comparisons.
+  With two workers, 20,000 features, 40 samples and 20% missing values,
+  median call time in local mode fell from 1.37 s to 0.66 s. Peak
+  traced allocations per worker rose from 1.53 MB to 13.46 MB.
+  For 20 features and four samples, median call time in global mode
+  rose from 200 ms to 227 ms and from 192 ms to 199 ms on a repeat.
 
 Removed
 ~~~~~~~

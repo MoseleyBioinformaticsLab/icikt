@@ -1110,7 +1110,8 @@ def test_pool_counts(
             np.ones((3, 6)), workers=workers, chunk_size=np.int64(2)
         )
 
-    context.return_value.Pool.assert_called_once_with(expected)
+    context.return_value.Pool.assert_called_once()
+    assert context.return_value.Pool.call_args.args == (expected,)
     assert pool.map.call_args.kwargs["chunksize"] == 2
 
 
@@ -1140,6 +1141,73 @@ def test_automatic_chunk_size(
         min(limit, pairs - start) for start in range(0, pairs, limit)
     ]
     assert all(call.kwargs["chunksize"] == expected for call in calls)
+
+
+def test_worker_rank_reuse(monkeypatch) -> None:
+    """Reuse recently ranked samples across tasks and evict older ones."""
+    data = np.arange(24.0).reshape(6, 4)
+    data[1, :2] = np.nan
+    data[3, 2] = np.nan
+    data.flags.writeable = False
+    rank_bytes = 2 * len(data) * np.dtype(np.intp).itemsize
+    monkeypatch.setattr(_defaults, "WORKER_RANK_BYTES", 2 * rank_bytes)
+    worker = _execution._WorkerInput("test", data.shape, data.dtype)
+    prepare = mock.Mock(
+        side_effect=lambda values, budget: _correlations._ranked_comparison(
+            values,
+            budget,
+            repeated=None,
+            perspective="local",
+            method="auto",
+            alternative="two-sided",
+            continuity=False,
+        )
+    )
+    with (
+        mock.patch.object(_execution, "_worker_input", return_value=worker),
+        mock.patch.object(shared_memory, "SharedMemory") as segment,
+        mock.patch.object(
+            _kendall, "KendallRanks", wraps=_kendall.KendallRanks
+        ) as rank,
+    ):
+        segment.return_value.buf = data.data
+        _execution._configure_worker("test", data.shape, data.dtype, prepare)
+        segment.assert_not_called()
+        for i, j, sorts in [(0, 1, 2), (0, 2, 3), (0, 2, 3), (1, 2, 4)]:
+            actual = _execution._compare_pair(
+                np.array([i, j]),
+                compare=mock.Mock(),
+                name="test",
+                shape=data.shape,
+                dtype=data.dtype,
+            )
+            expected = icikt.ici_kt(data[:, i], data[:, j])
+            assert actual == (
+                expected.tau,
+                expected.pvalue,
+                expected.tau_max,
+                expected.completeness,
+            )
+            assert rank.call_count == sorts
+    segment.assert_called_once_with(name="test")
+    prepare.assert_called_once()
+    assert not prepare.call_args.args[0].flags.writeable
+
+
+def test_worker_rank_budget_too_small() -> None:
+    """Use the direct kernel if even one rank vector and order cannot fit."""
+    compare = _correlations._ranked_comparison(
+        np.arange(12.0).reshape(6, 2),
+        1,
+        repeated=None,
+        perspective="global",
+        method="auto",
+        alternative="two-sided",
+        continuity=False,
+    )
+    with mock.patch.object(_kendall, "KendallRanks") as rank:
+        assert compare(0, 1)[0] == 1.0
+    rank.assert_not_called()
 
 
 def test_concurrent_matrix_calls() -> None:

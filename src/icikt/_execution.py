@@ -40,11 +40,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 import contextlib
+import dataclasses
 import functools
 import multiprocessing
 from multiprocessing import shared_memory
 import os
-from typing import Any, Literal, TypeAlias, TypeVar
+from typing import Any, Generic, Literal, TypeAlias, TypeVar
 
 import numpy as np
 from numpy.typing import NDArray
@@ -55,12 +56,52 @@ _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 _Result = TypeVar("_Result")
 _Comparison: TypeAlias = Callable[[NDArray[_Real], NDArray[_Real]], _Result]
 _Batch: TypeAlias = Callable[[NDArray[np.intp]], list[_Result]]
+_Indexed: TypeAlias = Callable[[int, int], _Result]
+_Prepare: TypeAlias = Callable[[NDArray[_Real], int | None], _Indexed[_Result]]
 
 
-@functools.lru_cache(maxsize=1)
-def _worker_segment(name: str) -> shared_memory.SharedMemory:
-    """Keep one attachment open for the lifetime of a spawned pool worker."""
-    return shared_memory.SharedMemory(name=name)
+@dataclasses.dataclass
+class _WorkerInput(Generic[_Result]):
+    """One pool worker's configuration and lazily attached input."""
+
+    name: str
+    shape: tuple[int, ...]
+    dtype: np.dtype[_Real]
+    prepare: _Prepare[_Result] | None = None
+
+    @functools.cached_property
+    def segment(self) -> shared_memory.SharedMemory:
+        """Keep the attachment alive for the lifetime of the column views."""
+        return shared_memory.SharedMemory(name=self.name)
+
+    @functools.cached_property
+    def data(self) -> NDArray[_Real]:
+        """Attach on the first task so errors reach the calling process."""
+        values = np.ndarray(
+            self.shape, dtype=self.dtype, buffer=self.segment.buf
+        )
+        values.flags.writeable = False
+        return values
+
+    @functools.cached_property
+    def indexed(self) -> _Indexed[_Result] | None:
+        """Reuse the comparison function across tasks and batches."""
+        if self.prepare is None:
+            return None
+        return self.prepare(self.data, _defaults.WORKER_RANK_BYTES)
+
+
+_worker_input = functools.lru_cache(maxsize=1)(_WorkerInput)
+
+
+def _configure_worker(
+    name: str,
+    shape: tuple[int, ...],
+    dtype: np.dtype[_Real],
+    prepare: _Prepare[_Result] | None,
+) -> None:
+    """Transfer selection metadata once per worker, before the first task."""
+    _worker_input(name, shape, dtype).prepare = prepare
 
 
 def _compare_pair(
@@ -71,11 +112,11 @@ def _compare_pair(
     shape: tuple[int, ...],
     dtype: np.dtype[_Real],
 ) -> _Result:
-    """Run the comparison on private copies of the selected columns."""
-    segment = _worker_segment(name)
-    data = np.ndarray(shape, dtype=dtype, buffer=segment.buf)
-    x, y = data[:, indices].T
-    return compare(x, y)
+    """Compare by index when possible, otherwise supply private copies."""
+    worker = _worker_input(name, shape, dtype)
+    if worker.indexed is None:
+        return compare(*worker.data[:, indices].T)
+    return worker.indexed(*indices)
 
 
 @contextlib.contextmanager
@@ -86,15 +127,16 @@ def pair_mapper(
     compare: _Comparison[_Result],
     workers: int | Literal["all"],
     chunk_size: int | Literal["auto"],
-    prepare_local: Callable[[], _Batch[_Result]] | None = None,
+    prepare: _Prepare[_Result] | None = None,
 ) -> Iterator[_Batch[_Result]]:
     """Map successive batches in order using one pool or the calling process.
 
     Size the pool and its chunks for the largest batch. Each row of a
     batch holds one pair of column indices. A single chunk runs locally.
-    Only local execution can prepare a custom batch function to reuse
-    work across comparisons. Otherwise each comparison receives private
-    copies of both columns.
+    An optional factory prepares an indexed comparison once per process.
+    It receives the input and a cache budget in bytes for each worker,
+    or None for serial execution. Without a factory each comparison
+    receives private copies of both columns.
 
     The parent owns the shared copy until all workers exit. An exception
     during comparison or result assembly terminates the pool before the
@@ -109,12 +151,12 @@ def pair_mapper(
         chunk_size = max(1, 1 + (size - 1) // tasks)
     processes = min(processes, 1 + (size - 1) // chunk_size)
     if processes <= 1:
-        if prepare_local is not None:
-            yield prepare_local()
-            return
         values = np.asarray(data)
+        indexed = prepare(values, None) if prepare is not None else None
 
         def local(pairs: NDArray[np.intp]) -> list[_Result]:
+            if indexed is not None:
+                return [indexed(i, j) for i, j in pairs]
             return [compare(*values[:, indices].T) for indices in pairs]
 
         yield local
@@ -138,7 +180,11 @@ def pair_mapper(
             dtype=data.dtype,
         )
 
-        with multiprocessing.get_context("spawn").Pool(processes) as pool:
+        with multiprocessing.get_context("spawn").Pool(
+            processes,
+            initializer=_configure_worker,
+            initargs=(segment.name, data.shape, data.dtype, prepare),
+        ) as pool:
             yield functools.partial(
                 pool.map, compute_pair, chunksize=chunk_size
             )

@@ -27,11 +27,6 @@ Change
   numerical accuracy, input preservation, and supported dtypes and
   strides before switching implementations. Recheck complexity and
   agreement with the reference tests after each change.
-- Benchmark sharing or reusing sample ranks and sort orders across
-  ``ici_kendalltau()`` workers. Measure preparation and transfer costs,
-  memory per worker, and the effect of sparse selections. Check both
-  perspectives against serial results after removing jointly missing
-  rows in local mode.
 - Benchmark reusing sort orders in ``kt_fast()`` and Spearman comparisons
   when pairwise deletion retains different rows for different pairs.
 - Benchmark Cython for pair selection, batch processing, and result
