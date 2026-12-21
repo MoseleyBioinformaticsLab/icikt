@@ -171,7 +171,7 @@ def _ranked_comparison(
     method: _validation.Method,
     alternative: _validation.Alternative,
     continuity: bool,
-) -> Callable[[int, int], _Statistics]:
+) -> Callable[[NDArray[np.intp]], list[_Statistics]]:
     """Reuse repeated rankings, bounding rank storage in each worker.
 
     Each ranking retains two native index vectors. Serial calls keep all
@@ -188,39 +188,38 @@ def _ranked_comparison(
     def rank(i: int) -> _kendall.KendallRanks:
         return _kendall.KendallRanks(columns[i], allow_missing=True)
 
+    samples = None
     if repeated is None and cache_bytes is None:
-        ranks = [rank(i) for i in range(len(columns))]
-
-        def all_pairs(i: int, j: int) -> _Statistics:
-            return ranks[i].statistics(
-                ranks[j], method, alternative, continuity, local
-            )
-
-        return all_pairs
-
+        samples = tuple(rank(i) for i in range(len(columns)))
+    elif capacity == 0:
+        repeated = np.zeros(len(columns), dtype=bool)
     cached = functools.lru_cache(maxsize=capacity)(rank)
 
-    def compare(i: int, j: int) -> _Statistics:
-        keep_first = repeated is None or repeated[i]
-        keep_second = repeated is None or repeated[j]
-        if i != j and (capacity == 0 or not (keep_first or keep_second)):
-            return _compare_columns(
-                *columns[[i, j]],
-                perspective=perspective,
-                method=method,
-                alternative=alternative,
-                continuity=continuity,
-            )
-        first = cached(i) if keep_first else rank(i)
-        if i == j:
-            second = first
-        elif keep_second:
-            second = cached(j)
-        else:
-            second = rank(j)
-        return first.statistics(second, method, alternative, continuity, local)
+    def lookup(i: int) -> _kendall.KendallRanks:
+        if repeated is None or repeated[i]:
+            return cached(i)
+        return rank(i)
 
-    return compare
+    def direct(i: int, j: int) -> _Statistics:
+        return _compare_columns(
+            *columns[[i, j]],
+            perspective=perspective,
+            method=method,
+            alternative=alternative,
+            continuity=continuity,
+        )
+
+    return functools.partial(
+        _kendall.ici_batch,
+        samples=samples,
+        rank=lookup,
+        repeated=repeated,
+        direct=direct,
+        method=method,
+        alternative=alternative,
+        continuity=continuity,
+        local=local,
+    )
 
 
 @overload

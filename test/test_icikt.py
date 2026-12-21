@@ -492,7 +492,7 @@ def test_comparison_run_time() -> None:
             _correlations, "perf_counter", return_value=0.0
         ) as clock,
         mock.patch.object(_missing, "missing_as_nan") as prepare,
-        mock.patch.object(_kendall, "KendallRanks") as rank,
+        mock.patch.object(_kendall, "ici_batch") as batch,
         mock.patch.object(_results.KendallAccumulator, "store") as store,
         mock.patch.object(_defaults, "PAIR_BATCH_SIZE", 2),
     ):
@@ -501,15 +501,14 @@ def test_comparison_run_time() -> None:
             clock.return_value = 2.0
             return data
 
-        def compared(*args: object, **kwargs: object) -> tuple[float, ...]:
-            clock.return_value += 0.125
-            return (1.0, 1.0, 1.0, 1.0)
+        def compared(pairs, **kwargs: object) -> None:
+            clock.return_value += 0.125 * len(pairs)
 
         def stored(*args: object) -> None:
             clock.return_value += 1.0
 
         prepare.side_effect = prepared
-        rank.return_value.statistics.side_effect = compared
+        batch.side_effect = compared
         store.side_effect = stored
         result = icikt.ici_kendalltau(np.ones((3, 3)))
 
@@ -1094,6 +1093,10 @@ def test_serial_comparisons(
     np.testing.assert_array_equal(result.raw, np.ones((samples, samples)))
 
 
+def _chunk_size(payload: bytes) -> int:
+    return np.frombuffer(payload, dtype=np.intp).reshape(-1, 2).shape[0]
+
+
 @pytest.mark.parametrize(
     "workers, cpus, expected",
     [("all", 4, 4), ("all", 12, 8), (2, 4, 2), (np.uint64(3), 4, 3)],
@@ -1107,14 +1110,17 @@ def test_pool_counts(
         mock.patch.object(multiprocessing, "get_context") as context,
     ):
         pool = context.return_value.Pool.return_value.__enter__.return_value
-        pool.map.return_value = [(1.0, 1.0, 1.0, 1.0)] * 15
+        pool.map.return_value = [[(1.0, 1.0, 1.0, 1.0)] * 15]
         icikt.ici_kendalltau(
             np.ones((3, 6)), workers=workers, chunk_size=np.int64(2)
         )
 
     context.return_value.Pool.assert_called_once()
     assert context.return_value.Pool.call_args.args == (expected,)
-    assert pool.map.call_args.kwargs["chunksize"] == 2
+    assert [_chunk_size(task) for task in pool.map.call_args.args[1]] == [
+        2
+    ] * 7 + [1]
+    assert pool.map.call_args.kwargs["chunksize"] == 1
 
 
 @pytest.mark.parametrize(
@@ -1131,18 +1137,21 @@ def test_automatic_chunk_size(
         mock.patch.object(multiprocessing, "get_context") as context,
     ):
         pool = context.return_value.Pool.return_value.__enter__.return_value
-        pool.map.side_effect = lambda _, batch, chunksize: [
-            (1.0, 1.0, 1.0, 1.0)
-        ] * len(batch)
+        pool.map.side_effect = lambda _, chunks, chunksize: [
+            [(1.0, 1.0, 1.0, 1.0)] * _chunk_size(chunk) for chunk in chunks
+        ]
         icikt.ici_kendalltau(np.ones((3, samples)), workers=workers)
 
     context.return_value.Pool.assert_called_once()
     limit = _defaults.PAIR_BATCH_SIZE
     calls = pool.map.call_args_list
-    assert [len(call.args[1]) for call in calls] == [
-        min(limit, pairs - start) for start in range(0, pairs, limit)
-    ]
-    assert all(call.kwargs["chunksize"] == expected for call in calls)
+    assert len(calls) == (pairs + limit - 1) // limit
+    for call, start in zip(calls, range(0, pairs, limit), strict=True):
+        size = min(limit, pairs - start)
+        assert [_chunk_size(chunk) for chunk in call.args[1]] == [
+            min(expected, size - offset) for offset in range(0, size, expected)
+        ]
+        assert call.kwargs["chunksize"] == 1
 
 
 def test_worker_rank_reuse(monkeypatch) -> None:
@@ -1176,8 +1185,8 @@ def test_worker_rank_reuse(monkeypatch) -> None:
         _execution._configure_worker("test", data.shape, data.dtype, prepare)
         segment.assert_not_called()
         for i, j, sorts in [(0, 1, 2), (0, 2, 3), (0, 2, 3), (1, 2, 4)]:
-            actual = _execution._compare_pair(
-                np.array([i, j]),
+            (actual,) = _execution._compare_chunk(
+                np.array([[i, j]], dtype=np.intp).tobytes(),
                 compare=mock.Mock(),
                 name="test",
                 shape=data.shape,
@@ -1208,7 +1217,7 @@ def test_worker_rank_budget_too_small() -> None:
         continuity=False,
     )
     with mock.patch.object(_kendall, "KendallRanks") as rank:
-        assert compare(0, 1)[0] == 1.0
+        assert compare(np.array([[0, 1]], dtype=np.intp))[0][0] == 1.0
     rank.assert_not_called()
 
 
@@ -1367,7 +1376,7 @@ def test_pool_shutdown_after_success() -> None:
     with mock.patch.object(multiprocessing, "get_context") as context:
         pool = context.return_value.Pool.return_value
         pool.__enter__.return_value = pool
-        pool.map.return_value = [(1.0, 1.0, 1.0, 1.0)] * 3
+        pool.map.return_value = [[(1.0, 1.0, 1.0, 1.0)]] * 3
         icikt.ici_kendalltau(np.ones((3, 3)), workers=2)
 
     pool.assert_has_calls(
@@ -1390,7 +1399,7 @@ def test_shared_memory_cleanup_on_interrupt(monkeypatch) -> None:
     ):
         pool = context.return_value.Pool.return_value.__enter__.return_value
         monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 2)
-        pool.map.side_effect = [[(1.0, 1.0, 1.0, 1.0)] * 2, KeyboardInterrupt]
+        pool.map.side_effect = [[[(1.0, 1.0, 1.0, 1.0)]] * 2, KeyboardInterrupt]
         with pytest.raises(KeyboardInterrupt):
             icikt.ici_kendalltau(data, workers=2)
 

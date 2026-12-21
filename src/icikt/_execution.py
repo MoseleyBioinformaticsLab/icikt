@@ -56,8 +56,7 @@ _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 _Result = TypeVar("_Result")
 _Comparison: TypeAlias = Callable[[NDArray[_Real], NDArray[_Real]], _Result]
 _Batch: TypeAlias = Callable[[NDArray[np.intp]], list[_Result]]
-_Indexed: TypeAlias = Callable[[int, int], _Result]
-_Prepare: TypeAlias = Callable[[NDArray[_Real], int | None], _Indexed[_Result]]
+_Prepare: TypeAlias = Callable[[NDArray[_Real], int | None], _Batch[_Result]]
 
 
 @dataclasses.dataclass
@@ -84,8 +83,8 @@ class _WorkerInput(Generic[_Result]):
         return values
 
     @functools.cached_property
-    def indexed(self) -> _Indexed[_Result] | None:
-        """Reuse the comparison function across tasks and batches."""
+    def batch(self) -> _Batch[_Result] | None:
+        """Reuse the batch function and its rank cache across tasks."""
         if self.prepare is None:
             return None
         return self.prepare(self.data, _defaults.WORKER_RANK_BYTES)
@@ -104,19 +103,20 @@ def _configure_worker(
     _worker_input(name, shape, dtype).prepare = prepare
 
 
-def _compare_pair(
-    indices: NDArray[np.integer[Any]],
+def _compare_chunk(
+    payload: bytes,
     *,
     compare: _Comparison[_Result],
     name: str,
     shape: tuple[int, ...],
     dtype: np.dtype[_Real],
-) -> _Result:
-    """Compare by index when possible, otherwise supply private copies."""
+) -> list[_Result]:
+    """Process a whole task using the worker's read-only attachment."""
+    pairs = np.frombuffer(payload, dtype=np.intp).reshape(-1, 2)
     worker = _worker_input(name, shape, dtype)
-    if worker.indexed is None:
-        return compare(*worker.data[:, indices].T)
-    return worker.indexed(*indices)
+    if worker.batch is not None:
+        return worker.batch(pairs)
+    return [compare(*worker.data[:, indices].T) for indices in pairs]
 
 
 @contextlib.contextmanager
@@ -133,7 +133,9 @@ def pair_mapper(
 
     Size the pool and its chunks for the largest batch. Each row of a
     batch holds one pair of column indices. A single chunk runs locally.
-    An optional factory prepares an indexed comparison once per process.
+    Each worker task carries the native index pairs as a single byte
+    string to avoid pickling NumPy arrays for small chunks.
+    An optional factory prepares a batch function once per process.
     It receives the input and a cache budget in bytes for each worker,
     or None for serial execution. Without a factory each comparison
     receives private copies of both columns.
@@ -152,14 +154,11 @@ def pair_mapper(
     processes = min(processes, 1 + (size - 1) // chunk_size)
     if processes <= 1:
         values = np.asarray(data)
-        indexed = prepare(values, None) if prepare is not None else None
 
         def local(pairs: NDArray[np.intp]) -> list[_Result]:
-            if indexed is not None:
-                return [indexed(i, j) for i, j in pairs]
             return [compare(*values[:, indices].T) for indices in pairs]
 
-        yield local
+        yield prepare(values, None) if prepare is not None else local
         return
 
     with contextlib.ExitStack() as resources:
@@ -172,8 +171,8 @@ def pair_mapper(
             np.ndarray(data.shape, dtype=data.dtype, buffer=segment.buf), data
         )
 
-        compute_pair = functools.partial(
-            _compare_pair,
+        compute_chunk = functools.partial(
+            _compare_chunk,
             compare=compare,
             name=segment.name,
             shape=data.shape,
@@ -185,8 +184,15 @@ def pair_mapper(
             initializer=_configure_worker,
             initargs=(segment.name, data.shape, data.dtype, prepare),
         ) as pool:
-            yield functools.partial(
-                pool.map, compute_pair, chunksize=chunk_size
-            )
+
+            def parallel(pairs: NDArray[np.intp]) -> list[_Result]:
+                chunks = [
+                    pairs[start : start + chunk_size].tobytes()
+                    for start in range(0, len(pairs), chunk_size)
+                ]
+                results = pool.map(compute_chunk, chunks, chunksize=1)
+                return [item for chunk in results for item in chunk]
+
+            yield parallel
             pool.close()
             pool.join()

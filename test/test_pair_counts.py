@@ -588,3 +588,58 @@ def test_kendall_batch_reuses_buffers(alternative, *, continuity) -> None:
     for k, (i, j) in enumerate(zip(first, second, strict=True)):
         expected = samples[i].tau_b(samples[j], alternative, continuity)
         np.testing.assert_equal((tau[k], pvalue[k], counts[k]), expected)
+
+
+def test_ici_batch_validation() -> None:
+    rank = _discordance.KendallRanks(np.arange(3.0))
+
+    def run(pairs, other=rank):
+        _discordance.ici_batch(
+            np.asarray(pairs, dtype=np.intp),
+            (rank, other),
+            None,
+            None,
+            None,
+            "auto",
+            "two-sided",
+            False,
+            True,
+        )
+
+    with pytest.raises(ValueError, match="two sample indices"):
+        run([[0]])
+    for i, j in [(-1, 0), (2, 0), (0, -1), (0, 2)]:
+        with pytest.raises(IndexError):
+            run([[i, j]])
+    with pytest.raises(TypeError, match="prepared Kendall ranks"):
+        run([[0, 1]], None)
+    with pytest.raises(ValueError, match="same length"):
+        run([[0, 1]], _discordance.KendallRanks(np.arange(4.0)))
+
+
+@pytest.mark.parametrize("local", [False, True])
+@pytest.mark.parametrize("method", ["auto", "asymptotic"])
+def test_ici_batch_reuses_buffers(method, *, local) -> None:
+    """Changing missing prefixes must not leave ranks from earlier pairs."""
+    data = np.array(
+        [
+            [0, 1, 2, 3, 4, 5],
+            [np.nan, np.nan, 2, 2, 1, 1],
+            [np.nan, 2, np.nan, 1, 1, 2],
+            [np.nan] * 6,
+            [5, 4, 3, 2, 1, 0],
+            [np.nan, np.nan, 1, 2, 3, 4],
+        ]
+    )[:, ::-1]
+    data.flags.writeable = False
+    samples = tuple(
+        _discordance.KendallRanks(x, allow_missing=True) for x in data
+    )
+    pairs = np.array(
+        list(itertools.product(range(len(samples)), repeat=2)), dtype=np.intp
+    )[::-1]
+    pairs.flags.writeable = False
+    options = method, "greater", True, local
+    expected = [samples[i].statistics(samples[j], *options) for i, j in pairs]
+    actual = _discordance.ici_batch(pairs, samples, None, None, None, *options)
+    np.testing.assert_equal(actual, expected)

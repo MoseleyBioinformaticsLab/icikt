@@ -1043,6 +1043,18 @@ Changed
   samples at the same missing rate, peak traced allocations rose
   from 9.37 MB to 9.38 MB. The full call took 65.78 ms, up from
   57.09 ms in one run, and 60.83 ms, down from 63.35 ms in another.
+- Batched ranked ``ici_kendalltau()`` comparisons in Cython for serial
+  calls and workers. Each batch reuses its own scan buffers and releases
+  the GIL while gathering ranks and counting inversions. Workers receive
+  packed pairs of indices in selection order and retain up to 16 MiB
+  of cached rank arrays each across chunks.
+  With 20 features, 64 ``float64`` samples and 20% missing values,
+  median global comparison time fell from 10.75 ms to 2.59 ms and the
+  full serial call fell from 9.55 ms to 3.15 ms. Peak traced allocations
+  rose from 0.782 MB to 0.784 MB. With two workers and automatic chunks,
+  the full call for eight features and 180 samples fell from 278.43 ms
+  to 208.45 ms. For 6,887 features and 20 samples it rose from 200.70 ms
+  to 209.12 ms in one run and fell from 271.36 ms to 244.05 ms in another.
 
 Removed
 ~~~~~~~

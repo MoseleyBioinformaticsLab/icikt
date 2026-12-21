@@ -1088,3 +1088,91 @@ def kendall_batch(
         )
         coefficients[k], pvalues[k] = statistics[0], statistics[1]
         counts[k] = retained[9]
+
+
+def ici_batch(
+    const intp_t[:, :] pairs not None,
+    tuple samples,
+    rank,
+    repeated,
+    direct,
+    method,
+    alternative,
+    bint continuity,
+    bint local,
+):
+    """Evaluate an ordered batch of information-content-informed comparisons.
+
+    Args:
+        pairs: Two-column matrix of nonnegative sample indices.
+        samples: Complete tuple of prepared rankings for an exhaustive
+            serial call, or None to look up selected samples on demand.
+        rank: Callable providing a ranking by index for on-demand calls.
+        repeated: Flags for samples eligible for the rank cache, or
+            None if every sample is eligible.
+        direct: Callable comparing two indices without caching either
+            sample when neither ranking can be reused.
+        method: Validated choice of "auto", "exact" or "asymptotic".
+        alternative: Validated choice of "two-sided", "less" or "greater".
+        continuity: Move a nonzero asymptotic score one unit toward zero.
+        local: Drop jointly missing features before counting pairs.
+
+    Returns:
+        A list of (tau, p-value, maximum tau, completeness) tuples in
+        input order. Undefined comparisons give four NaNs.
+
+    Raises:
+        TypeError: If a lookup does not supply a KendallRanks instance.
+        IndexError: If a sample index is outside the input.
+        ValueError: If the index matrix lacks two columns, sample lengths
+            differ or an exact test encounters ties in a defined pair.
+        MemoryError: If the working arrays or exact distribution cannot fit.
+
+    Notes:
+        Scratch arrays belong to this invocation. Gathering ranks and
+        counting inversions release the GIL. Each ranked comparison of
+        n features needs O(n log n) time and O(n) scratch space before
+        inference. A self-comparison uses only one ranking. On-demand
+        lookups preserve the caller's eviction order across batches.
+
+    Examples:
+        >>> import numpy as np
+        >>> from icikt import _discordance
+        >>> x = np.arange(3.0)
+        >>> ranks = tuple(map(_discordance.KendallRanks, (x, x[::-1])))
+        >>> _discordance.ici_batch(
+        ...     np.array([[0, 1]], dtype=np.intp), ranks, None, None, None,
+        ...     "auto", "two-sided", False, False
+        ... )
+        [(-1.0, 0.3333333333333333, 1.0, 1.0)]
+    """
+    cdef:
+        Py_ssize_t k, i, j
+        KendallRanks left, right
+        _Workspace work = _Workspace()
+        list results = []
+
+    if pairs.shape[1] != 2:
+        raise ValueError("expected two sample indices per comparison")
+    for k in range(pairs.shape[0]):
+        i, j = pairs[k, 0], pairs[k, 1]
+        if i < 0 or j < 0:
+            raise IndexError("sample index out of bounds")
+        if samples is not None:
+            left, right = samples[i], samples[j]
+        elif i != j and repeated is not None and not (
+            repeated[i] or repeated[j]
+        ):
+            results.append(direct(i, j))
+            continue
+        else:
+            left = rank(i)
+            right = left if i == j else rank(j)
+        if left is None or right is None:
+            raise TypeError("expected prepared Kendall ranks")
+        results.append(_inference(
+            left._counts(right, local, work), method, alternative,
+            continuity, False,
+        )[0])
+        del left, right
+    return results
