@@ -312,7 +312,8 @@ cpdef _PairStatistics pair_statistics(
 @cython.initializedcheck(False)
 cdef _PairStatistics _scan(
     const double[::1] values, const intp_t[::1] ranks, intp_t largest,
-    _Ties y_ties, Py_ssize_t x_missing, Py_ssize_t complete
+    _Ties y_ties, Py_ssize_t x_missing, Py_ssize_t complete,
+    bint recount_y=False
 ):
     """Count inversions and joint ties in ascending first-sample order.
 
@@ -320,9 +321,11 @@ cdef _PairStatistics _scan(
         values: Sorted first-sample values or dense ranks.
         ranks: Aligned second-sample ranks in the range 1 to largest.
         largest: Number of distinct second-sample ranks.
-        y_ties: Second-sample tie totals over the retained rows.
+        y_ties: Second-sample tie totals over the retained rows, or
+            zeroed totals when counting them here.
         x_missing: Length of the initial group of missing first values.
         complete: Number of rows observed in both samples.
+        recount_y: Rebuild second-sample ties after pairwise deletion.
 
     Returns:
         Counts and variance sums in the order of pair_statistics.
@@ -343,6 +346,13 @@ cdef _PairStatistics _scan(
         int64_t[::1] seen = np.zeros(largest + 1, dtype=np.int64)
 
     with nogil:
+        if recount_y:
+            for i in range(size):
+                seen[ranks[i]] += 1
+            for i in range(1, largest + 1):
+                if seen[i] > 1:
+                    _add_group(&y_ties, seen[i])
+                seen[i] = 0
         while start < size:
             if start < x_missing:
                 stop = x_missing
@@ -706,8 +716,9 @@ cdef class KendallRanks:
 
         Args:
             values: Native float64 vector, possibly strided or read-only.
-            allow_missing: Rank NaNs below negative infinity for ICI
-                comparisons. Ordinary Kendall requires complete rows.
+            allow_missing: Store NaNs below negative infinity so ICI
+                comparisons can retain them and ordinary Kendall
+                comparisons can skip them.
 
         Raises:
             ValueError: If the format is wrong or NaNs are disallowed
@@ -853,8 +864,62 @@ cdef class KendallRanks:
             self._counts(other, local), method, alternative, continuity, False
         )[0]
 
+    @cython.boundscheck(False)
+    @cython.wraparound(False)
+    cdef _PairStatistics _complete_counts(self, KendallRanks other):
+        """Count pairs using only rows observed in both samples.
+
+        Args:
+            other: Second sample in the same original feature order.
+
+        Returns:
+            Counts and variance sums in the order of pair_statistics.
+            Both row counts equal the number of complete observations.
+
+        Raises:
+            ValueError: If the numbers of rows differ.
+            MemoryError: If the working arrays cannot be allocated.
+
+        Notes:
+            Skip the missing prefix of the first ordering and omit rows
+            whose second rank represents a NaN. The remaining ranks can
+            have gaps without changing order or equality. The scan
+            reconstructs second-sample tie groups in rank order only
+            when observed ties are possible.
+        """
+        cdef:
+            Py_ssize_t size = self.order.shape[0], count = 0, k, row, capacity
+            intp_t rank
+            double[::1] values
+            intp_t[::1] ranks
+            _Ties ties = _Ties(0, 0, 0)
+            bint tied
+
+        if self is other or not (self.missing or other.missing):
+            return self._counts(other, True)
+        if other.order.shape[0] != size:
+            raise ValueError("samples must have the same length")
+        capacity = size - max(self.missing, other.missing)
+        if not capacity:
+            return 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0
+        values = np.empty(capacity)
+        ranks = np.empty(capacity, dtype=np.intp)
+        with nogil:
+            for k in range(self.missing, size):
+                row = self.order[k]
+                rank = other.ranks[row]
+                if other.missing and rank == 1:
+                    continue
+                values[count] = self.ranks[row]
+                ranks[count] = rank
+                count += 1
+        tied = other.largest - (other.missing > 0) < size - other.missing
+        return _scan(
+            values[:count], ranks[:count], other.largest, ties, 0, count, tied
+        )
+
     def tau_b(self, KendallRanks other not None, alternative, bint continuity):
-        """Compare two aligned complete samples using their stored ranks.
+        """Compare two aligned samples after pairwise deletion.
 
         Args:
             other: Second sample ranked over the same rows.
@@ -862,15 +927,16 @@ cdef class KendallRanks:
             continuity: Correct the asymptotic score toward zero.
 
         Returns:
-            Kendall's tau-b and the tie-adjusted asymptotic p-value.
-            Both are NaN if either sample has fewer than two ranks.
+            Kendall's tau-b, the tie-adjusted asymptotic p-value and
+            the number of jointly observed rows. Both statistics are
+            NaN if either retained sample has fewer than two ranks.
 
         Raises:
             ValueError: If the numbers of rows differ.
             MemoryError: If the working arrays cannot be allocated.
         """
+        cdef _PairStatistics counts = self._complete_counts(other)
         statistics, _ = _inference(
-            self._counts(other, False), "asymptotic", alternative,
-            continuity, False,
+            counts, "asymptotic", alternative, continuity, False
         )
-        return statistics[:2]
+        return statistics[0], statistics[1], counts[9]

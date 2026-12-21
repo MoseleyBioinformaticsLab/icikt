@@ -346,6 +346,20 @@ class _Comparisons:
         return self.mask
 
 
+def _reuse_kendall_orders(missing: NDArray[np.bool_]) -> bool:
+    """Avoid full row permutations when few observations can be reused.
+
+    For tall matrices averaging fewer than two observations per row,
+    sorting the compact pairs usually costs less than keeping two
+    full-length index vectors per sample.
+    """
+    features = missing.shape[1]
+    return (
+        features < _defaults.KENDALL_SPARSE_MIN_ROWS
+        or missing.size - np.count_nonzero(missing) >= 2 * features
+    )
+
+
 def _compare(
     x: _Vector | _validation.LabeledMatrix,
     y: _Vector | None,
@@ -391,14 +405,15 @@ def _compare(
     )
     has_missing = missing.any()
     pairwise = policy == "pairwise.complete.obs" and has_missing
+    reuse_orders = True
     filtering_start = None
     if pairwise and method == "kendall":
         filtering_start = perf_counter()
-        if not missing[0].all() and np.array_equal(
-            missing, np.broadcast_to(missing[0], missing.shape)
-        ):
+        if np.array_equal(missing, np.broadcast_to(missing[0], missing.shape)):
             pairwise = False
             policy = "complete.obs"
+        else:
+            reuse_orders = _reuse_kendall_orders(missing)
     if has_missing and not pairwise:
         if policy == "complete.obs":
             if isinstance(columns, tuple):
@@ -436,9 +451,17 @@ def _compare(
     kendall_ranks = None
     if method == "spearman" and features >= 3 and pairs.count > 1:
         ranks = _spearman.rank_cache(size, pairs, missing if pairwise else None)
-    elif method == "kendall" and not pairwise and size:
+    elif (
+        method == "kendall"
+        and size
+        and features <= _kendall.MAX_RANK_SIZE
+        and reuse_orders
+    ):
         start = perf_counter()
-        kendall_ranks = [_kendall.KendallRanks(column) for column in columns]
+        kendall_ranks = [
+            _kendall.KendallRanks(column, allow_missing=pairwise)
+            for column in columns
+        ]
         result.run_time += perf_counter() - start
     offset = 0
     for first, second in pairs.batches(_defaults.PAIR_BATCH_SIZE):
@@ -463,9 +486,10 @@ def _compare(
         start = perf_counter()
         for index, (i, j) in enumerate(zip(first, second, strict=True)):
             if kendall_ranks is not None:
-                n_values[index] = features
-                coefficient[index], pvalue[index] = kendall_ranks[i].tau_b(
-                    kendall_ranks[j], alternative, continuity
+                coefficient[index], pvalue[index], n_values[index] = (
+                    kendall_ranks[i].tau_b(
+                        kendall_ranks[j], alternative, continuity
+                    )
                 )
                 continue
             a, b = columns[i], columns[j]
@@ -488,7 +512,7 @@ def _compare(
                 )
             elif i == j:
                 diagonal = _kendall.KendallRanks(a)
-                coefficient[index], pvalue[index] = diagonal.tau_b(
+                coefficient[index], pvalue[index], _ = diagonal.tau_b(
                     diagonal, alternative, continuity
                 )
                 del diagonal

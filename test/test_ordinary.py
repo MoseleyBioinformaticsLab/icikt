@@ -276,6 +276,85 @@ def test_kendall_distinct_pairwise_subsets() -> None:
     np.testing.assert_array_equal(result.tau, [1, 1, 1, 1, 1, 1])
 
 
+def test_kendall_pairwise_ties_across_batches(monkeypatch) -> None:
+    """Deleting different rows changes both marginal and joint tie groups."""
+    data = np.array(
+        [
+            [1, 1, 3, np.nan],
+            [1, 1, np.nan, 4],
+            [1, 2, 3, 4],
+            [2, np.nan, 1, 4],
+            [np.nan, 2, 3, 2],
+            [3, 1, 0, 1],
+            [4, 4, 2, 1],
+        ]
+    )[::-1]
+    data.flags.writeable = False
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 2)
+    with mock.patch.object(
+        _kendall, "KendallRanks", wraps=_kendall.KendallRanks
+    ) as rank:
+        result = icikt.kt_fast(
+            data, use="pairwise", alternative="less", continuity=True
+        )
+    assert rank.call_count == data.shape[1]
+    for i, j in zip(*np.triu_indices(4), strict=True):
+        x, y = data[:, i], data[:, j]
+        keep = ~(np.isnan(x) | np.isnan(y))
+        expected = icikt.ici_kt(
+            x[keep],
+            y[keep],
+            method="asymptotic",
+            alternative="less",
+            continuity=True,
+        )
+        assert result.n_values[i, j] == keep.sum()
+        assert result.tau[i, j] == expected.tau
+        assert result.pvalue[i, j] == expected.pvalue
+
+
+def test_kendall_pairwise_rank_limit(monkeypatch) -> None:
+    """Apply the pair count limit after filtering an oversized column."""
+    monkeypatch.setattr(_kendall, "MAX_RANK_SIZE", 3)
+    data = np.array([[np.nan, 2], [1, 1], [2, 0], [3, np.nan]])
+    with mock.patch.object(_kendall, "tau_b", wraps=_kendall.tau_b) as direct:
+        result = icikt.kt_fast(data, use="pairwise")
+    assert direct.call_count == 1
+    assert direct.call_args.args[0].size == 2
+    assert result.n_values[0, 1] == 2
+    assert result.tau[0, 1] == -1
+
+
+def test_sparse_kendall_order_reuse(monkeypatch) -> None:
+    """Use compact pairs below two observed samples per row on average."""
+    data = np.array(
+        [[1, 1, np.nan], [2, np.nan, 2], [np.nan, 2, 3], [3, 3, np.nan]]
+    )
+    monkeypatch.setattr(_defaults, "KENDALL_SPARSE_MIN_ROWS", 4)
+    with mock.patch.object(_kendall, "tau_b", wraps=_kendall.tau_b) as direct:
+        icikt.kt_fast(data, use="pairwise")
+        direct.assert_not_called()
+        data[1, 2] = np.nan
+        compact = icikt.kt_fast(data, use="pairwise")
+        assert direct.call_count == 3
+    monkeypatch.setattr(_defaults, "KENDALL_SPARSE_MIN_ROWS", 5)
+    cached = icikt.kt_fast(data, use="pairwise")
+    for name in ("tau", "pvalue", "n_values"):
+        np.testing.assert_array_equal(
+            getattr(cached, name), getattr(compact, name)
+        )
+
+
+def test_all_missing_kendall_pairwise() -> None:
+    """A shared empty subset needs no sorting, even for the diagonal."""
+    with mock.patch.object(_kendall, "KendallRanks") as rank:
+        result = icikt.kt_fast(np.full((4, 3), np.nan), use="pairwise")
+    rank.assert_not_called()
+    assert np.isnan(result.tau).all()
+    assert np.isnan(result.pvalue).all()
+    assert not result.n_values.any()
+
+
 def test_sparse_pairs() -> None:
     """Keep valid pairs even when no row is complete across all samples."""
     data = pd.DataFrame(

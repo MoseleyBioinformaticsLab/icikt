@@ -431,6 +431,23 @@ def test_kendall_rank_inputs() -> None:
     other = _discordance.KendallRanks(np.zeros(1))
     with pytest.raises(ValueError, match="same length"):
         ranks.tau_b(other, "two-sided", False)
+    missing = _discordance.KendallRanks(np.array([np.nan]), allow_missing=True)
+    with pytest.raises(ValueError, match="same length"):
+        ranks.tau_b(missing, "two-sided", False)
+
+
+def test_pairwise_rank_subsets() -> None:
+    """Match independent complete-case sorts for every pair of short vectors."""
+    vectors = np.array(list(itertools.product([np.nan, -np.inf, 1], repeat=3)))
+    ranks = [_discordance.KendallRanks(x, allow_missing=True) for x in vectors]
+    for i, j in itertools.product(range(len(vectors)), repeat=2):
+        x, y = vectors[i], vectors[j]
+        keep = ~(np.isnan(x) | np.isnan(y))
+        expected, _ = _discordance.tau_b(
+            x[keep], y[keep], "asymptotic", "greater", True, False
+        )
+        actual = ranks[i].tau_b(ranks[j], "greater", True)
+        np.testing.assert_equal(actual, (*expected[:2], keep.sum()))
 
 
 @pytest.mark.parametrize("local", [False, True])

@@ -952,6 +952,17 @@ Changed
   traced allocations per worker rose from 1.53 MB to 13.46 MB.
   For 20 features and four samples, median call time in global mode
   rose from 200 ms to 227 ms and from 192 ms to 199 ms on a repeat.
+- Reused sample sort orders in ``kt_fast()`` when pairwise deletion
+  retains different rows for each comparison. The Cython scan skips
+  missing observations and rebuilds tie counts on each retained subset.
+  Matrices with at least 16,384 rows and fewer than two observations
+  per row on average still use direct filtering for different subsets.
+  With 6,887 features, 12 samples and 20% of entries missing independently,
+  median call time fell from 30.65 ms to 12.78 ms and peak traced
+  allocations rose from 0.46 MB to 1.61 MB. On ``yeast_missing`` with
+  zeros treated as missing, time fell from 3.08 s to 1.00 s and the
+  peak rose from 1.55 MB to 11.92 MB. With 20 complete features and
+  64 samples, median time rose from 7.27 ms to 7.62 ms.
 
 Removed
 ~~~~~~~
