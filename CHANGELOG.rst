@@ -603,6 +603,19 @@ Added
   Verified both launchers against the Python API on ``missing_dataset``
   and checked counts and fractions for 18,528 pairs across two batches
   against an independent NumPy calculation.
+- Added ``icikt rank-order`` to run ``rank_order_data()`` within each
+  sample class. Tables retain the original feature and sample positions,
+  missing counts and median ranks in display order. Empty classes keep
+  their sample headers. ``--output`` writes a class index and numbered
+  CSV files in order of first appearance. Rank exports preserve existing
+  files and remove newly created files if a write fails.
+- Shared ``--samples`` parsing between ``rank-order`` and ``left-censor``.
+  Checked both CLI entry points against the Python API with default and
+  custom markers, interleaved classes, ties and all-missing features.
+  With numeric class labels for ``yeast_missing``, both launchers
+  matched the API's ordered values and feature statistics for all
+  6,880 retained genes in the SNF2 deletion strain and 6,881 in the
+  wild type. Both also reproduced the left-censoring results.
 
 Changed
 ~~~~~~~

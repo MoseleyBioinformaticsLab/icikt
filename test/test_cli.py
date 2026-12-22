@@ -36,6 +36,7 @@
 #
 from concurrent import futures
 from concurrent.futures.process import BrokenProcessPool
+import csv
 import inspect
 import json
 import pathlib
@@ -123,6 +124,7 @@ def test_import_cli() -> None:
         (("ici-kendalltau",), "--nprocess", "--samples"),
         (("correlate",), "--use", "--nprocess"),
         (("pairwise-completeness",), "--include", "--method"),
+        (("rank-order",), "--samples", "--include"),
         (("left-censor",), "--samples", "--nprocess"),
     ],
 )
@@ -155,6 +157,7 @@ def test_required_command(entry) -> None:
         ("ici-kendalltau", "input.csv", "--check-timing", "--output=run-"),
         ("correlate", "input.csv", "--mode=local"),
         ("pairwise-completeness", "input.csv", "--use=pairwise"),
+        ("rank-order", "input.csv", "--include=0"),
         ("left-censor", "input.csv", "--mode", "local"),
         ("left-censor", "input.csv", "--sam", "classes.csv"),
     ],
@@ -526,18 +529,122 @@ def test_tsv_output(
         np.testing.assert_allclose(actual, matrix, err_msg=suffix)
 
 
+def test_rank_order_stdout(entry, tmp_path) -> None:
+    """Keep row statistics and column positions aligned after both sorts."""
+    path = tmp_path / "data.csv"
+    path.write_text("4,0\n4,nan\n2,1\n1,2\n", encoding="utf-8")
+    result = _run_cli(entry, "rank-order", str(path))
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert result.stdout == (
+        "class,A\n"
+        "feature,n_na,median_rank,1,0\n"
+        "1,1,2.75,nan,4.0\n"
+        "2,0,2.5,1.0,2.0\n"
+        "3,0,2.5,2.0,1.0\n"
+        "0,1,2.25,nan,4.0\n"
+    )
+
+
+def test_rank_order_csv(entry, tmp_path) -> None:
+    """Preserve interleaved classes, filtered features and empty tables."""
+    data = np.array(
+        [[1, -9, 9, -9], [4, 7, -9, np.nan], [3, -9, 0, -9], [-9, 5, -9, -9]]
+    )
+    labels = np.array([8, 3, 8, 5])
+    path = tmp_path / "data.tsv"
+    samples = tmp_path / "class labels.csv"
+    np.savetxt(path, data, delimiter="\t")
+    np.savetxt(samples, labels, fmt="%d")
+    result = _run_cli(
+        entry,
+        "rank-order",
+        str(path),
+        "--data-format=tsv",
+        "--replace=-9",
+        "--samples",
+        str(samples),
+        "--output",
+        str(tmp_path / "run,"),
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == result.stderr == ""
+    groups = icikt.rank_order_data(data, global_na=(-9,), sample_classes=labels)
+    with (tmp_path / "run,classes.csv").open(
+        encoding="utf-8", newline=""
+    ) as stream:
+        index = list(csv.DictReader(stream))
+    assert [float(row["class"]) for row in index] == list(groups)
+    for number, row in enumerate(index, start=1):
+        assert row["file"] == f"run,ordered-{number}.csv"
+        group = groups[float(row["class"])]
+        with (tmp_path / row["file"]).open(
+            encoding="utf-8", newline=""
+        ) as stream:
+            header, *rows = csv.reader(stream)
+        assert header[:3] == ["feature", "n_na", "median_rank"]
+        assert list(map(int, header[3:])) == [
+            group.samples[i] for i in group.column_order
+        ]
+        for values, i, ordered in zip(
+            rows, group.row_order, group.ordered, strict=True
+        ):
+            assert int(values[0]) == group.features[i]
+            assert int(values[1]) == group.n_na[i]
+            assert float(values[2]) == group.median_rank[i]
+            np.testing.assert_array_equal(
+                np.array(values[3:], dtype=float), ordered
+            )
+
+
+@pytest.mark.parametrize("existing", ["classes.csv", "ordered-2.csv"])
+def test_rank_order_collision(tmp_path, capsys, existing) -> None:
+    """A failed export must preserve existing files and remove partial ones."""
+    data = tmp_path / "data.csv"
+    data.write_text("1,2\n3,4\n", encoding="utf-8")
+    samples = tmp_path / f"run-{existing}"
+    samples.write_text("2,1\n", encoding="utf-8")
+    stderr = _main_error(
+        capsys,
+        "rank-order",
+        str(data),
+        "--samples",
+        str(samples),
+        "--output",
+        str(tmp_path / "run-"),
+    )
+    assert str(samples) in stderr
+    assert list(tmp_path.glob("run-*")) == [samples]
+    assert samples.read_text(encoding="utf-8") == "2,1\n"
+
+
 @pytest.mark.parametrize(
-    "options, successes, trials, p_value",
+    "options, kwargs, successes, trials, p_value",
     [
-        pytest.param((), 2, 2, 0.25, id="default-markers"),
-        pytest.param(("--replace=-99",), 1, 2, 0.75, id="custom-marker"),
-        pytest.param(("--replace=None",), 1, 1, 0.5, id="markers-disabled"),
+        pytest.param((), {}, 2, 2, 0.25, id="default-markers"),
+        pytest.param(
+            ("--replace=-99",),
+            {"global_na": (-99,)},
+            1,
+            2,
+            0.75,
+            id="custom-marker",
+        ),
+        pytest.param(
+            ("--replace=None",),
+            {"global_na": ()},
+            1,
+            1,
+            0.5,
+            id="markers-disabled",
+        ),
     ],
 )
 def test_left_censor_stdout(
     entry,
     tmp_path: pathlib.Path,
     options: tuple[str, ...],
+    kwargs: dict[str, tuple[int, ...]],
     successes: int,
     trials: int,
     p_value: float,
@@ -551,6 +658,10 @@ def test_left_censor_stdout(
     assert f"trials={trials}," in result.stdout
     assert f"successes={successes}," in result.stdout
     assert f"pvalue={p_value}," in result.stdout
+    expected = icikt.test_left_censorship(
+        np.loadtxt(data, delimiter=","), **kwargs
+    )
+    assert result.stdout == f"{expected}\n"
 
 
 @pytest.mark.parametrize(
@@ -571,6 +682,7 @@ def test_left_censor_stdout(
         ("correlate", "include", "999"),
         ("pairwise-completeness", "include", "999"),
         ("pairwise-completeness", "replace", "nan,invalid"),
+        ("rank-order", "replace", "nan,invalid"),
         ("left-censor", "data-format", "bad-value"),
         ("left-censor", "replace", "nan,,0"),
     ],
@@ -611,6 +723,11 @@ def test_sample_class_order(entry, tmp_path: pathlib.Path, labels: str) -> None:
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     assert "trials=1, successes=1, pvalue=0.5," in result.stdout
+    expected = icikt.test_left_censorship(
+        np.loadtxt(data, delimiter=","),
+        sample_classes=np.array([1.0, 1.0, 2.0, 2.0]),
+    )
+    assert result.stdout == f"{expected}\n"
 
 
 @pytest.mark.parametrize(

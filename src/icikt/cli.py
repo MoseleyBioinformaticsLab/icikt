@@ -38,10 +38,13 @@
 
 import argparse
 from collections.abc import Mapping
+import contextlib
+import csv
 import dataclasses
 import json
+import pathlib
 import sys
-from typing import get_args, NoReturn
+from typing import get_args, NoReturn, TextIO
 
 import numpy as np
 from numpy.typing import NDArray
@@ -90,6 +93,18 @@ def _add_input_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_sample_classes(parser: argparse.ArgumentParser) -> None:
+    """Group sample columns by a shared class label."""
+    parser.add_argument(
+        "--samples",
+        metavar="FILE",
+        help=(
+            "One headerless CSV row or column of numeric class labels "
+            "in sample order. Omit to group all samples together."
+        ),
+    )
+
+
 def _add_test_arguments(
     parser: argparse.ArgumentParser, continuity_help: str
 ) -> None:
@@ -126,8 +141,8 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="icikt",
         allow_abbrev=False,
         description=(
-            "Compute sample correlations and pairwise completeness "
-            "or test for left censoring."
+            "Compute correlations and completeness, order features and "
+            "samples, or test for left censoring."
         ),
         epilog=_EXIT_STATUS,
     )
@@ -277,6 +292,31 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     completeness.set_defaults(run=_cmd_pairwise_completeness)
 
+    rank = commands.add_parser(
+        "rank-order",
+        allow_abbrev=False,
+        help="Order features and samples within each class.",
+        description=(
+            "Order features by decreasing median rank and samples by "
+            "decreasing missing fraction. Drop features missing throughout "
+            "a class. NaN is always missing."
+        ),
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog=_EXIT_STATUS,
+    )
+    _add_input_arguments(rank)
+    _add_sample_classes(rank)
+    rank.add_argument(
+        "--output",
+        metavar="PREFIX",
+        help=(
+            "Write classes.csv and one numbered ordered matrix per class "
+            "with this prefix. Existing files cause an error. Omit to "
+            "print the tables in class order."
+        ),
+    )
+    rank.set_defaults(run=_cmd_rank_order)
+
     censor = commands.add_parser(
         "left-censor",
         allow_abbrev=False,
@@ -286,14 +326,7 @@ def _build_parser() -> argparse.ArgumentParser:
         epilog=_EXIT_STATUS,
     )
     _add_input_arguments(censor)
-    censor.add_argument(
-        "--samples",
-        metavar="FILE",
-        help=(
-            "One headerless CSV row or column of numeric class labels "
-            "in sample order."
-        ),
-    )
+    _add_sample_classes(censor)
     censor.set_defaults(run=_cmd_left_censor)
     return parser
 
@@ -393,15 +426,63 @@ def _write_matrices(
             np.savetxt(prefix + suffix, matrix, delimiter=",", fmt=fmt)
 
 
+def _sample_classes(path: str | None) -> NDArray[np.float64] | None:
+    """Read one numeric label per sample, preserving column order."""
+    if path is None:
+        return None
+    return np.loadtxt(path, delimiter=",", ndmin=1)
+
+
+def _write_rank_table(stream: TextIO, group: icikt.RankOrderResult) -> None:
+    """Align input labels and feature statistics with the ordered values."""
+    writer = csv.writer(stream, lineterminator="\n")
+    samples = (group.samples[i] for i in group.column_order)
+    writer.writerow(("feature", "n_na", "median_rank", *samples))
+    for i, row in zip(group.row_order, group.ordered, strict=True):
+        writer.writerow(
+            (group.features[i], group.n_na[i], group.median_rank[i], *row)
+        )
+
+
+def _cmd_rank_order(
+    args: argparse.Namespace, data: NDArray[np.float64]
+) -> None:
+    """Write a labeled table for each class in first-appearance order."""
+    groups = icikt.rank_order_data(
+        data,
+        global_na=args.replace,
+        sample_classes=_sample_classes(args.samples),
+    )
+    if args.output is None:
+        writer = csv.writer(sys.stdout, lineterminator="\n")
+        for label, group in groups.items():
+            writer.writerow(("class", label))
+            _write_rank_table(sys.stdout, group)
+        return
+
+    index = pathlib.Path(f"{args.output}classes.csv")
+    with contextlib.ExitStack() as cleanup:
+        with index.open("x", encoding="utf-8", newline="") as stream:
+            cleanup.callback(index.unlink, missing_ok=True)
+            writer = csv.writer(stream, lineterminator="\n")
+            writer.writerow(("class", "file"))
+            for number, (label, group) in enumerate(groups.items(), start=1):
+                path = pathlib.Path(f"{args.output}ordered-{number}.csv")
+                with path.open("x", encoding="utf-8", newline="") as table:
+                    cleanup.callback(path.unlink, missing_ok=True)
+                    _write_rank_table(table, group)
+                writer.writerow((label, path.name))
+        cleanup.pop_all()
+
+
 def _cmd_left_censor(
     args: argparse.Namespace, data: NDArray[np.float64]
 ) -> None:
     """Read optional sample classes and print the censoring test result."""
-    samples = None
-    if args.samples is not None:
-        samples = np.loadtxt(args.samples, delimiter=",", ndmin=1)
     result = icikt.test_left_censorship(
-        data, global_na=args.replace, sample_classes=samples
+        data,
+        global_na=args.replace,
+        sample_classes=_sample_classes(args.samples),
     )
     sys.stdout.write(f"{result}\n")
 

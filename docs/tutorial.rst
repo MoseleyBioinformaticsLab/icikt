@@ -117,9 +117,30 @@ fractions. A zero in ``check-compared.csv`` marks a skipped pair, whose
 other entries are also zero. Omit ``--output`` to print the three
 matrices in this order.
 
-To test for left censoring within sample classes, supply one row or
-column of numeric labels in sample order. Omit ``--samples`` to test all
-samples together.
+Both ``rank-order`` and ``left-censor`` accept a headerless CSV file with
+one row or column of numeric class labels in sample order. Omit
+``--samples`` to treat all samples as one class.
+
+To inspect missingness patterns, order the features by decreasing
+median rank and the samples by decreasing missing fraction within
+each class. Features missing throughout a class drop out of its table.
+
+.. code:: bash
+
+    icikt rank-order data.csv --samples classes.csv --output=rank-
+
+``rank-classes.csv`` maps each class to its table, starting with
+``rank-ordered-1.csv`` for the first class in the input. The first three
+columns give the original feature position, missing count (``n_na``),
+and median rank. The remaining columns contain the observed values
+or ``nan``, with original sample positions as headers. Positions start
+at zero. A class with no observed values retains its header.
+
+Choose a fresh prefix for each rank export. The command refuses to
+overwrite existing files. Omit ``--output`` to print each class label
+followed by its table.
+
+To test for left censoring with the same classes, run
 
 .. code:: bash
 
