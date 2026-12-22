@@ -81,8 +81,7 @@ also runs with the minimum supported version of NumPy.
      - ✓
      - ✓
      - ✓
-     - | ``docopt>=0.6.2,<0.7``
-       | ``numpy>=2.0,<3.0``
+     - ``numpy>=2.0,<3.0``
    * - | Source build
        | Compiled extensions
      - ✓
@@ -178,11 +177,13 @@ correlation matrix, including both directions of each pair.
 returns ``rows``, ``columns``, and ``cor``. It mirrors one-sided pairs
 by default. Pass ``is_square=False`` to keep the two axes independent.
 
-Running through command line :
+Run either analysis with ``icikt`` or ``python -m icikt`` on a headerless
+TSV file.
 
 .. code:: bash
 
-        icikt iciktArray /path/to/file.tsv --data-format=tsv --replace=None
+        icikt ici-kendalltau data.tsv --data-format=tsv --replace=None
+        icikt left-censor data.tsv --data-format=tsv
 
 Running through python script :
 

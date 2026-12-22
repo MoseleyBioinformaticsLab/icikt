@@ -1,0 +1,272 @@
+# A modified Clear BSD License
+#
+# Copyright (c) 2021, Praneeth S. Bhatt, Robert M. Flight, Hunter N.B. Moseley
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted (subject to the limitations in the disclaimer
+# below) provided that the following conditions are met:
+#
+# * Redistributions of source code must retain the above copyright notice, this
+#   list of conditions and the following disclaimer.
+#
+# * Redistributions in binary form must reproduce the above copyright notice,
+#   this list of conditions and the following disclaimer in the documentation
+#   and/or other materials provided with the distribution.
+#
+# * Neither the name of the copyright holder nor the names of its contributors
+#   may be used to endorse or promote products derived from this software
+#   without specific prior written permission.
+#
+# * If the source code is used in a published work, then proper citation of the
+#   source code must be included with the published work.
+#
+# NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED BY
+# THIS LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+# CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+# LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+# PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+# CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+# EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+# PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+# BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+# IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+#
+"""Parse command-line arguments and run icikt analyses."""
+
+import argparse
+import sys
+from typing import get_args, NoReturn
+
+import numpy as np
+from numpy.typing import NDArray
+
+import icikt
+from icikt import _defaults
+from icikt import _validation
+
+_EXIT_STATUS = (
+    "Exit status is 0 on success and 1 for usage, input, analysis, "
+    "or output errors."
+)
+
+
+class _Parser(argparse.ArgumentParser):
+    """Preserve icikt's exit status for invalid command lines."""
+
+    def error(self, message: str) -> NoReturn:
+        """Print usage and the reason for rejecting the arguments."""
+        self.print_usage(sys.stderr)
+        self.exit(1, f"{self.prog}: error: {message}\n")
+
+
+def _add_input_arguments(parser: argparse.ArgumentParser) -> None:
+    """Add the shared matrix and missing-value options."""
+    parser.add_argument(
+        "data",
+        metavar="FILE",
+        help="Headerless matrix with features in rows and samples in columns.",
+    )
+    parser.add_argument(
+        "--data-format",
+        choices=("csv", "tsv"),
+        default=_defaults.DATA_FORMAT,
+        help="Input file format.",
+    )
+    parser.add_argument(
+        "--replace",
+        default=",".join(map(str, _defaults.MISSING_MARKERS)),
+        metavar="MARKERS",
+        help=(
+            "Comma-separated missing markers. Use None or --replace= "
+            "to disable replacement."
+        ),
+    )
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    """Build the command hierarchy without reading the process arguments."""
+    parser = _Parser(
+        prog="icikt",
+        allow_abbrev=False,
+        description="Compute sample correlations or test for left censoring.",
+        epilog=_EXIT_STATUS,
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {icikt.__version__}"
+    )
+    commands = parser.add_subparsers(
+        dest="command", metavar="<command>", required=True
+    )
+    matrix = commands.add_parser(
+        "ici-kendalltau",
+        allow_abbrev=False,
+        help="Compute ICI Kendall correlations.",
+        description="Compute ICI Kendall correlations between sample columns.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog=_EXIT_STATUS,
+    )
+    _add_input_arguments(matrix)
+    matrix.add_argument(
+        "--mode",
+        choices=get_args(_validation.Perspective),
+        default=_defaults.MATRIX_PERSPECTIVE,
+        help="Keep jointly missing features (global) or drop them (local).",
+    )
+    matrix.add_argument(
+        "--scale",
+        metavar="{True,False}",
+        default=_defaults.SCALE_MAX,
+        help="Scale by the largest maximum tau.",
+    )
+    matrix.add_argument(
+        "--diag",
+        metavar="{True,False}",
+        default=_defaults.RELATIVE_DIAGONAL,
+        help="Show relative sample completeness on the diagonal.",
+    )
+    matrix.add_argument(
+        "--include",
+        metavar="INDEX",
+        help=(
+            "Compare only pairs involving this zero-based column. "
+            "Negative indices count from the end."
+        ),
+    )
+    matrix.add_argument(
+        "--nprocess",
+        metavar="N",
+        default=_defaults.WORKERS,
+        help=(
+            "Maximum workers or all for every CPU. "
+            f"Up to {_defaults.WINDOWS_MAX_WORKERS} on Windows. "
+            "One worker or one chunk runs in the calling process."
+        ),
+    )
+    matrix.add_argument(
+        "--chunk",
+        metavar="SIZE",
+        default=_defaults.CHUNK_SIZE,
+        help=(
+            "Maximum pairs per task or auto for about "
+            f"{_defaults.TASKS_PER_WORKER} tasks per worker per batch."
+        ),
+    )
+    matrix.add_argument(
+        "--output",
+        metavar="PREFIX",
+        help="Write four CSV matrices with this prefix. Omit to print them.",
+    )
+    matrix.set_defaults(run=_cmd_ici_kendalltau)
+
+    censor = commands.add_parser(
+        "left-censor",
+        allow_abbrev=False,
+        help="Test for left censoring.",
+        description="Test for left censoring across samples or within classes.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog=_EXIT_STATUS,
+    )
+    _add_input_arguments(censor)
+    censor.add_argument(
+        "--samples",
+        metavar="FILE",
+        help=(
+            "One headerless CSV row or column of numeric class labels "
+            "in sample order."
+        ),
+    )
+    censor.set_defaults(run=_cmd_left_censor)
+    return parser
+
+
+def _cmd_ici_kendalltau(
+    args: argparse.Namespace, data: NDArray[np.float64]
+) -> None:
+    """Compute the four correlation matrices and write them in order."""
+    selection = args.include
+    if selection is not None:
+        selection = _validation.column_index(
+            selection, data.shape[1], name="--include", parse_text=True
+        )
+    result = icikt.ici_kendalltau(
+        data,
+        global_na=args.replace,
+        perspective=args.mode,
+        scale_max=args.scale,
+        diag_good=args.diag,
+        include_only=selection,
+        workers=args.nprocess,
+        chunk_size=args.chunk,
+    )
+    matrices = {
+        "outArray.csv": result.cor,
+        "corrArray.csv": result.raw,
+        "pValArray.csv": result.pvalue,
+        "tMaxArray.csv": result.tau_max,
+    }
+    if args.output is None:
+        sys.stdout.write("\n\n".join(map(str, matrices.values())) + "\n")
+    else:
+        for suffix, matrix in matrices.items():
+            np.savetxt(args.output + suffix, matrix, delimiter=",")
+
+
+def _cmd_left_censor(
+    args: argparse.Namespace, data: NDArray[np.float64]
+) -> None:
+    """Read optional sample classes and print the censoring test result."""
+    samples = None
+    if args.samples is not None:
+        samples = np.loadtxt(args.samples, delimiter=",", ndmin=1)
+    result = icikt.test_left_censorship(
+        data, global_na=args.replace, sample_classes=samples
+    )
+    sys.stdout.write(f"{result}\n")
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Run a single analysis from either command-line entry point.
+
+    Args:
+        argv: Arguments after the program name. Omit to use sys.argv[1:].
+
+    Raises:
+        SystemExit: With status 0 for help or version and 1 on failure.
+    """
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    try:
+        args.replace = _validation.missing_markers(
+            args.replace, parse_text=True
+        )
+        if args.command == "ici-kendalltau":
+            args.scale = _validation.boolean_option(
+                args.scale, name="--scale", parse_text=True
+            )
+            args.diag = _validation.boolean_option(
+                args.diag, name="--diag", parse_text=True
+            )
+            args.chunk = _validation.count_or_keyword(
+                args.chunk, "auto", name="--chunk", parse_text=True
+            )
+            args.nprocess = _validation.count_or_keyword(
+                args.nprocess, "all", name="--nprocess", parse_text=True
+            )
+    except ValueError as exc:
+        parser.error(str(exc))
+
+    try:
+        data = np.genfromtxt(
+            args.data,
+            delimiter="\t" if args.data_format == "tsv" else ",",
+            ndmin=2,
+        )
+        args.run(args, data)
+    except Exception as exc:
+        source = args.data
+        if getattr(args, "samples", None) is not None:
+            source += f" with --samples {args.samples}"
+        parser.exit(1, f"icikt {args.command} failed for {source}. {exc}\n")

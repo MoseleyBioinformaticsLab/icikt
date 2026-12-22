@@ -7,6 +7,22 @@ Unreleased
 Breaking changes
 ~~~~~~~~~~~~~~~~
 
+- Renamed the ``iciktArray`` and ``leftCensor`` commands to
+  ``ici-kendalltau`` and ``left-censor``. The old names are no longer accepted.
+  Keep the existing options and use their full names. Scripts that
+  parse ``icikt --version`` should read the version after the program
+  name, as in ``icikt 2.0.0``.
+
+  .. code:: bash
+
+     # 1.x
+     icikt iciktArray data.csv --mode=local
+     icikt leftCensor data.csv --samples=classes.csv
+
+     # 2.0
+     icikt ici-kendalltau data.csv --mode=local
+     icikt left-censor data.csv --samples=classes.csv
+
 - Removed ``icikt()``, ``iciktArray()``, and ``leftCensorTest()`` in
   favor of ``ici_kt()``, ``ici_kendalltau()``, and ``test_left_censorship()``.
   Pass options by name and rename the keywords: ``globalNA`` to ``global_na``,
@@ -60,7 +76,7 @@ Breaking changes
   ``raw`` diagonal holds the same relative observed counts as the output
   diagonal, even when scaling is enabled, and the ``tau_max`` diagonal is
   one. Both used to be zero, except that the raw diagonal held the
-  relative counts when scaling was disabled. ``icikt iciktArray`` writes
+  relative counts when scaling was disabled. ``icikt ici-kendalltau`` writes
   the new diagonals to ``corrArray.csv`` and ``tMaxArray.csv``. To compute
   actual self-comparisons, pass ``diag_good=False``, or ``--diag=False``
   on the command line. To use only computed values, select entries where
@@ -130,7 +146,7 @@ Breaking changes
   missing values. Pass a one-dimensional NumPy array to ``sampleClasses``
   or one headerless CSV row or column of numeric labels to ``--samples``.
   The CLI now identifies the class file when labels fail validation.
-- ``icikt iciktArray --nprocess`` now rejects values other than positive
+- ``icikt ici-kendalltau --nprocess`` now rejects values other than positive
   integers and ``all`` and exits with status 1. It previously warned and
   used one worker.
 - Removed ``icikt.utility.setupMissingMatrix()`` and
@@ -177,7 +193,7 @@ Breaking changes
      from icikt import ici_kt as pair_correlation
 
 - In the global perspective, the default for ``ici_kendalltau()`` and
-  ``icikt iciktArray``, values matching ``global_na`` are now missing in
+  ``icikt ici-kendalltau``, values matching ``global_na`` are now missing in
   each comparison, as in R and the local perspective. Previously they
   were excluded only from the diagonal counts and compared as ordinary
   values. With the default markers, ``[0, -2, 4, 6]`` against
@@ -206,7 +222,7 @@ Breaking changes
   returned NaN with later versions. R returns NULL for complete data and
   fails in ``binom.test()`` otherwise. For the proportion and its
   confidence interval, install SciPy and pass it the counts.
-  ``icikt leftCensor`` prints the new result.
+  ``icikt left-censor`` prints the new result.
 
   .. code:: python
 
@@ -550,6 +566,10 @@ Added
 Changed
 ~~~~~~~
 
+- Replaced ``docopt`` with the standard library's ``argparse`` and removed
+  the dependency. NumPy is now the only runtime requirement. Each
+  subcommand has its own help, defaults, and validation. The parser
+  rejects abbreviated options and options for another command.
 - Resolved explicit pairs to column positions before starting workers.
   Each unordered pair is now compared once in full matrix order, even
   when repeated, reversed, or specified using negative indices. Explicit
@@ -1175,6 +1195,13 @@ Removed
 Fixed
 ~~~~~
 
+- Fixed ``python -m icikt`` exiting without running the requested command.
+  It now shares the installed ``icikt`` entry point. Importing either
+  module leaves the process arguments and output streams alone.
+  Verified help, version, standard output and error, saved matrices,
+  invalid class files, worker failures, and failed writes. Both entry
+  points return 0 on success and 1 for usage, input, analysis, or
+  output errors.
 - Both CLI commands now report missing input files by path and exit
   with status 1. Fixed a ``KeyError`` when the ``--samples`` file was missing.
   Invalid option messages identify the option and rejected value, including

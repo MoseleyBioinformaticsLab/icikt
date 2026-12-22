@@ -34,6 +34,8 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
+from concurrent import futures
+from concurrent.futures.process import BrokenProcessPool
 import inspect
 import pathlib
 import shutil
@@ -46,25 +48,46 @@ from numpy.typing import NDArray
 import pytest
 
 import icikt
-from icikt import __main__ as cli
+from icikt import cli
 
 
-def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
-    """Capture the exit status and both streams from the installed command."""
+@pytest.fixture(params=["script", "module"])
+def entry(request: pytest.FixtureRequest) -> tuple[str, ...]:
+    """Exercise both ways to start the installed package."""
+    if request.param == "module":
+        return sys.executable, "-m", "icikt"
     executable = shutil.which("icikt")
     assert executable is not None
+    return (executable,)
+
+
+def _run_cli(
+    entry: tuple[str, ...], *args: str
+) -> subprocess.CompletedProcess[str]:
+    """Capture the exit status and both output streams."""
     return subprocess.run(
-        [executable, *args], capture_output=True, text=True, check=False
+        [*entry, *args], capture_output=True, text=True, check=False
     )
 
 
-def _cli_error(*args: str) -> str:
-    """Run the installed command and return its error message."""
-    result = _run_cli(*args)
+def _cli_error(entry: tuple[str, ...], *args: str) -> str:
+    """Require one failed command with no partial results or traceback."""
+    result = _run_cli(entry, *args)
     assert result.returncode == 1
     assert result.stdout == ""
     assert "Traceback" not in result.stderr
     return result.stderr
+
+
+def _main_error(capsys: pytest.CaptureFixture[str], *args: str) -> str:
+    """Check failures in the shared entry point without a subprocess."""
+    with pytest.raises(SystemExit) as error:
+        cli.main(list(args))
+    assert error.value.code == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "Traceback" not in output.err
+    return output.err
 
 
 def _identity_result(size: int) -> icikt.ICIKendallTauResult:
@@ -83,11 +106,63 @@ def _identity_result(size: int) -> icikt.ICIKendallTauResult:
     )
 
 
-def test_cli_version() -> None:
-    """The installed command prints only the package version."""
-    result = _run_cli("--version")
+def test_import_cli() -> None:
+    """Importing either entry point must not parse arguments or produce output."""
+    result = _run_cli(
+        (sys.executable, "-c", "import icikt.cli, icikt.__main__"), "--version"
+    )
     assert result.returncode == 0, result.stderr
-    assert result.stdout == f"{icikt.__version__}\n"
+    assert result.stdout == result.stderr == ""
+
+
+@pytest.mark.parametrize(
+    "command, expected, excluded",
+    [
+        ((), "ici-kendalltau", "--samples"),
+        (("ici-kendalltau",), "--nprocess", "--samples"),
+        (("left-censor",), "--samples", "--nprocess"),
+    ],
+)
+def test_help(entry, command, expected, excluded) -> None:
+    """Give each command its own help and document the exit codes."""
+    result = _run_cli(entry, *command, "--help")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert "usage: icikt" in result.stdout
+    assert "Exit status" in result.stdout
+    assert expected in result.stdout
+    assert excluded not in result.stdout
+
+
+def test_required_command(entry) -> None:
+    stderr = _cli_error(entry)
+    assert "usage: icikt" in stderr
+    assert "<command>" in stderr
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("iciktArray", "input.csv"),
+        ("leftCensor", "input.csv"),
+        ("--ver",),
+        ("ici-kendalltau",),
+        ("ici-kendalltau", "input.csv", "--sam", "classes.csv"),
+        ("ici-kendalltau", "input.csv", "--samples", "classes.csv"),
+        ("left-censor", "input.csv", "--mode", "local"),
+        ("left-censor", "input.csv", "--sam", "classes.csv"),
+    ],
+)
+def test_usage_error(args, capsys) -> None:
+    """Reject aliases, abbreviated options, and options from another command."""
+    assert "usage: icikt" in _main_error(capsys, *args)
+
+
+def test_cli_version(entry) -> None:
+    """Report the program name and installed version through both launchers."""
+    result = _run_cli(entry, "--version")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == f"icikt {icikt.__version__}\n"
     assert result.stderr == ""
 
 
@@ -98,31 +173,26 @@ def test_cli_version() -> None:
 )
 def test_matrix_axes(
     tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
     contents: str,
     expected: list[list[int]],
 ) -> None:
     """Preserve the orientation of a single row or column when reading CSV."""
     path = tmp_path / "data.csv"
     path.write_text(contents, encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["icikt", "iciktArray", str(path)])
     with mock.patch.object(
         icikt, "ici_kendalltau", return_value=_identity_result(1)
     ) as run:
-        cli.main()
+        cli.main(["ici-kendalltau", str(path)])
     np.testing.assert_array_equal(run.call_args.args[0], expected)
 
 
-def test_matrix_defaults(
-    sample_csv: pathlib.Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_matrix_defaults(sample_csv: pathlib.Path) -> None:
     """Omitting CLI options must select the same analysis as a Python call."""
     parameters = inspect.signature(icikt.ici_kendalltau).parameters
-    monkeypatch.setattr(sys, "argv", ["icikt", "iciktArray", str(sample_csv)])
     with mock.patch.object(
         icikt, "ici_kendalltau", return_value=_identity_result(2)
     ) as run:
-        cli.main()
+        cli.main(["ici-kendalltau", str(sample_csv)])
 
     options = run.call_args.kwargs
     np.testing.assert_equal(
@@ -166,6 +236,7 @@ def test_matrix_defaults(
     ],
 )
 def test_matrix_stdout(
+    entry,
     tmp_path: pathlib.Path,
     options: tuple[str, ...],
     expected: tuple[NDArray[np.float64], ...],
@@ -173,7 +244,7 @@ def test_matrix_stdout(
     """Dropping the shared marker leaves two perfectly reversed samples."""
     data = tmp_path / "samples.csv"
     data.write_text("-99,-99\n1,3\n2,2\n3,1\n", encoding="utf-8")
-    result = _run_cli("iciktArray", str(data), *options)
+    result = _run_cli(entry, "ici-kendalltau", str(data), *options)
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     assert result.stdout == "\n\n".join(map(str, expected)) + "\n"
@@ -182,13 +253,19 @@ def test_matrix_stdout(
 @pytest.mark.parametrize(
     "options", [(), ("--include=1",)], ids=["all", "one-column"]
 )
-def test_tsv_output(tmp_path: pathlib.Path, options: tuple[str, ...]) -> None:
+def test_tsv_output(
+    entry, tmp_path: pathlib.Path, options: tuple[str, ...]
+) -> None:
     """Read three samples from TSV and verify all four exported matrices."""
     data = tmp_path / "samples.tsv"
     data.write_text("0\t3\t1\n1\t2\t3\n2\t1\t2\n", encoding="utf-8")
     prefix = tmp_path / "run-"
     result = _run_cli(
-        "iciktArray",
+        entry,
+        "ici-kendalltau",
+        "--nprocess",
+        "2",
+        "--chunk=1",
         str(data),
         "--data-format=tsv",
         "--replace=",
@@ -222,6 +299,7 @@ def test_tsv_output(tmp_path: pathlib.Path, options: tuple[str, ...]) -> None:
     ],
 )
 def test_left_censor_stdout(
+    entry,
     tmp_path: pathlib.Path,
     options: tuple[str, ...],
     successes: int,
@@ -231,7 +309,7 @@ def test_left_censor_stdout(
     """NaN always contributes a trial. The value paired with -99 is the median."""
     data = tmp_path / "data.csv"
     data.write_text("nan,1\n0,2\n-99,3\n2,4\n3,5\n", encoding="utf-8")
-    result = _run_cli("leftCensor", str(data), *options)
+    result = _run_cli(entry, "left-censor", str(data), *options)
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     assert f"trials={trials}," in result.stdout
@@ -242,33 +320,37 @@ def test_left_censor_stdout(
 @pytest.mark.parametrize(
     "command, option, value",
     [
-        ("iciktArray", "data-format", "bad-value"),
-        ("iciktArray", "replace", "0,bad-value"),
-        ("iciktArray", "mode", "bad-value"),
-        ("iciktArray", "scale", "false"),
-        ("iciktArray", "diag", "0"),
-        ("iciktArray", "chunk", "bad-value"),
-        ("iciktArray", "include", "1.5"),
-        ("iciktArray", "include", "999"),
-        ("leftCensor", "data-format", "bad-value"),
-        ("leftCensor", "replace", "nan,,0"),
+        ("ici-kendalltau", "data-format", "bad-value"),
+        ("ici-kendalltau", "replace", "0,bad-value"),
+        ("ici-kendalltau", "mode", "bad-value"),
+        ("ici-kendalltau", "scale", "false"),
+        ("ici-kendalltau", "diag", "0"),
+        ("ici-kendalltau", "chunk", "bad-value"),
+        ("ici-kendalltau", "include", "1.5"),
+        ("ici-kendalltau", "include", "999"),
+        ("left-censor", "data-format", "bad-value"),
+        ("left-censor", "replace", "nan,,0"),
     ],
 )
 def test_invalid_option(
-    sample_csv: pathlib.Path, command: str, option: str, value: str
+    capsys, sample_csv: pathlib.Path, command: str, option: str, value: str
 ) -> None:
     """Identify the option and the value that failed validation."""
-    stderr = _cli_error(command, str(sample_csv), f"--{option}={value}")
+    stderr = _main_error(
+        capsys, command, str(sample_csv), f"--{option}={value}"
+    )
     assert f"--{option}" in stderr
     assert value in stderr
 
 
 def test_missing_sample_file(
-    sample_csv: pathlib.Path, tmp_path: pathlib.Path
+    entry, sample_csv: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
     """Report the requested class file even when its path contains spaces."""
     samples = tmp_path / "missing classes.csv"
-    stderr = _cli_error("leftCensor", str(sample_csv), f"--samples={samples}")
+    stderr = _cli_error(
+        entry, "left-censor", str(sample_csv), f"--samples={samples}"
+    )
     assert "--samples" in stderr
     assert str(samples) in stderr
 
@@ -276,13 +358,13 @@ def test_missing_sample_file(
 @pytest.mark.parametrize(
     "labels", ["1,1,2,2\n", "1\n1\n2\n2\n"], ids=["row", "column"]
 )
-def test_sample_class_order(tmp_path: pathlib.Path, labels: str) -> None:
+def test_sample_class_order(entry, tmp_path: pathlib.Path, labels: str) -> None:
     """Read one class per sample in the same order as the data columns."""
     data = tmp_path / "data.csv"
     data.write_text("1,0,8,7\n2,3,2,3\n3,4,3,4\n", encoding="utf-8")
     samples = tmp_path / "classes.csv"
     samples.write_text(labels, encoding="utf-8")
-    result = _run_cli("leftCensor", str(data), f"--samples={samples}")
+    result = _run_cli(entry, "left-censor", str(data), f"--samples={samples}")
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     assert "trials=1, successes=1, pvalue=0.5," in result.stdout
@@ -296,23 +378,17 @@ def test_sample_class_order(tmp_path: pathlib.Path, labels: str) -> None:
 def test_invalid_sample_file(
     tmp_path: pathlib.Path,
     labels: str,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-    capsys: pytest.CaptureFixture[str],
+    entry,
 ) -> None:
     data = tmp_path / "data.csv"
     data.write_text("1,0,8,7\n2,3,2,3\n3,4,3,4\n", encoding="utf-8")
     samples = tmp_path / "classes.csv"
     samples.write_text(labels, encoding="utf-8")
-    monkeypatch.setattr(
-        sys, "argv", ["icikt", "leftCensor", str(data), f"--samples={samples}"]
+    stderr = _cli_error(
+        entry, "left-censor", str(data), "--samples", str(samples)
     )
-    with pytest.raises(SystemExit) as error:
-        cli.main()
-    assert error.value.code == 1
-    assert capsys.readouterr().out == ""
-    assert "--samples" in caplog.text
-    assert str(samples) in caplog.text
+    assert "--samples" in stderr
+    assert str(samples) in stderr
 
 
 @pytest.mark.parametrize(
@@ -326,53 +402,67 @@ def test_invalid_sample_file(
     ],
 )
 def test_invalid_count(
-    sample_csv: pathlib.Path, option: str, value: str
+    capsys, sample_csv: pathlib.Path, option: str, value: str
 ) -> None:
     """Reject the count before starting workers instead of falling back."""
-    stderr = _cli_error("iciktArray", str(sample_csv), f"{option}={value}")
+    stderr = _main_error(
+        capsys, "ici-kendalltau", str(sample_csv), f"{option}={value}"
+    )
     assert option in stderr
     assert value in stderr
     assert "positive integer" in stderr
 
 
-@pytest.mark.parametrize("command", ["iciktArray", "leftCensor"])
-def test_missing_data_file(command: str, tmp_path: pathlib.Path) -> None:
+@pytest.mark.parametrize("command", ["ici-kendalltau", "left-censor"])
+def test_missing_data_file(entry, command: str, tmp_path: pathlib.Path) -> None:
     """Report the missing input matrix for either command."""
     data = tmp_path / "missing data.csv"
-    stderr = _cli_error(command, str(data))
+    stderr = _cli_error(entry, command, str(data))
     assert str(data) in stderr
 
 
 @pytest.mark.parametrize(
     "command, function",
-    [("iciktArray", "ici_kendalltau"), ("leftCensor", "test_left_censorship")],
+    [
+        ("ici-kendalltau", "ici_kendalltau"),
+        ("left-censor", "test_left_censorship"),
+    ],
 )
 def test_analysis_failure(
     sample_csv: pathlib.Path,
     command: str,
     function: str,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A failed analysis must not look like a successful result."""
-    monkeypatch.setattr(sys, "argv", ["icikt", command, str(sample_csv)])
     with mock.patch.object(
         icikt, function, side_effect=RuntimeError("failed task")
     ):
-        with pytest.raises(SystemExit) as error:
-            cli.main()
-
-    assert error.value.code == 1
-    assert capsys.readouterr().out == ""
-    assert command in caplog.text
-    assert "failed task" in caplog.text
+        stderr = _main_error(capsys, command, str(sample_csv))
+    assert command in stderr
+    assert "failed task" in stderr
 
 
-def test_output_failure(tmp_path: pathlib.Path) -> None:
+def test_worker_failure(tmp_path, capsys) -> None:
+    """A failed worker must not produce output or a successful exit."""
+    data = tmp_path / "samples.csv"
+    data.write_text("1,2,3\n2,3,1\n3,1,2\n", encoding="utf-8")
+    with mock.patch.object(
+        futures.ProcessPoolExecutor, "map", side_effect=BrokenProcessPool
+    ):
+        stderr = _main_error(
+            capsys, "ici-kendalltau", str(data), "--nprocess=2", "--chunk=1"
+        )
+    assert "worker exited unexpectedly" in stderr
+    assert str(data) in stderr
+
+
+def test_output_failure(entry, tmp_path: pathlib.Path) -> None:
     """Report the failed write when the output directory is missing."""
     data = tmp_path / "data.csv"
     data.write_text("1,2\n2,1\n3,3\n", encoding="utf-8")
     prefix = tmp_path / "missing" / "run-"
-    stderr = _cli_error("iciktArray", str(data), f"--output={prefix}")
+    stderr = _cli_error(
+        entry, "ici-kendalltau", str(data), f"--output={prefix}"
+    )
     assert "run-outArray.csv" in stderr

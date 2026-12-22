@@ -149,7 +149,7 @@ directory for the four output files.
 .. code:: bash
 
    mkdir benchmark-output
-   icikt iciktArray test/small_sample.tsv --data-format=tsv --replace= \
+   icikt ici-kendalltau test/small_sample.tsv --data-format=tsv --replace= \
        --output=benchmark-output/run-
 
 Documentation

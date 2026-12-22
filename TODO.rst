@@ -21,23 +21,6 @@ Change
 2. Command line and compatibility
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Change
-~~~~~~
-
-- Replace ``docopt`` with the standard library's ``argparse`` and drop the
-  ``docopt`` dependency. Share one entry point between ``icikt`` and
-  ``python -m icikt``. Follow ``recount3``'s conventions for subcommands,
-  help, version reporting, and validation. Keep imports free of side effects.
-  Replace the ``iciktArray`` and ``leftCensor`` commands with subcommands
-  for the 2.0 analyses, without aliases.
-
-Fix
-~~~
-
-- Keep exit codes documented when switching parsers. Verify stdout,
-  stderr, exit codes, and saved results for both entry points, including
-  usage errors, invalid class files, worker errors, and failed writes.
-
 Add
 ~~~
 

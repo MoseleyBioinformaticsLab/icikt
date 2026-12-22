@@ -13,33 +13,48 @@ If the ``icikt`` package is installed, it can be imported::
 
 
 
-Using icikt in the command-line interface
--------------------------------------------
+Using the command line
+----------------------
 
-The iciktArray function can be accessed from the command line interface::
+Use ``icikt`` or ``python -m icikt`` with a headerless numeric matrix.
+Each row represents a feature and each column a sample. Run
+``icikt --help`` to list commands or ``icikt ici-kendalltau --help``
+to see the options and defaults for a command.
 
-    Either the "icikt" command or "python3 -m icikt" can be used to run the command line interface.
+Use ``--replace=None`` to compare samples in a CSV file without replacing
+any values.
 
-    > icikt -h
-    
-    Usage:
-        icikt.py iciktArray <dataFilePath> [--data-format=<format>] [--replace=<globalNA>] [--mode=<perspective>] [--scale=<scaleMax>] [--diag=<diagGood>] [--chunk=<chunkSize>] [--output=<outname>] [--include=<includeOnly>] [--nprocess=<nProcess>]
-        icikt.py leftCensor <dataFilePath> [--data-format=<format>] [--replace=<globalNA>] [--samples=<sampleClasses>]
-        icikt.py -h | --help
-        icikt.py --version
+.. code:: bash
 
-Using a csv file with no global replace values::
+    icikt ici-kendalltau data.csv --replace=None
 
-    icikt iciktArray /path/to/file.csv --data-format=csv --replace=None
+For TSV input, specify ``--data-format=tsv``. The empty ``--replace=``
+also disables replacement. The output prefix ``run-`` applies to all
+four CSV matrices.
 
-Using a tsv file with no replacements and outputting the results with prefix of 'test'::
+.. code:: bash
 
-    icikt iciktArray /path/to/file.tsv --data-format=tsv --replace= --output=test
-    
-Using local mode with zero as the missing marker, no scaling, computed
-self-comparisons and up to two workers handling five pairs per task::
+    icikt ici-kendalltau data.tsv --data-format=tsv --replace= --output=run-
 
-    icikt iciktArray /path/to/file.csv --replace=0 --mode=local --scale=False --diag=False --nprocess=2 --chunk=5
+This local comparison treats zero as missing, skips scaling, and
+computes self-comparisons. It uses up to two workers and assigns
+five pairs per task.
+
+.. code:: bash
+
+    icikt ici-kendalltau data.csv --replace=0 --mode=local --scale=False \
+        --diag=False --nprocess=2 --chunk=5
+
+To test for left censoring within sample classes, supply one row or
+column of numeric labels in sample order. Omit ``--samples`` to test all
+samples together.
+
+.. code:: bash
+
+    python -m icikt left-censor data.csv --samples classes.csv
+
+Both entry points exit with status 0 on success. Usage, input, analysis,
+and output errors go to standard error and return status 1.
 
 
 Using icikt in a Python script

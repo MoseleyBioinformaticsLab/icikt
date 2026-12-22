@@ -11,7 +11,6 @@ name = "icikt"
 dynamic = ["version"]
 description = "Information-content-informed Kendall tau correlation for data with missing values."
 dependencies = [
-  "docopt>=0.6.2,<0.7",
   "numpy>=2.0,<3.0",
 ]
 readme = { file = "README.rst", content-type = "text/x-rst" }
@@ -56,7 +55,7 @@ classifiers = [
 ]
 
 [project.scripts]
-icikt = "icikt.__main__:main"
+icikt = "icikt.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/MoseleyBioinformaticsLab/icikt"
@@ -243,6 +242,7 @@ banned-from = [
   "icikt._selection",
   "icikt._spearman",
   "icikt._validation",
+  "icikt.cli",
   "icikt.version",
   "numpy",
   "pandas",
