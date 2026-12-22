@@ -17,10 +17,6 @@ Change
   numerical accuracy, input preservation, and supported dtypes and
   strides before switching implementations. Recheck complexity and
   agreement with the reference tests after each change.
-- Compare threads with processes using the optimized paths. Measure
-  startup, data transfer, memory per worker, and throughput before
-  choosing the default. Preserve control over worker count and chunk
-  size, including the option to use all available cores.
 - Check deterministic results and ordering across platforms, chunk sizes,
   concurrent calls, and worker counts. Verify cleanup after worker
   failures and interruption on each supported platform. Fail instead of

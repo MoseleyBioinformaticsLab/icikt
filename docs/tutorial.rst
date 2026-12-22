@@ -73,14 +73,23 @@ process, including in notebooks. The result holds one matrix per statistic.
         np.savetxt('tMaxArray.csv', result.tau_max, delimiter=',')
         np.savetxt('completeness.csv', result.completeness, delimiter=',')
 
-To distribute comparisons across processes, run a script with the call
-inside the main guard. Each worker needs at least one chunk of pairs.
-If all pairs fit in one chunk, the call runs locally.
+Start with the default ``workers=1``. For short samples or a small
+selection of pairs, starting worker processes can take longer than the
+comparisons. For many pairs of long samples, try timing the same call
+with several workers. In a script, load the data and start the workers
+inside the main guard so each worker skips the file read.
 
 .. code:: python
 
         if __name__ == "__main__":
+            data = np.genfromtxt('path/to/file.tsv', delimiter='\t')
             result = icikt.ici_kendalltau(data, workers=4)
+
+Pass ``workers="all"`` to use up to the available CPU count. Each process
+needs memory for its own rankings and working arrays. Leave
+``chunk_size="auto"`` to distribute pairs across workers, or set a
+positive integer to limit the pairs per task. If all pairs fit in one
+chunk, the call runs locally.
 
 Testing for left censoring with the example datasets
 ----------------------------------------------------

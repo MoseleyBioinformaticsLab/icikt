@@ -1091,6 +1091,17 @@ Changed
   from 20.04 ms to 19.47 ms for Kendall. The Pearson table call rose
   from 10.28 ms to 10.47 ms in that run and fell from 17.68 ms to
   16.68 ms in a repeat.
+- Compared serial, threaded and multiprocess ``ici_kendalltau()`` calls
+  after the Cython optimizations. Kept one worker by default and spawned
+  processes for parallel calls. Documented how to choose worker counts
+  and chunk sizes. On Linux with Python 3.15, four threads started in
+  1.34 ms and four processes in 228 ms. Threads shared the input directly
+  and used about 18 MiB less private memory per idle worker.
+  With 1,000 features and 200 samples, median matrix time over five
+  runs was 435 ms serially, 411 ms with four processes and 1,117 ms
+  with four threads. With 6,887 features and 48 samples, the same
+  configurations took 207 ms, 334 ms and 108 ms. All result fields
+  except elapsed time agreed.
 
 Removed
 ~~~~~~~
