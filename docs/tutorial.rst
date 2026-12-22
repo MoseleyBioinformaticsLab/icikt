@@ -73,6 +73,21 @@ process, including in notebooks. The result holds one matrix per statistic.
         np.savetxt('tMaxArray.csv', result.tau_max, delimiter=',')
         np.savetxt('completeness.csv', result.completeness, delimiter=',')
 
+To estimate comparison time before a large run, pass ``check_timing=True``
+with the same selection and inference options you plan to use.
+
+.. code:: python
+
+        timing = icikt.ici_kendalltau(data, workers=4, check_timing=True)
+        print(timing.sampled_pairs, timing.total_pairs, timing.sample_seconds)
+        print(timing.serial_seconds, timing.parallel_seconds)
+
+The check times up to five selected pairs on one worker. It skips input
+preparation and output assembly in the estimates. The parallel estimate
+assumes evenly paced comparisons and omits process startup and data
+transfer. Short samples, uneven missingness and exact tests can make
+the estimates less reliable.
+
 Start with the default ``workers=1``. For short samples or a small
 selection of pairs, starting worker processes can take longer than the
 comparisons. For many pairs of long samples, try timing the same call

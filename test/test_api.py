@@ -78,6 +78,7 @@ _RESULTS = (
     icikt.ICIKtResult,
     icikt.ICIKendallTauResult,
     icikt.ICIKendallTauTable,
+    icikt.ICIKendallTauTiming,
     icikt.KendallTauResult,
     icikt.KendallTauTable,
     icikt.PairwiseCompletenessResult,
@@ -179,7 +180,9 @@ def test_array_return_annotation(function) -> None:
         ),
         (
             icikt.ici_kendalltau,
-            icikt.ICIKendallTauResult | icikt.ICIKendallTauTable,
+            icikt.ICIKendallTauResult
+            | icikt.ICIKendallTauTable
+            | icikt.ICIKendallTauTiming,
         ),
         (
             icikt.pairwise_completeness,
@@ -229,7 +232,13 @@ def test_result_annotations(result: type) -> None:
             assert hints[name] == icikt.ICIKtDiagnostics | None
         elif name == "class_counts":
             assert typing.get_origin(hints[name]) is dict
-        elif name in ("trials", "successes"):
+        elif name in (
+            "trials",
+            "successes",
+            "sampled_pairs",
+            "total_pairs",
+            "workers",
+        ):
             assert hints[name] is int
         else:
             assert hints[name] is float or _is_array(hints[name]), name

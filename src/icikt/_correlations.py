@@ -57,6 +57,7 @@ from icikt import _validation
 _Real: TypeAlias = np.integer[Any] | np.floating[Any]
 _Boolean: TypeAlias = bool | np.bool_
 _Statistics: TypeAlias = tuple[float, float, float, float]
+_Batch: TypeAlias = Callable[[NDArray[np.intp]], list[_Statistics]]
 
 
 def ici_kt(
@@ -167,16 +168,18 @@ def _ranked_comparison(
     cache_bytes: int | None,
     *,
     repeated: NDArray[np.bool_] | None,
+    preload: NDArray[np.intp] | None = None,
     perspective: _validation.Perspective,
     method: _validation.Method,
     alternative: _validation.Alternative,
     continuity: bool,
-) -> Callable[[NDArray[np.intp]], list[_Statistics]]:
+) -> _Batch:
     """Reuse repeated rankings, bounding rank storage in each worker.
 
     Each ranking retains two native index vectors. Serial calls keep all
     repeated rankings. A worker evicts its least recently used ranking
     when its budget fills. Oversized columns use direct pair counting.
+    Timing calls can preload reusable columns to measure ranking separately.
     """
     columns = data.T
     local = perspective == "local"
@@ -189,11 +192,14 @@ def _ranked_comparison(
         return _kendall.KendallRanks(columns[i], allow_missing=True)
 
     samples = None
-    if repeated is None and cache_bytes is None:
+    cached = functools.lru_cache(maxsize=capacity)(rank)
+    if preload is not None:
+        for index in preload:
+            cached(int(index))
+    elif repeated is None and cache_bytes is None:
         samples = tuple(rank(i) for i in range(len(columns)))
     elif capacity == 0:
         repeated = np.zeros(len(columns), dtype=bool)
-    cached = functools.lru_cache(maxsize=capacity)(rank)
 
     def lookup(i: int) -> _kendall.KendallRanks:
         if repeated is None or repeated[i]:
@@ -222,6 +228,80 @@ def _ranked_comparison(
     )
 
 
+def _estimate_timing(
+    values: NDArray[_Real],
+    pairs: _selection.PairSelection,
+    *,
+    global_na: _validation.Markers,
+    workers: int | Literal["all"],
+    chunk_size: int | Literal["auto"],
+    compare: functools.partial[_Statistics],
+    prepare: functools.partial[_Batch] | None,
+) -> _results.ICIKendallTauTiming:
+    """Measure reusable ranks once and scale comparison work separately."""
+    sample = pairs.sample(_defaults.TIMING_PAIRS)
+    columns = np.unique(sample)
+    sample = np.searchsorted(columns, sample)
+    subset = values[:, columns]
+    mask = _missing.missing_value_mask(subset, global_na)
+    data = _missing.missing_as_nan(subset, mask)
+    count = pairs.count
+    workers, chunk_size = _execution.pool_size(count, workers, chunk_size)
+    if not count:
+        return _results.ICIKendallTauTiming(
+            sampled_pairs=0,
+            total_pairs=0,
+            workers=0,
+            sample_seconds=0.0,
+            serial_seconds=0.0,
+            parallel_seconds=0.0,
+        )
+
+    tested = sample.shape[1]
+    rank_seconds = 0.0
+    rank_factor = 1.0
+    if prepare is None:
+        start = perf_counter()
+        for indices in sample.T:
+            compare(*data[:, indices].T)
+    else:
+        repeated = pairs.repeated()
+        preload = None
+        if repeated is None:
+            rank_factor = pairs.size / len(columns)
+        else:
+            reusable = np.count_nonzero(repeated)
+            repeated = repeated[columns]
+            preload = np.flatnonzero(repeated)
+            if preload.size:
+                rank_factor = reusable / preload.size
+        start = perf_counter()
+        compute = prepare(data, None, repeated=repeated, preload=preload)
+        ready = perf_counter()
+        rank_seconds = ready - start
+        start = ready
+        compute(sample.T)
+    comparison_seconds = perf_counter() - start
+    serial = rank_seconds * rank_factor + comparison_seconds * (count / tested)
+
+    def longest_task_load(size: int) -> int:
+        """Count pairs on the busiest worker for equal-cost comparisons."""
+        rounds, tail = divmod(size, workers * chunk_size)
+        return rounds * chunk_size + min(chunk_size, tail)
+
+    batches, tail = divmod(count, _defaults.PAIR_BATCH_SIZE)
+    load = batches * longest_task_load(_defaults.PAIR_BATCH_SIZE)
+    load += longest_task_load(tail)
+    return _results.ICIKendallTauTiming(
+        sampled_pairs=tested,
+        total_pairs=count,
+        workers=workers,
+        sample_seconds=rank_seconds + comparison_seconds,
+        serial_seconds=serial,
+        parallel_seconds=serial * (load / count),
+    )
+
+
 @overload
 def ici_kendalltau(
     data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
@@ -238,6 +318,7 @@ def ici_kendalltau(
     continuity: _Boolean = ...,
     workers: int | Literal["all"] = ...,
     chunk_size: int | Literal["auto"] = ...,
+    check_timing: Literal[False] = ...,
     return_matrix: Literal[True] = ...,
 ) -> _results.ICIKendallTauResult: ...
 
@@ -258,6 +339,7 @@ def ici_kendalltau(
     continuity: _Boolean = ...,
     workers: int | Literal["all"] = ...,
     chunk_size: int | Literal["auto"] = ...,
+    check_timing: Literal[False] = ...,
     return_matrix: Literal[False],
 ) -> _results.ICIKendallTauTable: ...
 
@@ -278,8 +360,55 @@ def ici_kendalltau(
     continuity: _Boolean = ...,
     workers: int | Literal["all"] = ...,
     chunk_size: int | Literal["auto"] = ...,
+    check_timing: Literal[False] = ...,
     return_matrix: _Boolean,
 ) -> _results.ICIKendallTauResult | _results.ICIKendallTauTable: ...
+
+
+@overload
+def ici_kendalltau(
+    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    *,
+    global_na: _validation.Markers = ...,
+    perspective: _validation.Perspective = ...,
+    scale_max: _Boolean = ...,
+    diag_good: _Boolean = ...,
+    include_only: (
+        _selection.ColumnSelection | _selection.LabelSelection | None
+    ) = ...,
+    method: _validation.Method = ...,
+    alternative: _validation.Alternative = ...,
+    continuity: _Boolean = ...,
+    workers: int | Literal["all"] = ...,
+    chunk_size: int | Literal["auto"] = ...,
+    check_timing: Literal[True],
+    return_matrix: _Boolean = ...,
+) -> _results.ICIKendallTauTiming: ...
+
+
+@overload
+def ici_kendalltau(
+    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    *,
+    global_na: _validation.Markers = ...,
+    perspective: _validation.Perspective = ...,
+    scale_max: _Boolean = ...,
+    diag_good: _Boolean = ...,
+    include_only: (
+        _selection.ColumnSelection | _selection.LabelSelection | None
+    ) = ...,
+    method: _validation.Method = ...,
+    alternative: _validation.Alternative = ...,
+    continuity: _Boolean = ...,
+    workers: int | Literal["all"] = ...,
+    chunk_size: int | Literal["auto"] = ...,
+    check_timing: _Boolean,
+    return_matrix: _Boolean = ...,
+) -> (
+    _results.ICIKendallTauResult
+    | _results.ICIKendallTauTable
+    | _results.ICIKendallTauTiming
+): ...
 
 
 def ici_kendalltau(
@@ -297,8 +426,13 @@ def ici_kendalltau(
     continuity: _Boolean = _defaults.CONTINUITY,
     workers: int | Literal["all"] = _defaults.WORKERS,
     chunk_size: int | Literal["auto"] = _defaults.CHUNK_SIZE,
+    check_timing: _Boolean = _defaults.CHECK_TIMING,
     return_matrix: _Boolean = _defaults.RETURN_MATRIX,
-) -> _results.ICIKendallTauResult | _results.ICIKendallTauTable:
+) -> (
+    _results.ICIKendallTauResult
+    | _results.ICIKendallTauTable
+    | _results.ICIKendallTauTiming
+):
     """Calculate pairwise correlations between columns of a sample matrix.
 
     The default runs in the calling process. When requesting multiple
@@ -357,6 +491,12 @@ def ici_kendalltau(
         chunk_size: Maximum number of sample pairs per worker task, or
             ``"auto"`` for about 64 tasks per worker per full batch. With
             one worker the value is validated but has no effect.
+        check_timing: Time up to five distinct selected pairs on one
+            worker and return an :class:`ICIKendallTauTiming` estimate.
+            Sampling uses a fixed seed and leaves the global random
+            state unchanged. No pool or output matrices are created.
+            Only sampled pairs are checked for ties in exact tests.
+            Scaling and output format do not affect the estimates.
         return_matrix: Return square matrices by default. Pass False for
             one row per selected pair, followed by the relative diagonal
             for all samples when ``diag_good=True``.
@@ -365,6 +505,7 @@ def ici_kendalltau(
         Pairwise statistics, sample labels, the unmarked entries of each
         sample, and comparison time in seconds, as an
         :class:`ICIKendallTauResult` or :class:`ICIKendallTauTable`.
+        With ``check_timing=True``, return :class:`ICIKendallTauTiming`.
 
     Raises:
         ValueError: If the perspective, method, or alternative is invalid,
@@ -380,8 +521,8 @@ def ici_kendalltau(
             values, the selection has an unsupported type, index sequences
             contain noninteger values, ``global_na`` is not an iterable of
             numeric scalars, ``scale_max``, ``diag_good``, ``return_matrix``,
-            or ``continuity`` is not a boolean, or the worker count or chunk
-            size has an unsupported type.
+            ``check_timing``, or ``continuity`` is not a boolean, or the worker
+            count or chunk size has an unsupported type.
         IndexError: If a column index falls outside the input columns.
         KeyError: If a table has no sample with a selected label.
         RuntimeError: If a worker cannot import the calling script or
@@ -394,6 +535,7 @@ def ici_kendalltau(
     values, labels = _validation.sample_matrix(data_matrix)
     scale_max = _validation.boolean_option(scale_max, name="scale_max")
     relative_diagonal = _validation.boolean_option(diag_good, name="diag_good")
+    check_timing = _validation.boolean_option(check_timing, name="check_timing")
     return_matrix = _validation.boolean_option(
         return_matrix, name="return_matrix"
     )
@@ -409,6 +551,33 @@ def ici_kendalltau(
         labels=labels,
     )
 
+    compare = functools.partial(
+        _compare_columns,
+        perspective=perspective,
+        method=method,
+        alternative=alternative,
+        continuity=continuity,
+    )
+    prepare = None
+    if pairs.count > 1 and values.shape[0] <= _kendall.MAX_RANK_SIZE:
+        prepare = functools.partial(
+            _ranked_comparison,
+            perspective=perspective,
+            method=method,
+            alternative=alternative,
+            continuity=continuity,
+        )
+    if check_timing:
+        return _estimate_timing(
+            values,
+            pairs,
+            global_na=global_na,
+            workers=workers,
+            chunk_size=chunk_size,
+            compare=compare,
+            prepare=prepare,
+        )
+
     missing_mask = _missing.missing_value_mask(values, global_na)
     prepared = _missing.missing_as_nan(values, missing_mask)
     results = _results.KendallAccumulator(
@@ -418,26 +587,9 @@ def ici_kendalltau(
         relative_diagonal=relative_diagonal,
         return_matrix=return_matrix,
     )
-    compare = functools.partial(
-        _compare_columns,
-        perspective=perspective,
-        method=method,
-        alternative=alternative,
-        continuity=continuity,
-    )
     start = perf_counter()
-    prepare = None
-    if pairs.count > 1 and prepared.shape[0] <= _kendall.MAX_RANK_SIZE:
-        total = size * (size - 1 if relative_diagonal else size + 1) // 2
-        repeated = pairs.uses() > 1 if pairs.count < total else None
-        prepare = functools.partial(
-            _ranked_comparison,
-            repeated=repeated,
-            perspective=perspective,
-            method=method,
-            alternative=alternative,
-            continuity=continuity,
-        )
+    if prepare is not None:
+        prepare = functools.partial(prepare, repeated=pairs.repeated())
     with _execution.pair_mapper(
         prepared,
         pairs.count,

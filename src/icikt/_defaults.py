@@ -68,3 +68,5 @@ CORRELATION_METHOD: Final = "pearson"
 ALTERNATIVE: Final = "two-sided"
 CONTINUITY: Final = False
 DIAGNOSTICS: Final = False
+CHECK_TIMING: Final = False
+TIMING_PAIRS: Final = 5

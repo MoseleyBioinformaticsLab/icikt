@@ -21,10 +21,6 @@ Change
 Add
 ~~~
 
-- Add the equivalent of ``check_timing`` for the actual selection and
-  options. Report sampled and total pair counts, measured time, and
-  single-worker and parallel estimates. Handle fewer than five pairs
-  and compare estimates with completed runs.
 - Support ``enable_logging()``, ``disable_logging()``, ``log_message()``,
   ``log_memory()``, and ``show_progress()`` through Python logging and
   progress controls. Test file output, memory pressure warnings, and

@@ -59,6 +59,7 @@ from icikt._results import CorrelationTestResult
 from icikt._results import CorrelationTestTable
 from icikt._results import ICIKendallTauResult
 from icikt._results import ICIKendallTauTable
+from icikt._results import ICIKendallTauTiming
 from icikt._results import ICIKtDiagnostics
 from icikt._results import ICIKtResult
 from icikt._results import KendallTauResult
@@ -77,6 +78,7 @@ __all__ = [
     "ExampleDataset",
     "ICIKendallTauResult",
     "ICIKendallTauTable",
+    "ICIKendallTauTiming",
     "ICIKtDiagnostics",
     "ICIKtResult",
     "KendallTauResult",

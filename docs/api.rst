@@ -29,6 +29,9 @@ Results
 
 .. autoclass:: ICIKendallTauTable
 
+.. autoclass:: ICIKendallTauTiming
+   :members: seconds_per_pair, parallel_minutes, parallel_hours, parallel_days
+
 Ordinary Kendall correlations
 -----------------------------
 

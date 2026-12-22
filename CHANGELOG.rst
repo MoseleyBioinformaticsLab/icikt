@@ -513,6 +513,20 @@ Added
   separately on short and long vectors and three matrices. Checked the
   results against SciPy, R and direct calculations. Saved the reference
   outputs, repeated timings and peak traced allocations for comparison.
+- Added ``ici_kendalltau(check_timing=True)`` and ``ICIKendallTauTiming``.
+  Timed up to five distinct pairs from the full selection on one worker
+  using the requested missing markers, perspective and inference options.
+  Reported the sampled and total counts, elapsed seconds and estimates
+  for serial and parallel comparisons. Empty selections give zero times.
+  The check prepares only sampled columns and skips pool creation and
+  result assembly. Estimates account for rank reuse, chunk sizes and
+  worker limits. Days use 24 hours.
+  With 6,887 features and 48 samples, the median serial estimate over
+  five runs was 206 ms and the completed comparisons took 207 ms.
+  With eight features and 200 samples, the estimate was 81 ms and the
+  comparisons took 16 ms. Parallel estimates exclude pool startup and
+  transfer costs. For 20,000 features and 60 samples, the four-worker
+  estimate was 254 ms and the completed run took 676 ms.
 
 Changed
 ~~~~~~~

@@ -155,6 +155,41 @@ class PairSelection:
             for start in range(0, self.count, limit)
         )
 
+    def sample(self, limit: int) -> NDArray[np.intp]:
+        """Draw distinct pairs reproducibly without enumerating the triangle.
+
+        Put selected columns first. Each of those rows then contributes
+        every later column and optionally itself. Cumulative row lengths
+        locate sampled offsets in O(size) space even for all pairs.
+        """
+        if self.count <= limit:
+            return next(self.batches(limit), np.empty((2, 0), dtype=np.intp))
+        offsets = np.random.default_rng(0).choice(
+            self.count, limit, replace=False
+        )
+        if self.explicit is not None:
+            return self.explicit[:, offsets]
+
+        count = self.size if self.columns is None else len(self.columns)
+        width = self.size if self.include_diagonal else self.size - 1
+        ends = np.cumsum(np.arange(width, width - count, -1, dtype=np.int64))
+        rows = np.searchsorted(ends, offsets, side="right")
+        pairs = np.array(
+            [rows, self.size - (ends[rows] - offsets)], dtype=np.intp
+        )
+        if self.columns is not None:
+            remaining = np.ones(self.size, dtype=bool)
+            remaining[self.columns] = False
+            order = np.concatenate((self.columns, np.flatnonzero(remaining)))
+            pairs = order[pairs]
+            pairs.sort(axis=0)
+        return pairs
+
+    def repeated(self) -> NDArray[np.bool_] | None:
+        """Identify columns to cache, using None for exhaustive comparisons."""
+        width = self.size + 1 if self.include_diagonal else self.size - 1
+        return self.uses() > 1 if self.count < self.size * width // 2 else None
+
     def uses(self) -> NDArray[np.intp]:
         """Count each sample's selected pairs, including its diagonal once.
 

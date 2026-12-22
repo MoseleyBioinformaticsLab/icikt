@@ -152,6 +152,60 @@ class CorrelationTable:
     cor: NDArray[np.float64]
 
 
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class ICIKendallTauTiming:
+    """Comparison time estimates from :func:`ici_kendalltau`.
+
+    Times exclude input preparation and result assembly. The parallel
+    estimate assumes equal comparison costs and perfect scheduling.
+    Pool startup, data transfer and repeated ranking across workers
+    can make the full run substantially slower. A small sample can
+    miss expensive pairs, especially with exact inference.
+
+    Attributes:
+        sampled_pairs: Number of distinct comparisons timed on one worker.
+        total_pairs: Number of comparisons selected for a full run.
+        workers: Maximum workers usable by the selection, zero if empty.
+        sample_seconds: Measured seconds to prepare reusable ranks and
+            compare the sampled pairs.
+        serial_seconds: Estimated seconds for one worker. Rank preparation
+            scales with reusable samples and comparisons with pair count.
+        parallel_seconds: Estimated seconds with the requested worker and
+            chunk limits, including the final partial batch.
+    """
+
+    sampled_pairs: int
+    total_pairs: int
+    workers: int
+    sample_seconds: float
+    serial_seconds: float
+    parallel_seconds: float
+
+    @property
+    def seconds_per_pair(self) -> float:
+        """Mean measured seconds per sampled pair, zero for no pairs."""
+        return (
+            self.sample_seconds / self.sampled_pairs
+            if self.sampled_pairs
+            else 0.0
+        )
+
+    @property
+    def parallel_minutes(self) -> float:
+        """Estimated parallel time in minutes."""
+        return self.parallel_seconds / 60
+
+    @property
+    def parallel_hours(self) -> float:
+        """Estimated parallel time in hours."""
+        return self.parallel_minutes / 60
+
+    @property
+    def parallel_days(self) -> float:
+        """Estimated parallel time in 24-hour days."""
+        return self.parallel_hours / 24
+
+
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
 class ICIKendallTauResult:
     """Pairwise statistics and sample information from :func:`ici_kendalltau`.

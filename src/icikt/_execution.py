@@ -122,6 +122,23 @@ def _compare_chunk(
     return [compare(*worker.data[:, indices].T) for indices in pairs]
 
 
+def pool_size(
+    count: int,
+    workers: int | Literal["all"],
+    chunk_size: int | Literal["auto"],
+) -> tuple[int, int]:
+    """Resolve the worker and chunk limits for the largest selected batch."""
+    size = min(count, _defaults.PAIR_BATCH_SIZE)
+    processes = (os.cpu_count() or 1) if workers == "all" else workers
+    if sys.platform == "win32":
+        processes = min(processes, _defaults.WINDOWS_MAX_WORKERS)
+    if chunk_size == "auto":
+        tasks = _defaults.TASKS_PER_WORKER * processes
+        chunk_size = max(1, 1 + (size - 1) // tasks)
+    processes = min(processes, 1 + (size - 1) // chunk_size)
+    return processes, chunk_size
+
+
 @contextlib.contextmanager
 def pair_mapper(
     data: NDArray[_Real],
@@ -148,14 +165,7 @@ def pair_mapper(
     """
     if data.dtype.hasobject:
         raise TypeError("Cannot share a matrix containing Python objects")
-    size = min(count, _defaults.PAIR_BATCH_SIZE)
-    processes = (os.cpu_count() or 1) if workers == "all" else workers
-    if sys.platform == "win32":
-        processes = min(processes, _defaults.WINDOWS_MAX_WORKERS)
-    if chunk_size == "auto":
-        tasks = _defaults.TASKS_PER_WORKER * processes
-        chunk_size = max(1, 1 + (size - 1) // tasks)
-    processes = min(processes, 1 + (size - 1) // chunk_size)
+    processes, chunk_size = pool_size(count, workers, chunk_size)
     if processes <= 1:
         values = np.asarray(data)
 
