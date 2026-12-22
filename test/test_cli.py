@@ -121,6 +121,7 @@ def test_import_cli() -> None:
     [
         ((), "ici-kendalltau", "--samples"),
         (("ici-kendalltau",), "--nprocess", "--samples"),
+        (("correlate",), "--use", "--nprocess"),
         (("left-censor",), "--samples", "--nprocess"),
     ],
 )
@@ -151,6 +152,7 @@ def test_required_command(entry) -> None:
         ("ici-kendalltau", "input.csv", "--sam", "classes.csv"),
         ("ici-kendalltau", "input.csv", "--samples", "classes.csv"),
         ("ici-kendalltau", "input.csv", "--check-timing", "--output=run-"),
+        ("correlate", "input.csv", "--mode=local"),
         ("left-censor", "input.csv", "--mode", "local"),
         ("left-censor", "input.csv", "--sam", "classes.csv"),
     ],
@@ -283,6 +285,99 @@ def test_matrix_inference(tmp_path, method, alternative, continuity) -> None:
     )
     actual = np.loadtxt(tmp_path / "run-pValArray.csv", delimiter=",")
     np.testing.assert_array_equal(actual, expected.pvalue)
+
+
+@pytest.mark.parametrize("method", ["pearson", "spearman", "kendall"])
+def test_correlate_stdout(entry, tmp_path, method) -> None:
+    """Keep zeros and use the API defaults, including Pearson by default."""
+    data = np.array([[0, 2], [1, 1], [3, 4], [4, 3]], dtype=float)
+    path = tmp_path / "data.csv"
+    np.savetxt(path, data, delimiter=",")
+    options = [] if method == "pearson" else ["--method", method]
+    result = _run_cli(entry, "correlate", str(path), *options)
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    if method == "kendall":
+        kendall = icikt.kt_fast(data)
+        expected = (kendall.tau, kendall.pvalue, kendall.n_values)
+    else:
+        cor = icikt.cor_fast(data, method=method)
+        expected = (cor.rho, cor.pvalue, cor.n_values, cor.compared)
+    assert result.stdout == "\n\n".join(map(str, expected)) + "\n"
+
+
+@pytest.mark.parametrize("method", ["pearson", "spearman", "kendall"])
+@pytest.mark.parametrize(
+    "use", ["everything", "all.obs", "complete", "pairwise"]
+)
+def test_correlate_csv(tmp_path, capsys, method, use) -> None:
+    """Export each statistic with the API's missingness and selection rules."""
+    data = np.array(
+        [
+            [0, 3, 1],
+            [2, 2, 4],
+            [5, 1, 2],
+            [3, 4, 2],
+            [-99, 2, 3],
+            [1, np.nan, 5],
+            [4, 6, np.inf],
+        ]
+    )
+    path = tmp_path / "data.tsv"
+    np.savetxt(path, data, delimiter="\t")
+    args = [
+        "correlate",
+        str(path),
+        "--data-format=tsv",
+        "--replace=-99,inf",
+        f"--method={method}",
+        f"--use={use}",
+        "--alternative=less",
+        "--continuity",
+        f"--output={tmp_path / 'run-'}",
+    ]
+    if method != "kendall":
+        args.append("--include=-1")
+    cli.main(args)
+    assert capsys.readouterr() == ("", "")
+
+    data[(data == -99) | np.isinf(data)] = np.nan
+    if method == "kendall":
+        expected = icikt.kt_fast(
+            data, use=use, alternative="less", continuity=True
+        )
+        fields = ("tau", "pvalue", "n_values")
+    else:
+        expected = icikt.cor_fast(
+            data,
+            method=method,
+            use=use,
+            alternative="less",
+            continuity=True,
+            include_only=-1,
+        )
+        fields = ("rho", "pvalue", "n_values", "compared")
+    assert {p.name for p in tmp_path.glob("run-*")} == {
+        f"run-{field}.csv" for field in fields
+    }
+    for field in fields:
+        dtype = int if field in ("n_values", "compared") else float
+        actual = np.loadtxt(
+            tmp_path / f"run-{field}.csv", delimiter=",", dtype=dtype
+        )
+        np.testing.assert_array_equal(actual, getattr(expected, field))
+
+
+def test_kendall_selection(tmp_path, capsys) -> None:
+    """Reject a selection that kt_fast cannot honor before reading input."""
+    stderr = _main_error(
+        capsys,
+        "correlate",
+        str(tmp_path / "absent.csv"),
+        "--method=kendall",
+        "--include=0",
+    )
+    assert "--include" in stderr and "kendall" in stderr
 
 
 def test_check_timing(entry, tmp_path) -> None:
@@ -422,6 +517,9 @@ def test_left_censor_stdout(
         ("ici-kendalltau", "chunk", "bad-value"),
         ("ici-kendalltau", "include", "1.5"),
         ("ici-kendalltau", "include", "999"),
+        ("correlate", "use", "bad-value"),
+        ("correlate", "method", "exact"),
+        ("correlate", "include", "999"),
         ("left-censor", "data-format", "bad-value"),
         ("left-censor", "replace", "nan,,0"),
     ],

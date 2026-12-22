@@ -62,25 +62,9 @@ from icikt import _validation
 _Array: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
 _Vector: TypeAlias = _Array | _validation.LabeledVector
 _Boolean: TypeAlias = bool | np.bool_
-_Method: TypeAlias = Literal["pearson", "spearman"]
 _Selection: TypeAlias = (
     _selection.ColumnSelection | _selection.LabelSelection | None
 )
-
-
-def _missing_policy(use: str) -> str:
-    """Resolve a full policy name or an unambiguous prefix as in R."""
-    policies = (
-        "everything",
-        "all.obs",
-        "complete.obs",
-        "pairwise.complete.obs",
-    )
-    if isinstance(use, str):
-        matches = [name for name in policies if name.startswith(use)]
-        if len(matches) == 1:
-            return matches[0]
-    raise ValueError(f"Invalid use {use!r}. Choose from {', '.join(policies)}.")
 
 
 @overload
@@ -201,7 +185,7 @@ def cor_fast(
     y: _Vector | None = ...,
     *,
     use: str = ...,
-    method: _Method = ...,
+    method: _validation.CorrelationMethod = ...,
     alternative: _validation.Alternative = ...,
     continuity: _Boolean = ...,
     include_only: _Selection = ...,
@@ -215,7 +199,7 @@ def cor_fast(
     y: _Vector | None = ...,
     *,
     use: str = ...,
-    method: _Method = ...,
+    method: _validation.CorrelationMethod = ...,
     alternative: _validation.Alternative = ...,
     continuity: _Boolean = ...,
     include_only: _Selection = ...,
@@ -229,7 +213,7 @@ def cor_fast(
     y: _Vector | None = ...,
     *,
     use: str = ...,
-    method: _Method = ...,
+    method: _validation.CorrelationMethod = ...,
     alternative: _validation.Alternative = ...,
     continuity: _Boolean = ...,
     include_only: _Selection = ...,
@@ -242,7 +226,7 @@ def cor_fast(
     y: _Vector | None = None,
     *,
     use: str = _defaults.USE,
-    method: _Method = _defaults.CORRELATION_METHOD,
+    method: _validation.CorrelationMethod = _defaults.CORRELATION_METHOD,
     alternative: _validation.Alternative = _defaults.ALTERNATIVE,
     continuity: _Boolean = _defaults.CONTINUITY,
     include_only: _Selection = None,
@@ -296,7 +280,9 @@ def cor_fast(
         IndexError: If a selected column index is out of bounds.
         KeyError: If a selected label is absent from the table.
     """
-    _validation.validate_choice(method, _Method, name="method")
+    _validation.validate_choice(
+        method, _validation.CorrelationMethod, name="method"
+    )
     return_matrix = _validation.boolean_option(
         return_matrix, name="return_matrix"
     )
@@ -370,14 +356,14 @@ def _compare(
     y: _Vector | None,
     *,
     use: str,
-    method: _Method | Literal["kendall"],
+    method: _validation.CorrelationMethod | Literal["kendall"],
     alternative: _validation.Alternative,
     continuity: _Boolean,
     include_only: _Selection,
     return_matrix: bool,
 ) -> _Comparisons:
     """Apply the missing-value policy before ranking or centering each pair."""
-    policy = _missing_policy(use)
+    policy = _validation.missing_policy(use)
     _validation.validate_choice(
         alternative, _validation.Alternative, name="alternative"
     )

@@ -69,6 +69,36 @@ The command prints one JSON object with the fields of
 without starting a worker pool or writing matrices. Only sampled pairs
 are checked for ties when using the exact test.
 
+For ordinary correlations, ``icikt correlate`` defaults to Pearson and
+treats only NaN as missing. Zero remains an observation. Use
+``--replace=-99`` if your file also uses -99 for missing values.
+With the default ``--use=everything`` or with ``--use=all.obs``, a single
+missing value makes every selected coefficient and p-value NaN.
+
+Use ``--use=complete.obs`` to drop rows missing in any column. To keep
+all rows observed in both samples of each pair, use
+``--use=pairwise.complete.obs``. This example compares the first sample
+with every sample, including itself, and ranks each pair after filtering.
+
+.. code:: bash
+
+    icikt correlate data.csv --method=spearman --use=pairwise.complete.obs \
+        --include=0 --output=run-
+
+The files ``run-rho.csv``, ``run-pvalue.csv``, and ``run-n_values.csv``
+hold coefficients, p-values, and observation counts. In
+``run-compared.csv``, a one marks a selected pair and a zero marks a
+skipped pair. Omit ``--output`` to print the matrices in this order.
+
+Ordinary Kendall's tau-b compares all pairs, including each sample
+with itself. It writes ``tau.csv``, ``pvalue.csv``, and ``n_values.csv``
+with the requested prefix. Only Pearson and Spearman accept ``--include``.
+
+.. code:: bash
+
+    icikt correlate data.csv --method=kendall --use=complete.obs \
+        --alternative=greater --continuity --output=kendall-
+
 To test for left censoring within sample classes, supply one row or
 column of numeric labels in sample order. Omit ``--samples`` to test all
 samples together.

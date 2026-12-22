@@ -578,6 +578,22 @@ Added
   ``--output`` during a timing check. Verified that a single column
   gives zero comparisons and 100,000 columns sample five of
   4,999,950,000 pairs.
+- Added ``icikt correlate`` for Pearson (the default), Spearman, and
+  ordinary Kendall correlations. Both CLI entry points call
+  ``cor_fast()`` or ``kt_fast()`` with the Python inference defaults.
+  Only NaN counts as missing by default. ``--replace`` marks additional
+  values before applying ``--use``. Pearson and Spearman accept a
+  zero-based column index with ``--include``. Kendall compares all pairs.
+  Shared the method and missing-value policy validation with Python,
+  including support for unique policy prefixes.
+- Shared matrix output between ``correlate`` and ``ici-kendalltau``.
+  ``correlate`` prints coefficients, p-values and observation counts,
+  followed by the selection mask for Pearson and Spearman. With
+  ``--output``, it writes one CSV per statistic, preserving floating-point
+  precision and writing counts and selection flags as integers. Compared
+  120 combinations of method, missing-value policy, alternative,
+  continuity correction and column selection on a seven-sample dataset.
+  All 456 exported matrices matched the Python results exactly.
 
 Changed
 ~~~~~~~

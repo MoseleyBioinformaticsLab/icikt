@@ -177,12 +177,13 @@ correlation matrix, including both directions of each pair.
 returns ``rows``, ``columns``, and ``cor``. It mirrors one-sided pairs
 by default. Pass ``is_square=False`` to keep the two axes independent.
 
-Run either analysis with ``icikt`` or ``python -m icikt`` on a headerless
+Run these analyses with ``icikt`` or ``python -m icikt`` on a headerless
 TSV file.
 
 .. code:: bash
 
         icikt ici-kendalltau data.tsv --data-format=tsv --replace=None
+        icikt correlate data.tsv --data-format=tsv --method=spearman --use=pairwise
         icikt left-censor data.tsv --data-format=tsv
 
 Running through python script :

@@ -56,6 +56,7 @@ from numpy.typing import NDArray
 
 Perspective: TypeAlias = Literal["global", "local"]
 Method: TypeAlias = Literal["auto", "asymptotic", "exact"]
+CorrelationMethod: TypeAlias = Literal["pearson", "spearman"]
 Alternative: TypeAlias = Literal["two-sided", "less", "greater"]
 Marker: TypeAlias = int | float | np.integer[Any] | np.floating[Any]
 Markers: TypeAlias = Iterable[Marker]
@@ -231,6 +232,23 @@ def validate_choice(value: object, choices: object, *, name: str) -> None:
     if not isinstance(value, str) or value not in options:
         listed = ", ".join(map(repr, options))
         raise ValueError(f"Invalid {name} {value!r}. Use one of {listed}.")
+
+
+def missing_policy(use: str, *, name: str = "use") -> str:
+    """Resolve a full policy name or an unambiguous prefix as in R."""
+    policies = (
+        "everything",
+        "all.obs",
+        "complete.obs",
+        "pairwise.complete.obs",
+    )
+    if isinstance(use, str):
+        matches = [policy for policy in policies if policy.startswith(use)]
+        if len(matches) == 1:
+            return matches[0]
+    raise ValueError(
+        f"Invalid {name} {use!r}. Choose from {', '.join(policies)}."
+    )
 
 
 def inference_options(

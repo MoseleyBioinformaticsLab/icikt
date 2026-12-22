@@ -37,6 +37,7 @@
 """Parse command-line arguments and run icikt analyses."""
 
 import argparse
+from collections.abc import Mapping
 import dataclasses
 import json
 import sys
@@ -47,6 +48,7 @@ from numpy.typing import NDArray
 
 import icikt
 from icikt import _defaults
+from icikt import _missing
 from icikt import _validation
 
 _EXIT_STATUS = (
@@ -88,6 +90,36 @@ def _add_input_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_test_arguments(
+    parser: argparse.ArgumentParser, continuity_help: str
+) -> None:
+    """Add the alternative hypothesis and method-specific correction."""
+    parser.add_argument(
+        "--alternative",
+        choices=get_args(_validation.Alternative),
+        default=_defaults.ALTERNATIVE,
+        help="Test for negative (less), positive (greater), or either sign.",
+    )
+    parser.add_argument(
+        "--continuity",
+        action="store_true",
+        default=_defaults.CONTINUITY,
+        help=continuity_help,
+    )
+
+
+def _add_selection_argument(parser: argparse.ArgumentParser) -> None:
+    """Allow comparisons involving a single sample column."""
+    parser.add_argument(
+        "--include",
+        metavar="INDEX",
+        help=(
+            "Compare only pairs involving this zero-based column. "
+            "Negative indices count from the end."
+        ),
+    )
+
+
 def _build_parser() -> argparse.ArgumentParser:
     """Build the command hierarchy without reading the process arguments."""
     parser = _Parser(
@@ -123,17 +155,8 @@ def _build_parser() -> argparse.ArgumentParser:
         default=_defaults.METHOD,
         help="P-value calculation. The exact test requires untied samples.",
     )
-    matrix.add_argument(
-        "--alternative",
-        choices=get_args(_validation.Alternative),
-        default=_defaults.ALTERNATIVE,
-        help="Test for negative (less), positive (greater), or either sign.",
-    )
-    matrix.add_argument(
-        "--continuity",
-        action="store_true",
-        default=_defaults.CONTINUITY,
-        help="Apply a continuity correction to asymptotic p-values.",
+    _add_test_arguments(
+        matrix, "Apply a continuity correction to asymptotic p-values."
     )
     matrix.add_argument(
         "--scale",
@@ -147,14 +170,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default=_defaults.RELATIVE_DIAGONAL,
         help="Show relative sample completeness on the diagonal.",
     )
-    matrix.add_argument(
-        "--include",
-        metavar="INDEX",
-        help=(
-            "Compare only pairs involving this zero-based column. "
-            "Negative indices count from the end."
-        ),
-    )
+    _add_selection_argument(matrix)
     matrix.add_argument(
         "--nprocess",
         metavar="N",
@@ -191,6 +207,49 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     matrix.set_defaults(run=_cmd_ici_kendalltau)
 
+    ordinary = commands.add_parser(
+        "correlate",
+        allow_abbrev=False,
+        help="Compute Pearson, Spearman, or ordinary Kendall correlations.",
+        description=(
+            "Compare sample columns. Only NaN is missing unless you "
+            "specify additional markers with --replace. Kendall compares "
+            "every pair. Only Pearson and Spearman accept --include."
+        ),
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog=_EXIT_STATUS,
+    )
+    _add_input_arguments(ordinary)
+    ordinary.add_argument(
+        "--method",
+        choices=(*get_args(_validation.CorrelationMethod), "kendall"),
+        default=_defaults.CORRELATION_METHOD,
+        help="Correlation coefficient to compute. Kendall uses tau-b.",
+    )
+    ordinary.add_argument(
+        "--use",
+        default=_defaults.USE,
+        metavar="POLICY",
+        help=(
+            "Missing-value policy. Use everything or all.obs to propagate "
+            "missingness, complete.obs to drop incomplete rows, or "
+            "pairwise.complete.obs to drop them separately for each pair. "
+            "Unique prefixes are accepted."
+        ),
+    )
+    _add_test_arguments(
+        ordinary,
+        "Correct Kendall p-values and the Spearman t approximation. "
+        "Has no effect on Pearson.",
+    )
+    _add_selection_argument(ordinary)
+    ordinary.add_argument(
+        "--output",
+        metavar="PREFIX",
+        help="Write CSV matrices with this prefix. Omit to print them.",
+    )
+    ordinary.set_defaults(run=_cmd_correlate, replace="None")
+
     censor = commands.add_parser(
         "left-censor",
         allow_abbrev=False,
@@ -216,18 +275,13 @@ def _cmd_ici_kendalltau(
     args: argparse.Namespace, data: NDArray[np.float64]
 ) -> None:
     """Print a timing estimate or write the four correlation matrices."""
-    selection = args.include
-    if selection is not None:
-        selection = _validation.column_index(
-            selection, data.shape[1], name="--include", parse_text=True
-        )
     result = icikt.ici_kendalltau(
         data,
         global_na=args.replace,
         perspective=args.mode,
         scale_max=args.scale,
         diag_good=args.diag,
-        include_only=selection,
+        include_only=args.include,
         method=args.method,
         alternative=args.alternative,
         continuity=args.continuity,
@@ -245,11 +299,54 @@ def _cmd_ici_kendalltau(
         "pValArray.csv": result.pvalue,
         "tMaxArray.csv": result.tau_max,
     }
-    if args.output is None:
+    _write_matrices(args.output, matrices)
+
+
+def _cmd_correlate(args: argparse.Namespace, data: NDArray[np.float64]) -> None:
+    """Apply optional markers before the ordinary correlation test."""
+    if args.replace:
+        data[_missing.missing_value_mask(data, args.replace)] = np.nan
+
+    if args.method == "kendall":
+        kendall = icikt.kt_fast(
+            data,
+            use=args.use,
+            alternative=args.alternative,
+            continuity=args.continuity,
+        )
+        matrices = {
+            "tau.csv": kendall.tau,
+            "pvalue.csv": kendall.pvalue,
+            "n_values.csv": kendall.n_values,
+        }
+    else:
+        result = icikt.cor_fast(
+            data,
+            method=args.method,
+            use=args.use,
+            alternative=args.alternative,
+            continuity=args.continuity,
+            include_only=args.include,
+        )
+        matrices = {
+            "rho.csv": result.rho,
+            "pvalue.csv": result.pvalue,
+            "n_values.csv": result.n_values,
+            "compared.csv": result.compared,
+        }
+    _write_matrices(args.output, matrices)
+
+
+def _write_matrices(
+    prefix: str | None, matrices: Mapping[str, NDArray[np.generic]]
+) -> None:
+    """Print matrices in order or save each statistic to its own CSV file."""
+    if prefix is None:
         sys.stdout.write("\n\n".join(map(str, matrices.values())) + "\n")
     else:
         for suffix, matrix in matrices.items():
-            np.savetxt(args.output + suffix, matrix, delimiter=",")
+            fmt = "%.18e" if matrix.dtype.kind == "f" else "%d"
+            np.savetxt(prefix + suffix, matrix, delimiter=",", fmt=fmt)
 
 
 def _cmd_left_censor(
@@ -296,6 +393,12 @@ def main(argv: list[str] | None = None) -> None:
             args.nprocess = _validation.count_or_keyword(
                 args.nprocess, "all", name="--nprocess", parse_text=True
             )
+        elif args.command == "correlate":
+            args.use = _validation.missing_policy(args.use, name="--use")
+            if args.method == "kendall" and args.include is not None:
+                parser.error(
+                    "--method=kendall compares all pairs. Omit --include."
+                )
     except ValueError as exc:
         parser.error(str(exc))
 
@@ -305,6 +408,10 @@ def main(argv: list[str] | None = None) -> None:
             delimiter="\t" if args.data_format == "tsv" else ",",
             ndmin=2,
         )
+        if getattr(args, "include", None) is not None:
+            args.include = _validation.column_index(
+                args.include, data.shape[1], name="--include", parse_text=True
+            )
         args.run(args, data)
     except Exception as exc:
         source = args.data
