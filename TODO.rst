@@ -17,10 +17,6 @@ Change
   numerical accuracy, input preservation, and supported dtypes and
   strides before switching implementations. Recheck complexity and
   agreement with the reference tests after each change.
-- Benchmark writing ordinary correlation statistics and selection
-  masks directly into the final matrices. Check symmetry, skipped
-  comparisons, observation counts and agreement with the existing
-  direct writes to table columns across batch boundaries.
 - Compare threads with processes using the optimized paths. Measure
   startup, data transfer, memory per worker, and throughput before
   choosing the default. Preserve control over worker count and chunk

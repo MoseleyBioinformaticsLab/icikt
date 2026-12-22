@@ -1078,6 +1078,19 @@ Changed
   19.10 MB to 18.38 MB. With 1,025 features and 512 samples, the full
   table call rose from 12.65 ms to 13.46 ms in one run and fell from
   10.26 ms to 8.98 ms in another.
+- Wrote Pearson, Spearman and ordinary Kendall results directly into
+  both matrix triangles in Cython. Each comparison stores the coefficient,
+  p-value and observation count and marks selected cells in partial
+  matrices. The comparison timer now includes these writes. Long tables
+  still use their final columns. Source distributions include the Cython
+  declarations shared by the three methods.
+  With eight features, 256 samples and 20% missing values, removing
+  three temporary vectors reduced peak traced allocations by 0.39 MB
+  per matrix call. Over 20 trials, median matrix time fell from 12.19 ms
+  to 11.43 ms for Pearson, from 61.43 ms to 58.39 ms for Spearman and
+  from 20.04 ms to 19.47 ms for Kendall. The Pearson table call rose
+  from 10.28 ms to 10.47 ms in that run and fell from 17.68 ms to
+  16.68 ms in a repeat.
 
 Removed
 ~~~~~~~

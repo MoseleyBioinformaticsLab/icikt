@@ -75,6 +75,8 @@ from libc.math cimport erfc, fabs, NAN, sqrt
 from libc.stdint cimport INT32_MAX
 from numpy cimport int64_t, intp_t
 
+from icikt._pairs cimport CorrelationOutput
+
 import numpy as np
 
 from icikt import _results
@@ -1014,11 +1016,12 @@ def kendall_batch(
     tuple samples not None,
     const intp_t[:] first not None,
     const intp_t[:] second not None,
-    double[::1] coefficients not None,
-    double[::1] pvalues not None,
-    intp_t[::1] counts not None,
+    coefficients,
+    pvalues,
+    counts,
     alternative,
     bint continuity,
+    compared=None,
 ):
     """Compute ordinary Kendall tests in selection order.
 
@@ -1031,15 +1034,16 @@ def kendall_batch(
         counts: Contiguous intp output for complete observation counts.
         alternative: One of "two-sided", "less" and "greater".
         continuity: Move a nonzero score one unit toward zero.
+        compared: Optional boolean selection mask for matrix outputs.
 
     Returns:
-        No value. Fills three disjoint outputs. Pairs with fewer than
+        No value. Fills both triangles or table rows. Pairs with fewer than
         two distinct retained ranks in either sample keep their counts
         and receive NaN for both statistics.
 
     Raises:
         TypeError: If a selected sample is not a KendallRanks instance.
-        ValueError: If vector lengths disagree or the alternative is invalid.
+        ValueError: If shapes disagree or the alternative is invalid.
         IndexError: If a sample index is outside the tuple.
         MemoryError: If allocating the working arrays fails.
 
@@ -1063,6 +1067,7 @@ def kendall_batch(
         ([-1.0], [3])
     """
     cdef:
+        CorrelationOutput output
         Py_ssize_t k, i, j, size = len(samples), length = first.shape[0]
         KendallRanks left, right
         _Workspace work = _Workspace()
@@ -1070,11 +1075,11 @@ def kendall_batch(
 
     if alternative not in ("two-sided", "less", "greater"):
         raise ValueError("invalid alternative")
-    if (
-        second.shape[0] != length or coefficients.shape[0] != length
-        or pvalues.shape[0] != length or counts.shape[0] != length
-    ):
+    if second.shape[0] != length:
         raise ValueError("expected one entry per comparison")
+    output = CorrelationOutput(
+        size, length, coefficients, pvalues, counts, compared
+    )
     for k in range(length):
         i, j = first[k], second[k]
         if i < 0 or i >= size or j < 0 or j >= size:
@@ -1086,8 +1091,7 @@ def kendall_batch(
         statistics, _ = _inference(
             retained, "asymptotic", alternative, continuity, False
         )
-        coefficients[k], pvalues[k] = statistics[0], statistics[1]
-        counts[k] = retained[9]
+        output.store(k, i, j, statistics[0], statistics[1], retained[9])
 
 
 def ici_batch(

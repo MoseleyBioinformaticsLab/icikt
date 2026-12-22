@@ -51,6 +51,7 @@ from icikt import _defaults
 from icikt import _kendall
 from icikt import _masking
 from icikt import _missing
+from icikt import _pairs
 from icikt import _pearson
 from icikt import _results
 from icikt import _selection
@@ -445,13 +446,21 @@ def _compare(
     mask = np.zeros(shape, dtype=bool) if partial else None
     result = _Comparisons(samples, pairs, coefficients, pvalues, counts, mask)
     result.run_time = filtering_time
-    if not features and mask is None:
-        coefficients.fill(np.nan)
-        pvalues.fill(np.nan)
+    if not features:
+        if mask is None:
+            coefficients.fill(np.nan)
+            pvalues.fill(np.nan)
+        else:
+            for first, second in pairs.batches(_defaults.PAIR_BATCH_SIZE):
+                forward = first, second
+                reverse = second, first
+                mask[forward] = mask[reverse] = True
+                coefficients[forward] = coefficients[reverse] = np.nan
+                pvalues[forward] = pvalues[reverse] = np.nan
         return result
 
     batch = None
-    if method == "pearson" and features and pairs.count:
+    if method == "pearson" and pairs.count:
         start = perf_counter()
         batch = _pearson.prepare_batch(
             columns, missing if pairwise else None, alternative
@@ -485,20 +494,45 @@ def _compare(
             continuity=continuity,
         )
         result.run_time += perf_counter() - start
+    if batch is None:
+
+        def compare(i: int, j: int) -> tuple[float, float, int]:
+            a, b = columns[i], columns[j]
+            if pairwise:
+                a, b = _masking.complete_pair(a, b, missing[i], missing[j])
+            if method == "pearson":
+                value, probability = _pearson.pearson(
+                    a, b, alternative=alternative
+                )
+            elif method == "spearman":
+                value, probability = _spearman.spearman(
+                    a, b, alternative=alternative, continuity=continuity
+                )
+            elif i == j:
+                diagonal = _kendall.KendallRanks(a)
+                value, probability, _ = diagonal.tau_b(
+                    diagonal, alternative, continuity
+                )
+            else:
+                (value, probability, _, _), _ = _kendall.tau_b(
+                    a,
+                    b,
+                    perspective="global",
+                    method="asymptotic",
+                    alternative=alternative,
+                    continuity=continuity,
+                    diagnostics=False,
+                )
+            return value, probability, a.size
+
+        batch = functools.partial(
+            _pairs.scalar_batch, size=size, compare=compare
+        )
+
     offset = 0
     for first, second in pairs.batches(_defaults.PAIR_BATCH_SIZE):
-        forward = first, second
-        reverse = second, first
-        if mask is not None:
-            mask[forward] = mask[reverse] = True
-            if not features:
-                coefficients[forward] = coefficients[reverse] = np.nan
-                pvalues[forward] = pvalues[reverse] = np.nan
-                continue
         if return_matrix:
-            coefficient = np.empty(first.size)
-            pvalue = np.empty(first.size)
-            n_values = np.empty(first.size, dtype=np.intp)
+            coefficient, pvalue, n_values = coefficients, pvalues, counts
         else:
             rows = slice(offset, offset + first.size)
             coefficient = coefficients[rows]
@@ -506,43 +540,6 @@ def _compare(
             n_values = counts[rows]
             offset += first.size
         start = perf_counter()
-        if batch is not None:
-            batch(first, second, coefficient, pvalue, n_values)
-        else:
-            for index, (i, j) in enumerate(zip(first, second, strict=True)):
-                a, b = columns[i], columns[j]
-                if pairwise:
-                    a, b = _masking.complete_pair(a, b, missing[i], missing[j])
-                n_values[index] = a.size
-                if method == "pearson":
-                    coefficient[index], pvalue[index] = _pearson.pearson(
-                        a, b, alternative=alternative
-                    )
-                elif method == "spearman":
-                    coefficient[index], pvalue[index] = _spearman.spearman(
-                        a, b, alternative=alternative, continuity=continuity
-                    )
-                elif i == j:
-                    diagonal = _kendall.KendallRanks(a)
-                    coefficient[index], pvalue[index], _ = diagonal.tau_b(
-                        diagonal, alternative, continuity
-                    )
-                    del diagonal
-                else:
-                    (coefficient[index], pvalue[index], _, _), _ = (
-                        _kendall.tau_b(
-                            a,
-                            b,
-                            perspective="global",
-                            method="asymptotic",
-                            alternative=alternative,
-                            continuity=continuity,
-                            diagnostics=False,
-                        )
-                    )
+        batch(first, second, coefficient, pvalue, n_values, compared=mask)
         result.run_time += perf_counter() - start
-        if return_matrix:
-            coefficients[forward] = coefficients[reverse] = coefficient
-            pvalues[forward] = pvalues[reverse] = pvalue
-            counts[forward] = counts[reverse] = n_values
     return result

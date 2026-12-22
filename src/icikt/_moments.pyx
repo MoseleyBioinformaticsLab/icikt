@@ -42,6 +42,8 @@ from libc.math cimport (
     copysign, erfc, exp, fabs, frexp, isfinite, ldexp, log, log1p, NAN, sqrt
 )
 
+from icikt._pairs cimport CorrelationOutput
+
 import numpy as np
 
 
@@ -1123,13 +1125,14 @@ def pearson_batch(
     const cython.floating[:, :] columns not None,
     const cnp.intp_t[:] first not None,
     const cnp.intp_t[:] second not None,
-    double[::1] coefficients not None,
-    double[::1] pvalues not None,
-    cnp.intp_t[::1] counts not None,
+    coefficients,
+    pvalues,
+    counts,
     double[:, ::1] workspace,
     bint pairwise,
     alternative,
     density_at_zero,
+    compared=None,
 ):
     """Compute a batch of Pearson tests in selection order.
 
@@ -1148,15 +1151,16 @@ def pearson_batch(
         alternative: One of "two-sided", "greater" and "less".
         density_at_zero: Callable returning the null correlation density
             at zero given positive degrees of freedom.
+        compared: Optional boolean selection mask for matrix outputs.
 
     Returns:
-        No value. Writes each result into the three output buffers.
+        No value. Writes table rows or both triangles of the matrices.
         Short, constant or nonfinite pairs retain their counts and
         receive NaN for both statistics.
 
     Raises:
         TypeError: If the input buffers have unsupported types.
-        ValueError: If the vector lengths disagree, the alternative is
+        ValueError: If buffer shapes disagree, the alternative is
             invalid or the workspace is too small.
         IndexError: If a sample index is outside the matrix.
 
@@ -1180,6 +1184,7 @@ def pearson_batch(
         ([-1.0], [0.0], [3])
     """
     cdef:
+        CorrelationOutput output
         Py_ssize_t n = columns.shape[1], size = columns.shape[0]
         Py_ssize_t length = first.shape[0], i, j, k, row, count, previous = 0
         Py_ssize_t capacity = 0
@@ -1190,11 +1195,11 @@ def pearson_batch(
 
     if not two_sided and not greater and alternative != "less":
         raise ValueError("invalid alternative")
-    if (
-        second.shape[0] != length or coefficients.shape[0] != length
-        or pvalues.shape[0] != length or counts.shape[0] != length
-    ):
+    if second.shape[0] != length:
         raise ValueError("expected one entry per comparison")
+    output = CorrelationOutput(
+        size, length, coefficients, pvalues, counts, compared
+    )
     if pairwise or cython.floating is float:
         if workspace is None or workspace.shape[0] != 2:
             raise ValueError("expected two workspace rows")
@@ -1223,25 +1228,28 @@ def pearson_batch(
             elif cython.floating is double:
                 if count >= 3:
                     rho = _coefficient(columns[i], columns[j])
-            counts[k] = count
-            coefficients[k] = rho
             if rho != rho:
-                pvalues[k] = NAN
-                continue
-            r = fabs(rho)
-            if r == 1.0:
-                probability = 0.0
+                probability = NAN
             else:
-                if count != previous:
-                    with gil:
-                        density = density_at_zero(count - 2)
-                    previous = count
-                probability = _student_t(r, count - 2, density)
-            if not two_sided:
-                probability *= 0.5
-                if (rho > 0) != greater:
-                    probability = 1.0 - probability
-            pvalues[k] = probability
+                r = fabs(rho)
+                if r == 1.0:
+                    probability = 0.0
+                else:
+                    if count != previous:
+                        with gil:
+                            density = density_at_zero(count - 2)
+                        previous = count
+                    probability = _student_t(r, count - 2, density)
+                if not two_sided:
+                    probability *= 0.5
+                    if (rho > 0) != greater:
+                        probability = 1.0 - probability
+            if output.matrix:
+                output.store(k, i, j, rho, probability, count)
+            else:
+                output.coefficients[k] = rho
+                output.pvalues[k] = probability
+                output.counts[k] = count
 
 
 @cython.cdivision(True)
@@ -1339,9 +1347,9 @@ def spearman_batch(
     columns,
     const cnp.intp_t[:] first not None,
     const cnp.intp_t[:] second not None,
-    double[::1] coefficients not None,
-    double[::1] pvalues not None,
-    cnp.intp_t[::1] counts not None,
+    coefficients,
+    pvalues,
+    counts,
     cache,
     missing,
     alternative,
@@ -1349,6 +1357,7 @@ def spearman_batch(
     complete_pair,
     exact_cdf,
     density_at_zero,
+    compared=None,
 ):
     """Rank and test a bounded selection of Spearman comparisons.
 
@@ -1368,12 +1377,13 @@ def spearman_batch(
         exact_cdf: Callable returning exact lower tails by sample size.
         density_at_zero: Callable returning the null correlation density
             at zero given positive degrees of freedom.
+        compared: Optional boolean selection mask for matrix outputs.
 
     Returns:
-        No value. Fills the three disjoint outputs in selection order.
+        No value. Writes table rows or both triangles of the matrices.
 
     Raises:
-        ValueError: If lengths disagree or the alternative is invalid.
+        ValueError: If shapes disagree or the alternative is invalid.
         IndexError: If a sample index is outside the matrix.
         KeyError: If a selected sample lacks a prepared order.
         TypeError: If the cache contains an invalid order.
@@ -1401,16 +1411,17 @@ def spearman_batch(
         ([-1.0], [0.3333333333333333], [3])
     """
     cdef:
+        CorrelationOutput output
         Py_ssize_t k, i, j, n, size = len(columns), length = first.shape[0]
         SpearmanRanks ranks
         SpearmanOrder left, right
         cnp.intp_t[::1] positions
 
-    if (
-        second.shape[0] != length or coefficients.shape[0] != length
-        or pvalues.shape[0] != length or counts.shape[0] != length
-    ):
+    if second.shape[0] != length:
         raise ValueError("expected one entry per comparison")
+    output = CorrelationOutput(
+        size, length, coefficients, pvalues, counts, compared
+    )
     if length == 0:
         return
     n = len(columns[0])
@@ -1446,8 +1457,8 @@ def spearman_batch(
             else:
                 pair = ranks.pair(i, j, a, b)
             del a, b
-        counts[k] = n
-        coefficients[k], pvalues[k] = spearman_test(
+        result = spearman_test(
             pair, alternative, continuity, exact_cdf, density_at_zero
         )
+        output.store(k, i, j, result[0], result[1], n)
         del pair

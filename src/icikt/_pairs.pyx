@@ -613,3 +613,148 @@ def store_ici(
             complete_col[i] = fraction
             compared_col[i] = True
     return maximum
+
+
+@cython.final
+cdef class CorrelationOutput:
+    """Write ordinary tests into disjoint matrix or table buffers.
+
+    Args:
+        size: Number of input samples.
+        length: Number of pairs in this batch.
+        coefficients: Float64 sample matrix or contiguous table slice.
+        pvalues: Matching float64 output for probabilities.
+        counts: Matching native integer output for observation counts.
+        compared: Optional boolean matrix marking selected pairs.
+
+    Raises:
+        ValueError: If the outputs do not match the layout or dimensions.
+    """
+
+    def __cinit__(
+        self, Py_ssize_t size, Py_ssize_t length,
+        cnp.ndarray coefficients not None, cnp.ndarray pvalues not None,
+        cnp.ndarray counts not None, cnp.npy_bool[:, ::1] compared,
+    ):
+        """Validate output shapes before entering the comparison loop.
+
+        Args:
+            size: Number of rows and columns in each result matrix.
+            length: Number of entries in each table slice.
+            coefficients: Destination for coefficients.
+            pvalues: Destination for probabilities.
+            counts: Destination for retained sample sizes.
+            compared: Selection mask for a partial matrix, else None.
+
+        Raises:
+            ValueError: If a buffer cannot hold the requested results.
+        """
+        self.matrix = coefficients.ndim == 2
+        if self.matrix:
+            self.coefficient_matrix = coefficients
+            self.pvalue_matrix = pvalues
+            self.count_matrix = counts
+            self.compared = compared
+            if (
+                coefficients.shape[0] != size or coefficients.shape[1] != size
+                or pvalues.shape[0] != size or pvalues.shape[1] != size
+                or counts.shape[0] != size or counts.shape[1] != size
+                or (compared is not None and (
+                    compared.shape[0] != size or compared.shape[1] != size
+                ))
+            ):
+                raise ValueError("expected square sample matrices")
+        else:
+            self.coefficients = coefficients
+            self.pvalues = pvalues
+            self.counts = counts
+            if (
+                coefficients.shape[0] != length or pvalues.shape[0] != length
+                or counts.shape[0] != length or compared is not None
+            ):
+                raise ValueError("expected one entry per comparison")
+
+    @cython.boundscheck(False)
+    @cython.wraparound(False)
+    @cython.initializedcheck(False)
+    cdef void store(
+        self, Py_ssize_t k, Py_ssize_t i, Py_ssize_t j,
+        double coefficient, double pvalue, Py_ssize_t count,
+    ) noexcept nogil:
+        """Record one comparison, including undefined test statistics.
+
+        Args:
+            k: Valid position in the current batch.
+            i: Valid first sample index.
+            j: Valid second sample index.
+            coefficient: Correlation or NaN.
+            pvalue: Probability or NaN.
+            count: Observations retained for this pair.
+
+        Returns:
+            No value. Updates one table row or both symmetric cells.
+        """
+        if self.matrix:
+            self.coefficient_matrix[i, j] = self.coefficient_matrix[j, i] = (
+                coefficient
+            )
+            self.pvalue_matrix[i, j] = self.pvalue_matrix[j, i] = pvalue
+            self.count_matrix[i, j] = self.count_matrix[j, i] = count
+            if self.compared is not None:
+                self.compared[i, j] = self.compared[j, i] = True
+        else:
+            self.coefficients[k] = coefficient
+            self.pvalues[k] = pvalue
+            self.counts[k] = count
+
+
+def scalar_batch(
+    const cnp.intp_t[:] first not None,
+    const cnp.intp_t[:] second not None,
+    coefficients,
+    pvalues,
+    counts,
+    Py_ssize_t size,
+    compare,
+    compared=None,
+):
+    """Store ordinary comparisons that require individual Python calls.
+
+    Args:
+        first: First sample index of each comparison.
+        second: Corresponding second sample indices.
+        coefficients: Float64 sample matrix or contiguous table slice.
+        pvalues: Matching float64 output for probabilities.
+        counts: Matching native integer output for observation counts.
+        size: Number of input samples.
+        compare: Callable returning coefficient, p-value and count for
+            two sample indices.
+        compared: Optional boolean selection mask for matrix outputs.
+
+    Returns:
+        No value. Writes table rows or both triangles of the matrices.
+
+    Raises:
+        ValueError: If the index lengths or output shapes disagree.
+        IndexError: If a sample index is outside the input.
+
+    Notes:
+        The callback retains the precision and filtering rules of the
+        individual tests. Storage takes constant extra space.
+    """
+    cdef:
+        Py_ssize_t k, i, j, count, length = first.shape[0]
+        double coefficient, pvalue
+        CorrelationOutput output
+
+    if second.shape[0] != length:
+        raise ValueError("expected one entry per comparison")
+    output = CorrelationOutput(
+        size, length, coefficients, pvalues, counts, compared
+    )
+    for k in range(length):
+        i, j = first[k], second[k]
+        if i < 0 or i >= size or j < 0 or j >= size:
+            raise IndexError("sample index out of bounds")
+        coefficient, pvalue, count = compare(i, j)
+        output.store(k, i, j, coefficient, pvalue, count)

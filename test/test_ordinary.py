@@ -49,6 +49,8 @@ from icikt import _defaults
 from icikt import _kendall
 from icikt import _masking
 from icikt import _moments
+from icikt import _pairs
+from icikt import _selection
 
 pytestmark = pytest.mark.filterwarnings("error")
 
@@ -106,6 +108,85 @@ def test_comparison_batches(monkeypatch, method, use, *, return_matrix) -> None:
                 getattr(expected, field.name),
                 strict=True,
             )
+
+
+@pytest.mark.parametrize(
+    "function, dtype, options",
+    [
+        (icikt.kt_fast, float, {}),
+        (icikt.cor_fast, int, {}),
+        (icikt.cor_fast, float, {}),
+        (icikt.cor_fast, float, {"method": "spearman"}),
+    ],
+)
+def test_batch_index_lengths(monkeypatch, function, dtype, options) -> None:
+    """Every comparison loop rejects a truncated second index vector."""
+    first = np.arange(2, dtype=np.intp)
+    monkeypatch.setattr(
+        _selection.PairSelection,
+        "batches",
+        lambda *_: iter([(first, first[:1])]),
+    )
+    data = np.arange(12, dtype=dtype).reshape(4, 3)
+    with pytest.raises(ValueError, match="one entry per comparison"):
+        function(data, **options)
+
+
+def test_correlation_destinations() -> None:
+    """Validate every output before starting the unchecked writes."""
+    outputs = [np.zeros((3, 3), dtype=t) for t in (float, float, np.intp, bool)]
+    for index, array in enumerate(outputs):
+        for shape in [(2, 3), (3, 2)]:
+            buffers = outputs.copy()
+            buffers[index] = np.empty(shape, dtype=array.dtype)
+            with pytest.raises(ValueError, match="square sample matrices"):
+                _pairs.CorrelationOutput(3, 1, *buffers)
+    columns = [array[0, :1] for array in outputs[:3]]
+    with pytest.raises(ValueError, match="one entry per comparison"):
+        _pairs.CorrelationOutput(3, 1, *columns, outputs[3])
+    with pytest.raises(ValueError, match="one entry per comparison"):
+        _pairs.CorrelationOutput(3, 1, *columns[:2], columns[2][:0], None)
+    for i, j in [(-1, 0), (0, -1), (0, 3), (3, 0)]:
+        pairs = np.array([[i], [j]], dtype=np.intp)
+        with pytest.raises(IndexError, match="sample index"):
+            _pairs.scalar_batch(*pairs, *outputs[:3], 3, None, outputs[3])
+    assert not any(array.any() for array in outputs)
+
+
+@pytest.mark.parametrize("method", ["pearson", "spearman", "kendall", "scalar"])
+def test_matrix_writes_match_table(monkeypatch, method) -> None:
+    """Compare both triangles with table rows across a short last batch."""
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 7)
+    data = np.arange(35.0).reshape(7, 5)
+    data[:, 2] = 1
+    if method == "scalar":
+        data = data.astype(np.int64)
+    else:
+        data[::2, 1] = np.nan
+        data[:6, 3] = np.nan
+    if method == "kendall":
+        matrix = icikt.kt_fast(data, use="pairwise")
+        table = icikt.kt_fast(data, use="pairwise", return_matrix=False)
+        fields = ("tau", "pvalue", "n_values")
+    else:
+        options = {
+            "method": "pearson" if method == "scalar" else method,
+            "use": "pairwise",
+            "include_only": [1, 2, 3],
+        }
+        matrix = icikt.cor_fast(data, **options)
+        table = icikt.cor_fast(data, return_matrix=False, **options)
+        fields = ("rho", "pvalue", "n_values", "compared")
+        assert matrix.compared[1, 2] and np.isnan(matrix.rho[1, 2])
+        assert not matrix.compared[0, 4]
+    for field in fields:
+        values = getattr(matrix, field)
+        np.testing.assert_array_equal(values, values.T)
+        np.testing.assert_array_equal(
+            values[table.s1, table.s2], getattr(table, field), strict=True
+        )
+        if method != "kendall":
+            assert not values[~matrix.compared].any()
 
 
 def test_complete_rows() -> None:
