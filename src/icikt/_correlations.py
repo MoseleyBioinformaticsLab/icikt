@@ -49,6 +49,7 @@ from numpy.typing import NDArray
 from icikt import _defaults
 from icikt import _execution
 from icikt import _kendall
+from icikt import _logging
 from icikt import _missing
 from icikt import _results
 from icikt import _selection
@@ -240,6 +241,9 @@ def _estimate_timing(
 ) -> _results.ICIKendallTauTiming:
     """Measure reusable ranks once and scale comparison work separately."""
     sample = pairs.sample(_defaults.TIMING_PAIRS)
+    _logging.log_message(
+        f"Timing ICI Kendall correlations ({sample.shape[1]} of {pairs.count})"
+    )
     columns = np.unique(sample)
     sample = np.searchsorted(columns, sample)
     subset = values[:, columns]
@@ -578,6 +582,9 @@ def ici_kendalltau(
             prepare=prepare,
         )
 
+    _logging.log_message(
+        "Processing missing values for ICI Kendall correlations"
+    )
     missing_mask = _missing.missing_value_mask(values, global_na)
     prepared = _missing.missing_as_nan(values, missing_mask)
     results = _results.KendallAccumulator(
@@ -599,7 +606,9 @@ def ici_kendalltau(
         prepare=prepare,
     ) as compute:
         run_time = perf_counter() - start
-        for batch in pairs.batches(_defaults.PAIR_BATCH_SIZE):
+        for batch in _logging.comparison_batches(
+            pairs, "ICI Kendall correlations"
+        ):
             start = perf_counter()
             statistics = compute(batch.T)
             run_time += perf_counter() - start
@@ -608,5 +617,6 @@ def ici_kendalltau(
         start = perf_counter()
     run_time += perf_counter() - start
     del prepared, compute
+    _logging.log_message("Assembling ICI Kendall results")
     keep = np.logical_not(missing_mask, out=missing_mask).T
     return results.finish(keep, run_time if pairs.count else 0.0)

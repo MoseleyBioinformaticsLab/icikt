@@ -44,6 +44,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from icikt import _defaults
+from icikt import _logging
 from icikt import _results
 from icikt import _selection
 from icikt import _validation
@@ -192,12 +193,13 @@ def pairwise_completeness(
     pairs = _selection.select_pairs(
         size, include_only, include_diagonal=True, labels=labels
     )
+    _logging.log_message("Processing missing values for pairwise completeness")
     counter = _extension.MissingCounter(
         missing_value_mask(values, global_na), pairs.count
     )
     samples = labels if labels is not None else tuple(range(size))
     limit = _defaults.PAIR_BATCH_SIZE
-    batches = pairs.batches(limit)
+    batches = _logging.comparison_batches(pairs, "pairwise completeness")
     if not return_matrix or (counter.direct and pairs.count <= limit):
         counts = np.empty(pairs.count, dtype=np.intp)
         fractions = np.empty(pairs.count)

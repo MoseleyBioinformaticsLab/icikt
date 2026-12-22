@@ -49,6 +49,7 @@ from numpy.typing import NDArray
 
 from icikt import _defaults
 from icikt import _kendall
+from icikt import _logging
 from icikt import _masking
 from icikt import _missing
 from icikt import _pairs
@@ -407,6 +408,8 @@ def _compare(
     pairs = _selection.select_pairs(
         size, include_only, include_diagonal=True, labels=labels
     )
+    analysis = f"{method.capitalize()} correlations"
+    _logging.log_message(f"Processing missing values for {analysis}")
     has_missing = missing.any()
     pairwise = policy == "pairwise.complete.obs" and has_missing
     reuse_orders = True
@@ -447,6 +450,7 @@ def _compare(
     result = _Comparisons(samples, pairs, coefficients, pvalues, counts, mask)
     result.run_time = filtering_time
     if not features:
+        _logging.log_message(f"No usable observations for {analysis}")
         if mask is None:
             coefficients.fill(np.nan)
             pvalues.fill(np.nan)
@@ -530,7 +534,7 @@ def _compare(
         )
 
     offset = 0
-    for first, second in pairs.batches(_defaults.PAIR_BATCH_SIZE):
+    for first, second in _logging.comparison_batches(pairs, analysis):
         if return_matrix:
             coefficient, pvalue, n_values = coefficients, pvalues, counts
         else:

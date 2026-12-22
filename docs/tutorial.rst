@@ -107,6 +107,29 @@ rankings and working arrays. Leave
 positive integer to limit the pairs per task. If all pairs fit in one
 chunk, the call runs locally.
 
+Logging and progress
+--------------------
+
+Correlation and pairwise completeness runs are quiet by default.
+Use ``show_progress()`` to see stages and completed pair counts on
+standard error. Use ``enable_logging()`` to save the same messages to
+a file. You can turn on either destination or both.
+
+.. code:: python
+
+        log_path = icikt.enable_logging("analysis.log")
+        icikt.show_progress()
+        try:
+            icikt.log_message("Comparing samples with the local perspective")
+            result = icikt.ici_kendalltau(data, perspective="local")
+        finally:
+            icikt.show_progress(progress=False)
+            icikt.disable_logging()
+
+These settings apply to subsequent calls in the same process. With
+multiple workers, keep the logging setup inside the main guard so
+only the calling process opens the file.
+
 Testing for left censoring with the example datasets
 ----------------------------------------------------
 

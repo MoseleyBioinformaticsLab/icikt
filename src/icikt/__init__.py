@@ -46,6 +46,10 @@ from icikt._correlations import ici_kendalltau
 from icikt._correlations import ici_kt
 from icikt._datasets import ExampleDataset
 from icikt._datasets import load_example
+from icikt._logging import disable_logging
+from icikt._logging import enable_logging
+from icikt._logging import log_message
+from icikt._logging import show_progress
 from icikt._missing import pairwise_completeness
 from icikt._noise import add_uniform_noise
 from icikt._ordinary import cor_fast
@@ -92,12 +96,16 @@ __all__ = [
     "calculate_matrix_medians",
     "cor_fast",
     "cor_matrix_to_long",
+    "disable_logging",
+    "enable_logging",
     "ici_kendalltau",
     "ici_kt",
     "kt_fast",
     "load_example",
+    "log_message",
     "long_to_cor_matrix",
     "pairwise_completeness",
     "rank_order_data",
+    "show_progress",
     "test_left_censorship",
 ]

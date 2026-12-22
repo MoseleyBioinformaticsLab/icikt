@@ -21,10 +21,10 @@ Change
 Add
 ~~~
 
-- Support ``enable_logging()``, ``disable_logging()``, ``log_message()``,
-  ``log_memory()``, and ``show_progress()`` through Python logging and
-  progress controls. Test file output, memory pressure warnings, and
-  platforms without memory counters. Keep library calls quiet by default.
+- Add ``log_memory()`` and opt-in memory reporting to ``enable_logging()``.
+  Check memory pressure during comparisons. Test warnings, systems
+  without swap or memory counters, and disabling and re-enabling
+  logging with different memory settings.
 
 2. Command line and compatibility
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

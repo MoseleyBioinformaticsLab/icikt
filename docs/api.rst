@@ -32,6 +32,17 @@ Results
 .. autoclass:: ICIKendallTauTiming
    :members: seconds_per_pair, parallel_minutes, parallel_hours, parallel_days
 
+Logging and progress
+--------------------
+
+.. autofunction:: enable_logging
+
+.. autofunction:: disable_logging
+
+.. autofunction:: log_message
+
+.. autofunction:: show_progress
+
 Ordinary Kendall correlations
 -----------------------------
 

@@ -60,13 +60,17 @@ _FUNCTIONS = (
     icikt.calculate_matrix_medians,
     icikt.cor_fast,
     icikt.cor_matrix_to_long,
+    icikt.disable_logging,
+    icikt.enable_logging,
     icikt.ici_kt,
     icikt.ici_kendalltau,
     icikt.kt_fast,
     icikt.load_example,
+    icikt.log_message,
     icikt.long_to_cor_matrix,
     icikt.pairwise_completeness,
     icikt.rank_order_data,
+    icikt.show_progress,
     icikt.test_left_censorship,
 )
 _RESULTS = (
@@ -134,7 +138,14 @@ def test_function_annotations(function: typing.Callable[..., object]) -> None:
             assert _is_array(array), name
             assert labeled.__name__.startswith("Labeled"), name
             assert parameter.kind is parameter.POSITIONAL_OR_KEYWORD, name
-        elif name in ("matrix", "table", "value", "name"):
+        elif name in (
+            "matrix",
+            "table",
+            "value",
+            "name",
+            "log_file",
+            "message_string",
+        ):
             assert parameter.kind is parameter.POSITIONAL_OR_KEYWORD, name
         else:
             assert parameter.kind is parameter.KEYWORD_ONLY, name

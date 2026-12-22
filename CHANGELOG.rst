@@ -527,6 +527,17 @@ Added
   comparisons took 16 ms. Parallel estimates exclude pool startup and
   transfer costs. For 20,000 features and 60 samples, the four-worker
   estimate was 254 ms and the completed run took 676 ms.
+- Added ``enable_logging()``, ``disable_logging()``, ``log_message()`` and
+  ``show_progress()``. File logging and progress on standard error are
+  independent and off by default. Re-enabling logging without a path
+  appends to the previous UTF-8 log. Changing files closes the old
+  handler only after the new file opens successfully.
+  Correlation and completeness analyses report completed pairs after
+  each batch in the calling process. Timing checks report the number of
+  sampled pairs. The comparison timers exclude logging, and the package
+  leaves the application's root logger unchanged. Verified that all
+  2,000 messages from eight threads appeared exactly once across four
+  log files while switching destinations.
 
 Changed
 ~~~~~~~
