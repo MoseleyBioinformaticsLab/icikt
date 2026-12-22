@@ -538,6 +538,14 @@ Added
   leaves the application's root logger unchanged. Verified that all
   2,000 messages from eight threads appeared exactly once across four
   log files while switching destinations.
+- Added ``log_memory()`` and opt-in system memory reporting with
+  ``enable_logging(memory=True)``. The calling process reads Linux
+  ``/proc/meminfo`` after each comparison batch, outside the comparison
+  timer. Active RAM at or above 95% or swap usage at or above 70%
+  triggers a warning. Systems without swap still report RAM usage.
+  If neither measurement is available, logging warns once and skips
+  further checks until memory reporting is enabled again. Disabling
+  logging or reopening the log without ``memory=True`` stops the checks.
 
 Changed
 ~~~~~~~

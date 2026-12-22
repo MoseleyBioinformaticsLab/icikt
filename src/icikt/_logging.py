@@ -45,6 +45,7 @@ import os
 import pathlib
 import threading
 import time
+from typing import Final
 
 import numpy as np
 from numpy.typing import NDArray
@@ -52,6 +53,15 @@ from numpy.typing import NDArray
 from icikt import _defaults
 from icikt import _selection
 from icikt import _validation
+
+_MEMINFO: Final = pathlib.Path("/proc/meminfo")
+_COUNTERS: Final = (
+    "MemTotal",
+    "MemAvailable",
+    "Active",
+    "SwapTotal",
+    "SwapFree",
+)
 
 
 class _RunLog:
@@ -61,6 +71,7 @@ class _RunLog:
         self.lock = threading.RLock()
         self.path: pathlib.Path | None = None
         self.file: logging.FileHandler | None = None
+        self.memory = False
         self.console: logging.StreamHandler | None = None
 
     @functools.cached_property
@@ -82,6 +93,7 @@ class _RunLog:
             self.logger.removeHandler(self.file)
             self.file.close()
             self.file = None
+            self.memory = False
 
 
 _run = _RunLog()
@@ -89,6 +101,8 @@ _run = _RunLog()
 
 def enable_logging(
     log_file: str | os.PathLike[str] | None = None,
+    *,
+    memory: bool | np.bool_ = _defaults.LOG_MEMORY,
 ) -> pathlib.Path:
     """Append analysis progress and custom messages to a UTF-8 file.
 
@@ -96,14 +110,19 @@ def enable_logging(
         log_file: Destination path. Omit it to reuse the previous path.
             On the first call the default is a timestamped file in the
             current directory, such as ``2026.12.21.09.30.00_icikt_run.log``.
+        memory: Call :func:`log_memory` after each completed batch of
+            correlations or completeness comparisons. Each call to
+            ``enable_logging()`` resets this option to False unless supplied.
 
     Returns:
         The absolute path of the active log file.
 
     Raises:
+        TypeError: If ``memory`` is not a boolean.
         OSError: If the new file cannot be opened. Any previous log
             remains active.
     """
+    memory = _validation.boolean_option(memory, name="memory")
     with _run.lock:
         if log_file is None:
             log_file = _run.path or time.strftime(_defaults.LOG_FILE_PATTERN)
@@ -115,12 +134,13 @@ def enable_logging(
         _run.close_file()
         _run.path = path
         _run.file = handler
+        _run.memory = memory
         _run.logger.addHandler(handler)
         return path
 
 
 def disable_logging() -> None:
-    """Close the current log file, leaving console progress unchanged."""
+    """Close the log and stop memory checks, leaving progress unchanged."""
     with _run.lock:
         _run.close_file()
 
@@ -162,6 +182,67 @@ def log_message(message_string: str) -> None:
             _run.logger.info("%s", message_string)
 
 
+def _memory_counters() -> dict[str, int]:
+    """Read Linux memory counters in KiB, ignoring unrelated fields."""
+    counters = {}
+    for line in _MEMINFO.read_text(encoding="ascii").splitlines():
+        name, _, fields = line.partition(":")
+        if name in _COUNTERS:
+            match fields.split():
+                case [value, "kB"] if value.isdecimal():
+                    counters[name] = int(value)
+    return counters
+
+
+def log_memory() -> None:
+    """Report system memory to the enabled logging destinations.
+
+    Call ``enable_logging(memory=True)`` first. Otherwise this function
+    does nothing. Values come from Linux ``/proc/meminfo`` and describe
+    the whole system. Active RAM at or above 95% of total RAM or swap
+    usage at or above 70% triggers a warning. Zero swap is ignored.
+
+    If neither measurement is available, a single warning replaces
+    further checks until memory logging is enabled again.
+    """
+    with _run.lock:
+        if not _run.memory:
+            return
+        try:
+            counters = _memory_counters()
+        except (OSError, ValueError):
+            counters = {}
+
+        total = counters.get("MemTotal", 0)
+        active = counters.get("Active", -1)
+        swap = counters.get("SwapTotal", 0)
+        free = counters.get("SwapFree", -1)
+        has_ram = total > 0 and 0 <= active <= total
+        has_swap = swap > 0 and 0 <= free <= swap
+        if not (has_ram or has_swap):
+            _run.memory = False
+            _run.logger.warning(
+                "Memory counters unavailable in %s. Memory logging disabled.",
+                _MEMINFO,
+            )
+            return
+
+        high = (
+            has_ram
+            and active / total >= _defaults.ACTIVE_MEMORY_WARNING_FRACTION
+        ) or (
+            has_swap
+            and (swap - free) / swap >= _defaults.SWAP_USED_WARNING_FRACTION
+        )
+        details = " ".join(
+            f"{name}={counters.get(name, 'unavailable')}" for name in _COUNTERS
+        )
+        if high:
+            _run.logger.warning("High memory usage (KiB) %s", details)
+        else:
+            _run.logger.info("Memory (KiB) %s", details)
+
+
 def comparison_batches(
     pairs: _selection.PairSelection, analysis: str
 ) -> Iterator[NDArray[np.intp]]:
@@ -178,3 +259,4 @@ def comparison_batches(
         yield batch
         completed += batch.shape[1]
         log_message(f"Completed {completed} of {pairs.count} {unit}")
+        log_memory()

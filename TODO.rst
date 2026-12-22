@@ -18,14 +18,6 @@ Change
   strides before switching implementations. Recheck complexity and
   agreement with the reference tests after each change.
 
-Add
-~~~
-
-- Add ``log_memory()`` and opt-in memory reporting to ``enable_logging()``.
-  Check memory pressure during comparisons. Test warnings, systems
-  without swap or memory counters, and disabling and re-enabling
-  logging with different memory settings.
-
 2. Command line and compatibility
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

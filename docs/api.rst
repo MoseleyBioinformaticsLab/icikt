@@ -41,6 +41,8 @@ Logging and progress
 
 .. autofunction:: log_message
 
+.. autofunction:: log_memory
+
 .. autofunction:: show_progress
 
 Ordinary Kendall correlations

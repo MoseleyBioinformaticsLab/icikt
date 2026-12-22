@@ -66,6 +66,7 @@ _FUNCTIONS = (
     icikt.ici_kendalltau,
     icikt.kt_fast,
     icikt.load_example,
+    icikt.log_memory,
     icikt.log_message,
     icikt.long_to_cor_matrix,
     icikt.pairwise_completeness,

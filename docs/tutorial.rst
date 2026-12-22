@@ -130,6 +130,11 @@ These settings apply to subsequent calls in the same process. With
 multiple workers, keep the logging setup inside the main guard so
 only the calling process opens the file.
 
+On Linux, pass ``memory=True`` to ``icikt.enable_logging()`` to record
+system-wide RAM and swap usage after each batch of comparisons. Call
+``icikt.log_memory()`` for an extra reading, for example before loading
+a large dataset.
+
 Testing for left censoring with the example datasets
 ----------------------------------------------------
 

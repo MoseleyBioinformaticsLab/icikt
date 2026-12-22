@@ -48,6 +48,7 @@ from icikt._datasets import ExampleDataset
 from icikt._datasets import load_example
 from icikt._logging import disable_logging
 from icikt._logging import enable_logging
+from icikt._logging import log_memory
 from icikt._logging import log_message
 from icikt._logging import show_progress
 from icikt._missing import pairwise_completeness
@@ -102,6 +103,7 @@ __all__ = [
     "ici_kt",
     "kt_fast",
     "load_example",
+    "log_memory",
     "log_message",
     "long_to_cor_matrix",
     "pairwise_completeness",

@@ -40,6 +40,9 @@ import math
 from typing import Final
 
 LOG_FILE_PATTERN: Final = "%Y.%m.%d.%H.%M.%S_icikt_run.log"
+LOG_MEMORY: Final = False
+ACTIVE_MEMORY_WARNING_FRACTION: Final = 0.95
+SWAP_USED_WARNING_FRACTION: Final = 0.70
 DATA_FORMAT: Final = "csv"
 MISSING_MARKERS: Final = (math.nan, math.inf, 0)
 USE: Final = "everything"
