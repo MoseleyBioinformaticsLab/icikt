@@ -594,6 +594,15 @@ Added
   120 combinations of method, missing-value policy, alternative,
   continuity correction and column selection on a seven-sample dataset.
   All 456 exported matrices matched the Python results exactly.
+- Added ``icikt pairwise-completeness`` to run ``pairwise_completeness()``.
+  Both CLI entry points print missing counts, completeness fractions,
+  and the selection mask, or save them as separate CSV matrices with
+  ``--output``. The command shares the Python defaults, counts jointly
+  missing features once, and accepts custom or empty marker lists with
+  ``--replace``. Use ``--include`` to select pairs involving one column.
+  Verified both launchers against the Python API on ``missing_dataset``
+  and checked counts and fractions for 18,528 pairs across two batches
+  against an independent NumPy calculation.
 
 Changed
 ~~~~~~~

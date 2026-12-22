@@ -184,6 +184,7 @@ TSV file.
 
         icikt ici-kendalltau data.tsv --data-format=tsv --replace=None
         icikt correlate data.tsv --data-format=tsv --method=spearman --use=pairwise
+        icikt pairwise-completeness data.tsv --data-format=tsv
         icikt left-censor data.tsv --data-format=tsv
 
 Running through python script :

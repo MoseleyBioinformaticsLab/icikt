@@ -92,12 +92,30 @@ skipped pair. Omit ``--output`` to print the matrices in this order.
 
 Ordinary Kendall's tau-b compares all pairs, including each sample
 with itself. It writes ``tau.csv``, ``pvalue.csv``, and ``n_values.csv``
-with the requested prefix. Only Pearson and Spearman accept ``--include``.
+with the requested prefix. For ``correlate``, only Pearson and Spearman
+accept ``--include``.
 
 .. code:: bash
 
     icikt correlate data.csv --method=kendall --use=complete.obs \
         --alternative=greater --continuity --output=kendall-
+
+Use ``pairwise-completeness`` to measure the fraction of all features
+observed in both samples. By default, zero, NaN, and either infinity
+count as missing. Use ``--replace`` to specify the entire list of missing
+markers. This example counts only NaN and -99 as missing and compares
+the first column with every sample, including itself.
+
+.. code:: bash
+
+    icikt pairwise-completeness data.csv --replace=nan,-99 \
+        --include=0 --output=check-
+
+``check-missingness.csv`` counts each feature missing in either sample
+once, even if both lack it. ``check-completeness.csv`` gives the observed
+fractions. A zero in ``check-compared.csv`` marks a skipped pair, whose
+other entries are also zero. Omit ``--output`` to print the three
+matrices in this order.
 
 To test for left censoring within sample classes, supply one row or
 column of numeric labels in sample order. Omit ``--samples`` to test all

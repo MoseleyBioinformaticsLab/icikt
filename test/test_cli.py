@@ -122,6 +122,7 @@ def test_import_cli() -> None:
         ((), "ici-kendalltau", "--samples"),
         (("ici-kendalltau",), "--nprocess", "--samples"),
         (("correlate",), "--use", "--nprocess"),
+        (("pairwise-completeness",), "--include", "--method"),
         (("left-censor",), "--samples", "--nprocess"),
     ],
 )
@@ -153,6 +154,7 @@ def test_required_command(entry) -> None:
         ("ici-kendalltau", "input.csv", "--samples", "classes.csv"),
         ("ici-kendalltau", "input.csv", "--check-timing", "--output=run-"),
         ("correlate", "input.csv", "--mode=local"),
+        ("pairwise-completeness", "input.csv", "--use=pairwise"),
         ("left-censor", "input.csv", "--mode", "local"),
         ("left-censor", "input.csv", "--sam", "classes.csv"),
     ],
@@ -380,6 +382,53 @@ def test_kendall_selection(tmp_path, capsys) -> None:
     assert "--include" in stderr and "kendall" in stderr
 
 
+def test_pairwise_completeness_stdout(entry, tmp_path) -> None:
+    """Count a jointly missing feature once and retain the full denominator."""
+    data = np.array([[0, np.nan], [1, np.inf], [-np.inf, 2], [3, 4]])
+    path = tmp_path / "samples.csv"
+    np.savetxt(path, data, delimiter=",")
+    result = _run_cli(entry, "pairwise-completeness", str(path))
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    expected = icikt.pairwise_completeness(data)
+    assert expected.missingness[0, 1] == 3
+    assert expected.completeness[0, 1] == 0.25
+    matrices = expected.missingness, expected.completeness, expected.compared
+    assert result.stdout == "\n\n".join(map(str, matrices)) + "\n"
+
+
+@pytest.mark.parametrize(
+    "replace, markers",
+    [("-99", (-99,)), ("nan,-99", (np.nan, -99)), ("", ())],
+)
+def test_pairwise_completeness_csv(tmp_path, capsys, replace, markers) -> None:
+    """Apply only the requested markers and preserve skipped cells on disk."""
+    data = np.array([[-99, 0, 1], [-99, np.nan, 2], [-99, 3, 4]])
+    path = tmp_path / "samples.tsv"
+    np.savetxt(path, data, delimiter="\t")
+    cli.main(
+        [
+            "pairwise-completeness",
+            str(path),
+            "--data-format=tsv",
+            f"--replace={replace}",
+            "--include=-1",
+            f"--output={tmp_path / 'run-'}",
+        ]
+    )
+    assert capsys.readouterr() == ("", "")
+    expected = icikt.pairwise_completeness(
+        data, global_na=markers, include_only=-1
+    )
+    for field in ("missingness", "completeness", "compared"):
+        actual = np.loadtxt(
+            tmp_path / f"run-{field}.csv",
+            delimiter=",",
+            dtype=float if field == "completeness" else int,
+        )
+        np.testing.assert_array_equal(actual, getattr(expected, field))
+
+
 def test_check_timing(entry, tmp_path) -> None:
     """Both launchers report sampled comparisons and effective parallelism."""
     path = tmp_path / "data.csv"
@@ -520,6 +569,8 @@ def test_left_censor_stdout(
         ("correlate", "use", "bad-value"),
         ("correlate", "method", "exact"),
         ("correlate", "include", "999"),
+        ("pairwise-completeness", "include", "999"),
+        ("pairwise-completeness", "replace", "nan,invalid"),
         ("left-censor", "data-format", "bad-value"),
         ("left-censor", "replace", "nan,,0"),
     ],

@@ -125,7 +125,10 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = _Parser(
         prog="icikt",
         allow_abbrev=False,
-        description="Compute sample correlations or test for left censoring.",
+        description=(
+            "Compute sample correlations and pairwise completeness "
+            "or test for left censoring."
+        ),
         epilog=_EXIT_STATUS,
     )
     parser.add_argument(
@@ -250,6 +253,30 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     ordinary.set_defaults(run=_cmd_correlate, replace="None")
 
+    completeness = commands.add_parser(
+        "pairwise-completeness",
+        allow_abbrev=False,
+        help="Measure the fraction of features observed in both samples.",
+        description=(
+            "Count features missing in either sample and measure the "
+            "fraction observed in both. Only values listed in --replace "
+            "count as missing."
+        ),
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog=_EXIT_STATUS,
+    )
+    _add_input_arguments(completeness)
+    _add_selection_argument(completeness)
+    completeness.add_argument(
+        "--output",
+        metavar="PREFIX",
+        help=(
+            "Write missingness.csv, completeness.csv, and compared.csv "
+            "with this prefix. Omit to print the matrices in that order."
+        ),
+    )
+    completeness.set_defaults(run=_cmd_pairwise_completeness)
+
     censor = commands.add_parser(
         "left-censor",
         allow_abbrev=False,
@@ -335,6 +362,23 @@ def _cmd_correlate(args: argparse.Namespace, data: NDArray[np.float64]) -> None:
             "compared.csv": result.compared,
         }
     _write_matrices(args.output, matrices)
+
+
+def _cmd_pairwise_completeness(
+    args: argparse.Namespace, data: NDArray[np.float64]
+) -> None:
+    """Report missing counts, completeness fractions, and selected pairs."""
+    result = icikt.pairwise_completeness(
+        data, global_na=args.replace, include_only=args.include
+    )
+    _write_matrices(
+        args.output,
+        {
+            "missingness.csv": result.missingness,
+            "completeness.csv": result.completeness,
+            "compared.csv": result.compared,
+        },
+    )
 
 
 def _write_matrices(
