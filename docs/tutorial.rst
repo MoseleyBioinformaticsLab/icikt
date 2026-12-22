@@ -45,6 +45,30 @@ five pairs per task.
     icikt ici-kendalltau data.csv --replace=0 --mode=local --scale=False \
         --diag=False --nprocess=2 --chunk=5
 
+By default, ``ici-kendalltau`` chooses the p-value method for each pair
+and tests for correlation in either direction. This example tests for
+positive correlation with a continuity-corrected normal approximation.
+
+.. code:: bash
+
+    icikt ici-kendalltau data.csv --method=asymptotic \
+        --alternative=greater --continuity
+
+Use ``--alternative=less`` for negative correlation. The exact test
+(``--method=exact``) requires untied samples and rejects ``--continuity``.
+
+To estimate comparison time, use the options planned for the full run
+and replace ``--output`` with ``--check-timing``.
+
+.. code:: bash
+
+    icikt ici-kendalltau data.csv --nprocess=4 --check-timing
+
+The command prints one JSON object with the fields of
+:class:`icikt.ICIKendallTauTiming`. It times up to five selected pairs
+without starting a worker pool or writing matrices. Only sampled pairs
+are checked for ties when using the exact test.
+
 To test for left censoring within sample classes, supply one row or
 column of numeric labels in sample order. Omit ``--samples`` to test all
 samples together.

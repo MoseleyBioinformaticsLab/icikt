@@ -24,9 +24,10 @@ Change
 Add
 ~~~
 
-- Expose the correlation methods, completeness, censoring, rank ordering,
-  and timing estimates through the shared Python API. Check that defaults
-  and explicit overrides give identical results from either interface.
+- Expose ordinary Kendall, Pearson and Spearman correlations, pairwise
+  completeness, and rank ordering through the shared Python API. Check
+  that defaults and explicit overrides give identical results from
+  either interface, including for left censoring.
 - Support labeled and headerless CSV and TSV inputs, configurable
   missing markers, and text sample classes. Identify malformed data by
   path and offending row or column.

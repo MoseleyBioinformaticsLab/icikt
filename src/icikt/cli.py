@@ -37,6 +37,8 @@
 """Parse command-line arguments and run icikt analyses."""
 
 import argparse
+import dataclasses
+import json
 import sys
 from typing import get_args, NoReturn
 
@@ -116,6 +118,24 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Keep jointly missing features (global) or drop them (local).",
     )
     matrix.add_argument(
+        "--method",
+        choices=get_args(_validation.Method),
+        default=_defaults.METHOD,
+        help="P-value calculation. The exact test requires untied samples.",
+    )
+    matrix.add_argument(
+        "--alternative",
+        choices=get_args(_validation.Alternative),
+        default=_defaults.ALTERNATIVE,
+        help="Test for negative (less), positive (greater), or either sign.",
+    )
+    matrix.add_argument(
+        "--continuity",
+        action="store_true",
+        default=_defaults.CONTINUITY,
+        help="Apply a continuity correction to asymptotic p-values.",
+    )
+    matrix.add_argument(
         "--scale",
         metavar="{True,False}",
         default=_defaults.SCALE_MAX,
@@ -154,10 +174,20 @@ def _build_parser() -> argparse.ArgumentParser:
             f"{_defaults.TASKS_PER_WORKER} tasks per worker per batch."
         ),
     )
-    matrix.add_argument(
+    output = matrix.add_mutually_exclusive_group()
+    output.add_argument(
         "--output",
         metavar="PREFIX",
         help="Write four CSV matrices with this prefix. Omit to print them.",
+    )
+    output.add_argument(
+        "--check-timing",
+        action="store_true",
+        default=_defaults.CHECK_TIMING,
+        help=(
+            f"Time up to {_defaults.TIMING_PAIRS} selected pairs and print "
+            "comparison time estimates in JSON. Skip matrix computation."
+        ),
     )
     matrix.set_defaults(run=_cmd_ici_kendalltau)
 
@@ -185,7 +215,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def _cmd_ici_kendalltau(
     args: argparse.Namespace, data: NDArray[np.float64]
 ) -> None:
-    """Compute the four correlation matrices and write them in order."""
+    """Print a timing estimate or write the four correlation matrices."""
     selection = args.include
     if selection is not None:
         selection = _validation.column_index(
@@ -198,9 +228,17 @@ def _cmd_ici_kendalltau(
         scale_max=args.scale,
         diag_good=args.diag,
         include_only=selection,
+        method=args.method,
+        alternative=args.alternative,
+        continuity=args.continuity,
         workers=args.nprocess,
         chunk_size=args.chunk,
+        check_timing=args.check_timing,
     )
+    if isinstance(result, icikt.ICIKendallTauTiming):
+        sys.stdout.write(json.dumps(dataclasses.asdict(result)) + "\n")
+        return
+
     matrices = {
         "outArray.csv": result.cor,
         "corrArray.csv": result.raw,
@@ -243,6 +281,9 @@ def main(argv: list[str] | None = None) -> None:
             args.replace, parse_text=True
         )
         if args.command == "ici-kendalltau":
+            _validation.inference_options(
+                args.method, args.alternative, args.continuity
+            )
             args.scale = _validation.boolean_option(
                 args.scale, name="--scale", parse_text=True
             )

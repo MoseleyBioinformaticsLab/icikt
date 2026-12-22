@@ -562,6 +562,22 @@ Added
   If neither measurement is available, logging warns once and skips
   further checks until memory reporting is enabled again. Disabling
   logging or reopening the log without ``memory=True`` stops the checks.
+- Added ``--method``, ``--alternative``, and ``--continuity`` to
+  ``icikt ici-kendalltau``. The command uses the same p-value defaults
+  and validation as ``ici_kendalltau()``. The shared error message now
+  names both the exact test and continuity correction when they
+  conflict. The CLI checks this before reading the input. All 60
+  matrices exported for a four-sample dataset across the 15 valid
+  combinations of these options matched the Python results exactly.
+  Ties in an exact test stopped a parallel run before it wrote any
+  matrices.
+- Added ``icikt ici-kendalltau --check-timing``. Both CLI entry points
+  print the six fields of ``ICIKendallTauTiming`` as one JSON object on
+  standard output. The estimate uses the selected pairs, inference
+  settings, worker limit, and chunk size. The command rejects
+  ``--output`` during a timing check. Verified that a single column
+  gives zero comparisons and 100,000 columns sample five of
+  4,999,950,000 pairs.
 
 Changed
 ~~~~~~~

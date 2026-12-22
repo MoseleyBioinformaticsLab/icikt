@@ -37,6 +37,7 @@
 from concurrent import futures
 from concurrent.futures.process import BrokenProcessPool
 import inspect
+import json
 import pathlib
 import shutil
 import subprocess
@@ -149,6 +150,7 @@ def test_required_command(entry) -> None:
         ("ici-kendalltau",),
         ("ici-kendalltau", "input.csv", "--sam", "classes.csv"),
         ("ici-kendalltau", "input.csv", "--samples", "classes.csv"),
+        ("ici-kendalltau", "input.csv", "--check-timing", "--output=run-"),
         ("left-censor", "input.csv", "--mode", "local"),
         ("left-censor", "input.csv", "--sam", "classes.csv"),
     ],
@@ -203,8 +205,12 @@ def test_matrix_defaults(sample_csv: pathlib.Path) -> None:
         "scale_max",
         "diag_good",
         "include_only",
+        "method",
+        "alternative",
+        "continuity",
         "workers",
         "chunk_size",
+        "check_timing",
     ):
         assert options[name] == parameters[name].default
 
@@ -248,6 +254,92 @@ def test_matrix_stdout(
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     assert result.stdout == "\n\n".join(map(str, expected)) + "\n"
+
+
+@pytest.mark.parametrize(
+    "method, alternative, continuity",
+    [("exact", "less", False), ("asymptotic", "greater", True)],
+)
+def test_matrix_inference(tmp_path, method, alternative, continuity) -> None:
+    """Compare exported p-values at full precision with the Python API."""
+    data = np.array([[1, 3, 4], [2, 4, 3], [3, 1, 1], [4, 2, 2]])
+    path = tmp_path / "data.csv"
+    np.savetxt(path, data, delimiter=",")
+    args = [
+        "ici-kendalltau",
+        str(path),
+        "--method",
+        method,
+        "--alternative",
+        alternative,
+        "--output",
+        str(tmp_path / "run-"),
+    ]
+    if continuity:
+        args.append("--continuity")
+    cli.main(args)
+    expected = icikt.ici_kendalltau(
+        data, method=method, alternative=alternative, continuity=continuity
+    )
+    actual = np.loadtxt(tmp_path / "run-pValArray.csv", delimiter=",")
+    np.testing.assert_array_equal(actual, expected.pvalue)
+
+
+def test_check_timing(entry, tmp_path) -> None:
+    """Both launchers report sampled comparisons and effective parallelism."""
+    path = tmp_path / "data.csv"
+    np.savetxt(path, np.arange(1, 29).reshape(4, 7), delimiter=",")
+    result = _run_cli(
+        entry,
+        "ici-kendalltau",
+        str(path),
+        "--check-timing",
+        "--include=-1",
+        "--diag=False",
+        "--nprocess=4",
+        "--chunk=3",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    timing = json.loads(result.stdout)
+    assert timing["sampled_pairs"] == 5
+    assert timing["total_pairs"] == 7
+    assert timing["workers"] == 3
+    assert timing["serial_seconds"] >= timing["sample_seconds"] >= 0
+    assert timing["parallel_seconds"] == pytest.approx(
+        timing["serial_seconds"] * 3 / 7
+    )
+
+
+@pytest.mark.parametrize("options", [(), ("--check-timing",)])
+def test_incompatible_inference(tmp_path, capsys, options) -> None:
+    """Reject incompatible options before trying to open the input file."""
+    stderr = _main_error(
+        capsys,
+        "ici-kendalltau",
+        str(tmp_path / "missing.csv"),
+        "--method=exact",
+        "--continuity",
+        *options,
+    )
+    assert "exact" in stderr and "continuity" in stderr
+
+
+def test_exact_ties(entry, tmp_path) -> None:
+    """Report ties from a worker without writing partial matrices."""
+    path = tmp_path / "ties.csv"
+    path.write_text("1,1,1\n2,2,1\n3,3,2\n", encoding="utf-8")
+    stderr = _cli_error(
+        entry,
+        "ici-kendalltau",
+        str(path),
+        "--method=exact",
+        "--nprocess=2",
+        "--chunk=1",
+        f"--output={tmp_path / 'run-'}",
+    )
+    assert "without ties" in stderr
+    assert not list(tmp_path.glob("run-*"))
 
 
 @pytest.mark.parametrize(
@@ -323,6 +415,8 @@ def test_left_censor_stdout(
         ("ici-kendalltau", "data-format", "bad-value"),
         ("ici-kendalltau", "replace", "0,bad-value"),
         ("ici-kendalltau", "mode", "bad-value"),
+        ("ici-kendalltau", "method", "bad-value"),
+        ("ici-kendalltau", "alternative", "bad-value"),
         ("ici-kendalltau", "scale", "false"),
         ("ici-kendalltau", "diag", "0"),
         ("ici-kendalltau", "chunk", "bad-value"),

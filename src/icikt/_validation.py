@@ -242,7 +242,7 @@ def inference_options(
     corrected = boolean_option(continuity, name="continuity")
     if corrected and method == "exact":
         raise ValueError(
-            "continuity applies only to the asymptotic test. "
+            "The exact test does not support continuity correction. "
             "Use method 'auto' or 'asymptotic', or disable continuity."
         )
     return corrected
