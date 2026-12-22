@@ -83,6 +83,7 @@ Options:
                                column index. Negative indices count from
                                the end. Omit to compare all sample pairs.
     --nprocess=<nProcess>      Maximum workers or all for every CPU.
+                               Up to {_defaults.WINDOWS_MAX_WORKERS} on Windows.
                                One worker or one chunk runs in this process
                                [default: {_defaults.WORKERS}].
     --samples=<sampleClasses>  One CSV row or column of numeric class labels

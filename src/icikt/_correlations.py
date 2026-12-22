@@ -303,7 +303,8 @@ def ici_kendalltau(
 
     The default runs in the calling process. When requesting multiple
     workers in a script, put the call under ``if __name__ == "__main__":``
-    so spawned workers can import the script safely.
+    so spawned workers can import the script safely. Use one worker
+    when reading a script from standard input.
 
     Args:
         data_matrix: Integer or floating-point values with one feature
@@ -349,8 +350,9 @@ def ici_kendalltau(
         alternative: Alternative hypothesis, as in :func:`ici_kt`.
         continuity: Continuity correction, as in :func:`ici_kt`.
         workers: Maximum worker count, one by default. Pass ``"all"`` to
-            use up to the available CPU count. Each worker needs at least
-            one chunk in the largest batch of up to 16,384 pairs.
+            use up to the available CPU count (at most 61 on Windows).
+            Each worker needs at least one chunk in the largest batch
+            of up to 16,384 pairs.
             A single worker or chunk runs without a pool or shared memory.
         chunk_size: Maximum number of sample pairs per worker task, or
             ``"auto"`` for about 64 tasks per worker per full batch. With
@@ -382,6 +384,8 @@ def ici_kendalltau(
             size has an unsupported type.
         IndexError: If a column index falls outside the input columns.
         KeyError: If a table has no sample with a selected label.
+        RuntimeError: If a worker cannot import the calling script or
+            exits unexpectedly.
     """
     _validation.validate_choice(
         perspective, _validation.Perspective, name="perspective"

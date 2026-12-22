@@ -39,12 +39,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from concurrent import futures
+from concurrent.futures.process import BrokenProcessPool
 import contextlib
 import dataclasses
 import functools
 import multiprocessing
 from multiprocessing import shared_memory
 import os
+import sys
 from typing import Any, Generic, Literal, TypeAlias, TypeVar
 
 import numpy as np
@@ -140,14 +143,15 @@ def pair_mapper(
     or None for serial execution. Without a factory each comparison
     receives private copies of both columns.
 
-    The parent owns the shared copy until all workers exit. An exception
-    during comparison or result assembly terminates the pool before the
-    segment is released.
+    The parent cancels pending tasks and waits for running workers to
+    exit before releasing the shared copy, including on interruption.
     """
     if data.dtype.hasobject:
         raise TypeError("Cannot share a matrix containing Python objects")
     size = min(count, _defaults.PAIR_BATCH_SIZE)
     processes = (os.cpu_count() or 1) if workers == "all" else workers
+    if sys.platform == "win32":
+        processes = min(processes, _defaults.WINDOWS_MAX_WORKERS)
     if chunk_size == "auto":
         tasks = _defaults.TASKS_PER_WORKER * processes
         chunk_size = max(1, 1 + (size - 1) // tasks)
@@ -160,6 +164,12 @@ def pair_mapper(
 
         yield prepare(values, None) if prepare is not None else local
         return
+
+    if getattr(sys.modules["__main__"], "__file__", None) == "<stdin>":
+        raise RuntimeError(
+            "Workers cannot import a script from standard input. "
+            "Run it from a file or use workers=1."
+        )
 
     with contextlib.ExitStack() as resources:
         segment = shared_memory.SharedMemory(
@@ -179,20 +189,26 @@ def pair_mapper(
             dtype=data.dtype,
         )
 
-        with multiprocessing.get_context("spawn").Pool(
-            processes,
+        pool = futures.ProcessPoolExecutor(
+            max_workers=processes,
+            mp_context=multiprocessing.get_context("spawn"),
             initializer=_configure_worker,
             initargs=(segment.name, data.shape, data.dtype, prepare),
-        ) as pool:
+        )
+        resources.callback(pool.shutdown, wait=True, cancel_futures=True)
 
-            def parallel(pairs: NDArray[np.intp]) -> list[_Result]:
-                chunks = [
-                    pairs[start : start + chunk_size].tobytes()
-                    for start in range(0, len(pairs), chunk_size)
-                ]
-                results = pool.map(compute_chunk, chunks, chunksize=1)
+        def parallel(pairs: NDArray[np.intp]) -> list[_Result]:
+            chunks = [
+                pairs[start : start + chunk_size].tobytes()
+                for start in range(0, len(pairs), chunk_size)
+            ]
+            try:
+                results = pool.map(compute_chunk, chunks)
                 return [item for chunk in results for item in chunk]
+            except BrokenProcessPool as exc:
+                raise RuntimeError(
+                    "A worker exited unexpectedly. Ensure workers can "
+                    "import the calling script or use workers=1."
+                ) from exc
 
-            yield parallel
-            pool.close()
-            pool.join()
+        yield parallel

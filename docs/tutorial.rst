@@ -85,8 +85,9 @@ inside the main guard so each worker skips the file read.
             data = np.genfromtxt('path/to/file.tsv', delimiter='\t')
             result = icikt.ici_kendalltau(data, workers=4)
 
-Pass ``workers="all"`` to use up to the available CPU count. Each process
-needs memory for its own rankings and working arrays. Leave
+Pass ``workers="all"`` to use up to the available CPU count, with a limit
+of 61 workers on Windows. Each process needs memory for its own
+rankings and working arrays. Leave
 ``chunk_size="auto"`` to distribute pairs across workers, or set a
 positive integer to limit the pairs per task. If all pairs fit in one
 chunk, the call runs locally.

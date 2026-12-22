@@ -1227,6 +1227,20 @@ Fixed
   power of two before accumulation. At 500,607,157 successes in a
   billion trials, the individual probabilities rounded to zero even
   though their sum rounds to 13 times the smallest positive float64.
+- Fixed ``ici_kendalltau()`` waiting indefinitely when spawned workers
+  could not import the calling script. Scripts read from standard input
+  now get a ``RuntimeError`` before starting a pool. They can still run
+  with one worker or a single chunk.
+  Switched to ``ProcessPoolExecutor`` so unexpected worker exits reach
+  the caller. Windows pools use at most 61 workers. On interruption,
+  the parent cancels pending tasks and waits for running tasks before
+  releasing shared memory. Added tests for failed imports, worker
+  errors, interruption and ordered results across concurrent pools
+  with different worker counts and chunk sizes.
+  With four workers, 20 features and 64 samples, median time over five
+  calls with ``chunk_size=1`` rose from 470 ms to 724 ms. With automatic
+  chunks, 1,000 features and 200 samples, it rose from 369 ms to 418 ms
+  in one run and fell from 435 ms to 430 ms in another.
 
 Security
 ~~~~~~~~

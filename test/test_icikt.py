@@ -45,6 +45,8 @@ import math
 import multiprocessing
 from multiprocessing import shared_memory
 import os
+import pathlib
+import subprocess
 import sys
 from typing import Any, Literal
 from unittest import mock
@@ -1107,20 +1109,36 @@ def test_pool_counts(
     """Fifteen pairs in chunks of two can occupy at most eight workers."""
     with (
         mock.patch.object(os, "cpu_count", return_value=cpus),
-        mock.patch.object(multiprocessing, "get_context") as context,
+        mock.patch.object(futures, "ProcessPoolExecutor") as executor,
     ):
-        pool = context.return_value.Pool.return_value.__enter__.return_value
+        pool = executor.return_value
         pool.map.return_value = [[(1.0, 1.0, 1.0, 1.0)] * 15]
         icikt.ici_kendalltau(
             np.ones((3, 6)), workers=workers, chunk_size=np.int64(2)
         )
 
-    context.return_value.Pool.assert_called_once()
-    assert context.return_value.Pool.call_args.args == (expected,)
+    executor.assert_called_once()
+    assert executor.call_args.kwargs["max_workers"] == expected
+    assert executor.call_args.kwargs["mp_context"].get_start_method() == "spawn"
+    pool.shutdown.assert_called_once_with(wait=True, cancel_futures=True)
     assert [_chunk_size(task) for task in pool.map.call_args.args[1]] == [
         2
     ] * 7 + [1]
-    assert pool.map.call_args.kwargs["chunksize"] == 1
+
+
+def test_windows_pool_limit(monkeypatch) -> None:
+    """Keep large CPU counts within the process executor's Windows limit."""
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(os, "cpu_count", lambda: 128)
+    with mock.patch.object(futures, "ProcessPoolExecutor") as executor:
+        with _execution.pair_mapper(
+            np.ones((3, 20)),
+            190,
+            compare=icikt.ici_kt,
+            workers="all",
+            chunk_size=1,
+        ):
+            assert executor.call_args.kwargs["max_workers"] == 61
 
 
 @pytest.mark.parametrize(
@@ -1134,15 +1152,15 @@ def test_automatic_chunk_size(
     pairs = samples * (samples - 1) // 2
     with (
         mock.patch.object(os, "cpu_count", return_value=4),
-        mock.patch.object(multiprocessing, "get_context") as context,
+        mock.patch.object(futures, "ProcessPoolExecutor") as executor,
     ):
-        pool = context.return_value.Pool.return_value.__enter__.return_value
-        pool.map.side_effect = lambda _, chunks, chunksize: [
+        pool = executor.return_value
+        pool.map.side_effect = lambda _, chunks: [
             [(1.0, 1.0, 1.0, 1.0)] * _chunk_size(chunk) for chunk in chunks
         ]
         icikt.ici_kendalltau(np.ones((3, samples)), workers=workers)
 
-    context.return_value.Pool.assert_called_once()
+    executor.assert_called_once()
     limit = _defaults.PAIR_BATCH_SIZE
     calls = pool.map.call_args_list
     assert len(calls) == (pairs + limit - 1) // limit
@@ -1151,7 +1169,6 @@ def test_automatic_chunk_size(
         assert [_chunk_size(chunk) for chunk in call.args[1]] == [
             min(expected, size - offset) for offset in range(0, size, expected)
         ]
-        assert call.kwargs["chunksize"] == 1
 
 
 def test_worker_rank_reuse(monkeypatch) -> None:
@@ -1221,22 +1238,36 @@ def test_worker_rank_budget_too_small() -> None:
     rank.assert_not_called()
 
 
-def test_concurrent_matrix_calls() -> None:
-    """Overlapping calls must compare columns from their own input."""
-    data = np.array([[1, 1, 3], [2, 2, 2], [3, 3, 1]])
-    other = data[:, ::-1]
+def test_concurrent_matrix_calls(monkeypatch) -> None:
+    """Preserve pair order and isolate rank caches across concurrent pools."""
+    data = np.arange(1.0, 49.0).reshape(8, 6)
+    data[::2, 1::2] = np.nan
+    data[:, 2] = data[::-1, 2]
+    inputs = (data, data[:, ::-1])
+    expected = [
+        icikt.ici_kendalltau(values, return_matrix=False) for values in inputs
+    ]
+    monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 7)
     with futures.ThreadPoolExecutor(max_workers=2) as executor:
-        first = executor.submit(icikt.ici_kendalltau, data)
-        second = executor.submit(
-            icikt.ici_kendalltau, other, workers=2, chunk_size=2
-        )
-        first_raw = first.result().raw
-        second_raw = second.result().raw
-
-    np.testing.assert_array_equal(
-        first_raw, [[1, 1, -1], [1, 1, -1], [-1, -1, 1]]
-    )
-    np.testing.assert_array_equal(second_raw, first_raw[::-1, ::-1])
+        runs = [
+            executor.submit(
+                icikt.ici_kendalltau,
+                values,
+                workers=workers,
+                chunk_size=chunk,
+                return_matrix=False,
+            )
+            for values, workers, chunk in zip(
+                inputs, (2, 3), (1, 3), strict=True
+            )
+        ]
+        for run, serial in zip(runs, expected, strict=True):
+            actual = run.result()
+            for field in dataclasses.fields(serial):
+                if field.name != "run_time":
+                    np.testing.assert_array_equal(
+                        getattr(actual, field.name), getattr(serial, field.name)
+                    )
 
 
 def _subtract_in_place(x: NDArray[np.float64], y: NDArray[np.float64]) -> float:
@@ -1371,43 +1402,93 @@ def test_shared_memory_cleanup_on_copy_failure() -> None:
     segment.unlink.assert_called_once_with()
 
 
-def test_pool_shutdown_after_success() -> None:
-    """Let workers finish cleanup before the pool context terminates them."""
-    with mock.patch.object(multiprocessing, "get_context") as context:
-        pool = context.return_value.Pool.return_value
-        pool.__enter__.return_value = pool
-        pool.map.return_value = [[(1.0, 1.0, 1.0, 1.0)]] * 3
-        icikt.ici_kendalltau(np.ones((3, 3)), workers=2)
+@pytest.mark.parametrize("stdin", [True, False], ids=["stdin", "import-error"])
+def test_unimportable_script(tmp_path: pathlib.Path, *, stdin: bool) -> None:
+    """Bound the regression test even if failed workers start respawning."""
+    script = """
+if __name__ != "__main__":
+    raise ImportError("cannot load the calling script")
 
-    pool.assert_has_calls(
+import multiprocessing
+import icikt
+import numpy as np
+
+data = np.ones((3, 3))
+icikt.ici_kendalltau(data, workers=2, chunk_size=3)
+try:
+    icikt.ici_kendalltau(data, workers=2)
+except RuntimeError as exc:
+    print(exc)
+assert not multiprocessing.active_children()
+"""
+    path = tmp_path / "caller.py"
+    if not stdin:
+        path.write_text(script, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-" if stdin else str(path)],
+        input=script if stdin else None,
+        text=True,
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "workers=1" in result.stdout
+    assert "leaked" not in result.stderr
+    if stdin:
+        assert "standard input" in result.stdout
+        assert "Traceback" not in result.stderr
+    else:
+        assert "cannot load the calling script" in result.stderr
+
+
+@pytest.mark.parametrize("interrupt", [True, False], ids=["interrupt", "error"])
+def test_pool_cleanup(*, interrupt: bool) -> None:
+    """Join workers and unlink the input after a failed parallel call."""
+    data = np.array([[1, 1, 4], [1, 2, 3], [2, 3, 2], [3, 4, 1]])
+    before = set(multiprocessing.active_children())
+    segment = shared_memory.SharedMemory(create=True, size=data.nbytes)
+    with mock.patch.object(shared_memory, "SharedMemory", return_value=segment):
+        if interrupt:
+            with mock.patch.object(
+                _results.KendallAccumulator,
+                "store",
+                side_effect=KeyboardInterrupt,
+            ):
+                with pytest.raises(KeyboardInterrupt):
+                    icikt.ici_kendalltau(data, workers=2)
+        else:
+            with pytest.raises(ValueError, match="without ties"):
+                icikt.ici_kendalltau(data, workers=2, method="exact")
+
+    assert set(multiprocessing.active_children()) <= before
+    with pytest.raises(FileNotFoundError):
+        shared_memory.SharedMemory(name=segment.name)
+
+
+def test_pool_shutdown_order() -> None:
+    """Wait for running tasks before releasing the shared input."""
+    data = np.ones((3, 3))
+    resources = mock.Mock()
+    resources.segment.buf = bytearray(data.nbytes)
+    resources.pool.map.side_effect = KeyboardInterrupt
+    with (
+        mock.patch.object(
+            shared_memory, "SharedMemory", return_value=resources.segment
+        ),
+        mock.patch.object(
+            futures, "ProcessPoolExecutor", return_value=resources.pool
+        ),
+        pytest.raises(KeyboardInterrupt),
+    ):
+        icikt.ici_kendalltau(data, workers=2)
+    resources.assert_has_calls(
         [
-            mock.call.map(mock.ANY, mock.ANY, chunksize=mock.ANY),
-            mock.call.close(),
-            mock.call.join(),
-            mock.call.__exit__(None, None, None),
+            mock.call.pool.shutdown(wait=True, cancel_futures=True),
+            mock.call.segment.close(),
+            mock.call.segment.unlink(),
         ]
     )
-
-
-def test_shared_memory_cleanup_on_interrupt(monkeypatch) -> None:
-    """An interrupted worker pool must leave no segment behind."""
-    data = np.ones((3, 3))
-    segment = mock.Mock(buf=bytearray(data.nbytes))
-    with (
-        mock.patch.object(shared_memory, "SharedMemory", return_value=segment),
-        mock.patch.object(multiprocessing, "get_context") as context,
-    ):
-        pool = context.return_value.Pool.return_value.__enter__.return_value
-        monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 2)
-        pool.map.side_effect = [[[(1.0, 1.0, 1.0, 1.0)]] * 2, KeyboardInterrupt]
-        with pytest.raises(KeyboardInterrupt):
-            icikt.ici_kendalltau(data, workers=2)
-
-    assert pool.map.call_count == 2
-    pool.close.assert_not_called()
-    pool.join.assert_not_called()
-    segment.close.assert_called_once_with()
-    segment.unlink.assert_called_once_with()
 
 
 @pytest.mark.parametrize(

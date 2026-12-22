@@ -17,11 +17,6 @@ Change
   numerical accuracy, input preservation, and supported dtypes and
   strides before switching implementations. Recheck complexity and
   agreement with the reference tests after each change.
-- Check deterministic results and ordering across platforms, chunk sizes,
-  concurrent calls, and worker counts. Verify cleanup after worker
-  failures and interruption on each supported platform. Fail instead of
-  waiting indefinitely when spawned workers cannot import the calling
-  script, as with a script read from standard input.
 
 Add
 ~~~
@@ -86,6 +81,8 @@ Add
 - Measure wall time, CPU time, comparisons per second, and peak memory
   across workers. Compare cold and warm runs, dense and long output,
   selected and exhaustive pairs, and scaling across cores and batch sizes.
+  Investigate the process executor's overhead for small chunks while
+  preserving the requested task size and handling worker failures.
 - Check time divided by ``n`` for Pearson and by ``n log n`` for rank
   correlations that require sorting. Measure exact inference separately.
   Check memory divided by ``n`` for a single pair over the size range.
@@ -146,6 +143,9 @@ Change
 - Build and validate the source distribution and platform wheels. Test
   clean installs from each, including wheel installs without a compiler
   or Cython. Verify the extensions, type marker, data, and license notices.
+  Confirm that concurrent calls preserve result order and that workers
+  and shared memory are released after errors and interruption on Linux,
+  macOS and Windows.
 - Synchronize the package version, expected version, ``CITATION.cff``,
   and dated changelog. Reconcile the paper's volume and issue across
   the citation and README. Tag ``v2.0.0`` and deploy the documentation
