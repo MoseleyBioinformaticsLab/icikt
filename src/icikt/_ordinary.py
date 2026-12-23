@@ -367,7 +367,7 @@ class _Comparisons:
 def _reuse_kendall_orders(missing: NDArray[np.bool_]) -> bool:
     """Avoid full row permutations when few observations can be reused.
 
-    For tall matrices averaging fewer than two observations per row,
+    For tall matrices averaging fewer than two observations per feature,
     sorting the compact pairs usually costs less than keeping two
     full-length index vectors per sample.
 
@@ -381,7 +381,8 @@ def _reuse_kendall_orders(missing: NDArray[np.bool_]) -> bool:
     features = missing.shape[1]
     return (
         features < _defaults.SPARSE_MIN_ROWS
-        or missing.size - np.count_nonzero(missing) >= 2 * features
+        or missing.size - np.count_nonzero(missing)
+        >= features * _defaults.KENDALL_MIN_MEAN_OBSERVATIONS
     )
 
 
