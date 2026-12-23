@@ -4,16 +4,7 @@ TODO
 2.0.0
 -----
 
-1. Documentation
-^^^^^^^^^^^^^^^^
-
-Change
-~~~~~~
-
-- Restate unreleased changelog entries that refer to 1.x names in terms
-  of the 2.0 API.
-
-2. Release verification and publication
+1. Release verification and publication
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change

@@ -103,7 +103,7 @@ The `migration guide <https://moseleybioinformaticslab.github.io/icikt/migration
   fallback. If the compiled extension cannot load, icikt now raises an
   ``ImportError`` with rebuild instructions. From a source checkout, run
   ``python -m pip install -e .`` before importing icikt.
-- Fixed ``leftCensorTest()`` applying each class label to the preceding
+- Fixed the left-censoring test applying each class label to the preceding
   column and wrapping the first label to the last column. Rerun grouped
   analyses with labels in column order. Remove any manual shift used to
   compensate for this bug. Per-class counts now follow the order in which
@@ -116,12 +116,12 @@ The `migration guide <https://moseleybioinformaticslab.github.io/icikt/migration
 - Fixed ``--include`` and NumPy scalar indices silently selecting every
   pair. Use ``--include=1`` or ``include_only=1`` to compare the second
   sample with the others. Negative indices count from the end. Python
-  1.x also ignored lists, arrays, and tables passed to ``includeOnly``. In 2.0,
+  1.x also ignored lists, arrays, and tables. In 2.0,
   ``include_only=[1, 3]`` restricts comparisons to pairs involving the
   second or fourth sample. Omit the option to compare all samples.
   Invalid indices now fail before filtering or starting workers.
 - Fixed false ties between missing values and large observations in
-  ``icikt()``. NaNs now share a rank below every observation, even when
+  ``ici_kt()``. NaNs now share a rank below every observation, even when
   subtracting 0.1 from the minimum would round back to the minimum.
   Ranking preserves distinct large integers, adjacent floats, and
   infinities. It leaves input vectors unchanged and accepts read-only
@@ -129,34 +129,36 @@ The `migration guide <https://moseleybioinformaticslab.github.io/icikt/migration
 - Fixed floating-point markers matching multiple adjacent large integers.
   Markers are now compared with signed and unsigned integer matrices
   without converting observations to floating point.
-- Fixed ``icikt()`` and ``iciktArray()`` silently treating misspelled
+- Fixed ``ici_kt()`` and ``ici_kendalltau()`` silently treating misspelled
   perspectives as global. Both functions now use the same validation
   as the CLI's ``--mode`` option and raise ``ValueError`` before filtering
   or starting workers. Pass ``perspective="global"`` to keep jointly
   missing features or ``perspective="local"`` to drop them. Matrix calls
   validate the perspective once for all selected pairs.
-- Moved array checks out of the pair calculation. ``icikt()`` and
-  ``iciktArray()`` now raise ``TypeError`` for inputs other than integer
-  or floating-point NumPy arrays. For binary data, use
-  ``values.astype(int)`` and pass ``globalNA=()`` to ``iciktArray()`` if
-  zero is an observation. ``leftCensorTest()`` requires floating-point
-  arrays to store NaNs. Pass ``data.astype(float)`` for integer data.
-- Fixed ``iciktArray()`` silently enabling scaling or relative diagonals
+- Moved array checks out of the pair calculation. ``ici_kt()`` and
+  ``ici_kendalltau()`` now raise ``TypeError`` for inputs other than
+  integer or floating-point NumPy arrays or labeled tables. For binary
+  data, use ``values.astype(int)`` and pass ``global_na=()`` to
+  ``ici_kendalltau()`` if zero is an observation.
+  ``test_left_censorship()`` requires floating-point values. Pass
+  ``data.astype(float)`` for integer data.
+- Fixed ``ici_kendalltau()`` silently enabling scaling or relative diagonals
   when passed the string ``"False"``. Both options now require Python or
   NumPy boolean scalars. Other types raise ``TypeError`` before filtering
-  or starting workers. Use ``scaleMax=False`` and ``diagGood=False`` in
+  or starting workers. Use ``scale_max=False`` and ``diag_good=False`` in
   Python. The shared validator still accepts the case-sensitive strings
   ``True`` and ``False`` for the CLI's ``--scale`` and ``--diag`` options.
   The API reference distinguishes ``bool`` from ``numpy.bool_`` in both
   parameter annotations.
-- Fixed ``iciktArray()`` and ``leftCensorTest()`` accepting booleans,
-  nested lists, and other invalid missing markers. Both validate the
-  entire ``globalNA`` iterable before masking and identify invalid entries
-  by position. Use ``globalNA=[0]`` to mark zero or ``globalNA=()`` to
-  disable replacement. The shared validator also parses ``--replace``
-  for both CLI commands, preserving ``--replace=None`` and ``--replace=``.
+- Fixed ``ici_kendalltau()`` and ``test_left_censorship()`` accepting
+  booleans, nested lists, and other invalid missing markers. Both validate
+  the entire ``global_na`` iterable before masking and identify invalid
+  entries by position. Use ``global_na=[0]`` to mark zero or
+  ``global_na=()`` to disable replacement. The shared validator also
+  parses ``--replace`` for both CLI commands, preserving
+  ``--replace=None`` and ``--replace=``.
 - Validated one nonmissing class label per sample before replacing
-  missing values. Pass a one-dimensional NumPy array to ``sampleClasses``
+  missing values. Pass a one-dimensional NumPy array to ``sample_classes``
   or one headerless CSV row or column of labels to ``--samples``.
   The CLI now treats ``#`` as part of a label and rejects blank records.
   Remove comments and blank lines from existing class files. For
@@ -188,7 +190,7 @@ The `migration guide <https://moseleybioinformaticslab.github.io/icikt/migration
   .. code:: python
 
      # With the default markers: NaN, both infinities, and zero
-     result, counts = icikt.test_left_censorship(data)
+     result = icikt.test_left_censorship(data)
      data = numpy.where(numpy.isinf(data) | (data == 0), numpy.nan, data)
 
 - ``ici_kendalltau()`` raises ``ValueError`` when explicit ``include_only``
@@ -309,7 +311,7 @@ Added
 - Added an independent pair counter to the test suite. Checked concordant
   and discordant pairs, marginal and joint ties, tau-b, maximum tau, and
   completeness against hand-worked examples. Compared both coefficients
-  with ``icikt()`` on 820 exhaustive and 128 seeded random cases per
+  with ``ici_kt()`` on 820 exhaustive and 128 seeded random cases per
   perspective. Extended the shared R fixture to check completeness.
 - Checked symmetry, joint row permutations, and strictly increasing
   transformations of observed values in both perspectives. Verified
@@ -792,20 +794,18 @@ Changed
   and tests. Made public re-exports explicit and replaced ``typing.List``
   with the built-in ``list`` in missing-value annotations.
 - Standardized internal names for missing values, tie counts, shared
-  memory, and results across the package, CLI, and tests. Renamed
-  ``icikt.methods.globalShm`` to ``_shared_buffer``. Public function names,
-  keyword arguments, and CLI output filenames are unchanged.
+  memory, and results across the package, CLI, and tests. CLI output
+  filenames are unchanged.
 - Completed Python function annotations across the package, CLI, and
   tests. Specified NumPy input and result types, shared-memory worker
   arguments, and the scalar and paired column selections accepted by
-  ``includeOnly``. Corrected the return type of ``leftCensorTest`` to a
-  binomial test result and per-class counts. Removed an unreachable
-  branch that would have dropped class labels.
+  ``include_only``. Removed an unreachable branch that would have dropped
+  class labels from the left-censoring counts.
 - Rewrote Python docstrings in Google style and enabled Napoleon in
-  Sphinx. The API reference now covers all three package-level functions
+  Sphinx. The API reference now covers the package-level functions
   and omits multiprocessing helpers. Documented missing values, ties,
-  input mutation, matrix scaling, and sample classes in
-  ``leftCensorTest``. Updated CLI help to show the installed ``icikt`` command.
+  matrix scaling, and the sample classes of ``test_left_censorship()``.
+  Updated CLI help to show the installed ``icikt`` command.
 - Shared input format and missing-marker parsing between CLI commands.
   Switched option diagnostics to deferred logging and replaced shell-based
   error tests with assertions on stderr, stdout, and exit status.
@@ -816,7 +816,7 @@ Changed
 - Replaced vector smoke tests with checks for the effect of jointly
   missing features on tau-b, the p-value, and maximum tau. Added tests
   for invalid shapes, unequal lengths, empty vectors, and constant ranks.
-- Built explicit sample pairs directly from ``includeOnly`` without first
+- Built explicit sample pairs directly from ``include_only`` without first
   generating every column combination. Checked that each pair has one
   worker result and tested the contents of all four output matrices.
 - Replaced the routine 1,500-column TSV test with a three-sample case
@@ -829,7 +829,7 @@ Changed
   they work from any directory, including with pytest-xdist. Gave CLI
   cases readable IDs, passed arguments separately, and moved the version
   check alongside the other installed-command tests.
-- Scoped shared memory to each ``iciktArray()`` call. Workers attach once
+- Scoped shared memory to each ``ici_kendalltau()`` call. Workers attach once
   and rank private copies of the selected columns. Added tests for
   concurrent calls, shared input preservation, setup errors, and
   interruption during computation.
@@ -863,9 +863,9 @@ Changed
   values are unchanged.
 - Moved missing-value handling, the tau-b calculation, pair selection,
   and result matrix assembly out of ``icikt.methods`` into separate
-  private modules. ``icikt()`` and ``iciktArray()`` now validate their
+  private modules. ``ici_kt()`` and ``ici_kendalltau()`` validate their
   arguments and combine these steps. File input and output remain in
-  the CLI. Results and public signatures are unchanged. Tested that
+  the CLI. Results are unchanged. Tested that
   local preparation keeps integers beyond floating-point precision
   distinct and leaves the input unchanged.
 - Rewrote the discordance counter in Cython from the definition of a
@@ -1410,7 +1410,7 @@ Removed
 - Removed commented-out code from the p-value calculation and an unused
   ``addUniformNoise`` draft. Clarified the comments on
   rounding and ties and wrapped the worker-count warning.
-- Removed the module-level ``_shared_buffer`` and the worker helpers
+- Removed the module-level ``globalShm`` and the worker helpers
   ``initialize_global_data()``, ``get_global_data()``, and ``icikt_mp_wrapper()``
   from ``icikt.methods``.
 - Removed the Ruff exceptions for camelCase names and boolean positional
@@ -1457,25 +1457,25 @@ Fixed
 - Fixed CLI analysis and output errors that appeared on stdout with a
   successful exit status. Both commands now report these errors on stderr
   and exit with status 1.
-- ``icikt()`` now checks that both arrays are one-dimensional and equally
+- ``ici_kt()`` now checks that both arrays are one-dimensional and equally
   long before filtering missing features. Both perspectives raise
   ``ValueError`` for invalid shapes or lengths. Previously, local filtering
   could flatten matrices or raise a NumPy indexing error.
-- Fixed ``iciktArray()`` terminating the calling process for malformed
-  ``includeOnly`` tuples. Before starting workers, it now raises
+- Fixed ``ici_kendalltau()`` terminating the calling process for malformed
+  ``include_only`` tuples. Before starting workers, it now raises
   ``ValueError`` for invalid pair shapes, ``TypeError`` for noninteger
   index sequences, and ``IndexError`` for out-of-bounds paired indices.
-- Fixed a race that could make overlapping ``iciktArray()`` calls use the
-  same matrix. The function now releases shared memory if copying the
+- Fixed a race that could make overlapping ``ici_kendalltau()`` calls use
+  the same matrix. The function now releases shared memory if copying the
   input fails and raises ``TypeError`` before sharing arrays containing
   Python object references.
-- Fixed indexing errors in ``iciktArray()`` and ``leftCensorTest()``
+- Fixed indexing errors in ``ici_kendalltau()`` and ``test_left_censorship()``
   for inputs with missing or extra axes. Both now raise ``ValueError``
   with the input shape before filtering. The CLI preserves the feature
   and sample axes when reading a single row or column.
 - Fixed nonpositive chunk sizes causing an unpacking error after the
-  worker pool started. ``iciktArray()`` now checks ``chunkSize`` and
-  ``nProcess`` before selecting pairs or filtering data. Nonpositive
+  worker pool started. ``ici_kendalltau()`` now checks ``chunk_size`` and
+  ``workers`` before selecting pairs or filtering data. Nonpositive
   counts raise ``ValueError``. Booleans and floats raise ``TypeError``.
   The CLI reports the offending ``--chunk`` or ``--nprocess`` value and
   exits with status 1 for nonpositive counts.
