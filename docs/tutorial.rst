@@ -26,7 +26,6 @@ Leave out ``--header`` if the first row holds measurements and
 ``--feature-names`` if the first column does. The :doc:`cli` describes the
 file formats, all commands and their options.
 
-
 Using icikt in a Python script
 ------------------------------
 
