@@ -353,8 +353,9 @@ class KendallTauResult:
         pvalue: Asymptotic p-values adjusted for ties.
         n_values: Observation counts after applying the missing-value
             policy. Zero when the policy excludes the entire input.
-        run_time: Elapsed comparison time in seconds, including pairwise
-            filtering. Zero when no comparisons were run.
+        run_time: Seconds spent preparing and comparing pairs, including
+            pairwise filtering. Excludes input validation and filtering
+            under ``"complete.obs"``.
     """
 
     samples: tuple[Hashable, ...]
@@ -380,7 +381,8 @@ class KendallTauTable:
         tau: Kendall's tau-b.
         pvalue: Asymptotic p-values adjusted for ties.
         n_values: Observation counts after applying the missing-value policy.
-        run_time: Elapsed comparison time in seconds.
+        run_time: Seconds spent preparing and comparing pairs, including
+            pairwise filtering.
     """
 
     samples: tuple[Hashable, ...]
@@ -396,20 +398,23 @@ class KendallTauTable:
 class CorrelationTestResult:
     """Symmetric Pearson or Spearman matrices from :func:`cor_fast`.
 
-    Unselected entries are zero. A selected pair with fewer than three
-    observations or a constant sample has NaN for both statistics, as
-    does a Pearson comparison containing an infinity.
+    Each matrix has one row and column per input sample. Unselected
+    entries are zero. Use ``compared`` to distinguish these from measured
+    zeros. A selected pair with fewer than three retained rows or a
+    constant sample has NaN for both statistics, as does a Pearson
+    comparison with a retained infinity.
 
     Attributes:
         samples: Column labels or zero-based positions in input order.
-        rho: Pearson or Spearman correlation coefficients.
+        rho: Pearson's r or Spearman's rho, according to ``method``.
         pvalue: P-values for the chosen method and alternative.
         n_values: Observation counts after applying the missing-value
             policy. Zero when the policy excludes the entire input.
         compared: Boolean matrix marking selected pairs, including those
             with undefined statistics.
-        run_time: Elapsed comparison time in seconds, including pairwise
-            filtering. Zero when no comparisons were run.
+        run_time: Seconds spent preparing and comparing pairs, including
+            pairwise filtering. Excludes input validation and filtering
+            under ``"complete.obs"``.
     """
 
     samples: tuple[Hashable, ...]
@@ -433,11 +438,12 @@ class CorrelationTestTable:
         samples: All column labels or zero-based positions in input order.
         s1: First sample identifier in each row.
         s2: Second sample identifier in each row.
-        rho: Pearson or Spearman correlation coefficients.
+        rho: Pearson's r or Spearman's rho, according to ``method``.
         pvalue: P-values for the chosen method and alternative.
         n_values: Observation counts after applying the missing-value policy.
         compared: Boolean array, true for every row.
-        run_time: Elapsed comparison time in seconds.
+        run_time: Seconds spent preparing and comparing pairs, including
+            pairwise filtering.
     """
 
     samples: tuple[Hashable, ...]

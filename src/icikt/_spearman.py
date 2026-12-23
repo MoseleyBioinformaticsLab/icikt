@@ -36,13 +36,13 @@
 #
 """Calculate Spearman correlations and p-values for complete observations.
 
-``cor_fast()`` passes a matrix to the function from ``prepare_batch()``, which
-reuses rankings or sort orders across pairs. ``spearman()`` compares one pair by
-itself. The ``_moments`` extension ranks the samples and tests the correlation.
+``prepare_batch()`` builds a function for ``cor_fast()`` that reuses rankings
+or sort orders across pairs. ``spearman()`` compares one pair by itself.
+The ``_moments`` extension ranks the samples and tests the correlation.
 
-Untied samples use exact permutation probabilities through nine observations and
-the AS 89 approximation through 1,290. Other samples use Student's t
-distribution. The exact distribution for each sample size is cached.
+Untied pairs use exact permutation probabilities for 3 to 9 retained rows
+and the AS 89 approximation for 10 to 1,290. Larger or tied pairs use
+a Student t approximation. The exact distribution for each size is cached.
 """
 
 from __future__ import annotations

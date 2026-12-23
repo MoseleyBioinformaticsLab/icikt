@@ -152,8 +152,8 @@ def _compare(
         use: Missing-value policy or an unambiguous prefix of one.
         method: Correlation to calculate.
         alternative: Alternative hypothesis.
-        continuity: Whether to correct Kendall and approximate Spearman p-values
-            for continuity.
+        continuity: Whether to correct the Kendall normal approximation
+            and the Spearman t approximation for continuity.
         include_only: Samples or pairs to compare, or None for all pairs.
         return_matrix: Whether to fill square matrices instead of table columns.
 
@@ -401,24 +401,29 @@ def kt_fast(
     """Calculate ordinary Kendall's tau-b for two vectors or a sample matrix.
 
     Only NaN counts as missing. Zero and both infinities retain their
-    ranks. The p-value uses a normal approximation with a tie correction.
+    ranks. Each pair needs at least two retained rows and two distinct
+    values in each sample. Otherwise tau-b and its p-value are NaN.
+    The p-value uses a normal approximation with a tie correction.
     All comparisons run in the calling process.
 
     Args:
-        x: Numeric NumPy array or labeled table with features in rows and
-            samples in columns. With ``y``, pass a one-dimensional array
-            or labeled vector instead.
+        x: Two-dimensional integer or floating-point NumPy array or
+            labeled table with features in rows and samples in columns.
+            With ``y``, pass a one-dimensional array or labeled vector.
         y: Second vector of the same length. When both vectors are labeled,
             their feature labels must match in order. Two vectors give
             samples 0 and 1, including both self-comparisons.
         use: Missing-value policy. As in R's ``kt_fast()``, ``"everything"``
-            and ``"all.obs"`` give NaN for all statistics if any input is
-            missing. ``"complete.obs"`` drops rows missing in any sample.
-            ``"pairwise.complete.obs"`` drops rows separately for each
-            pair, using only its two samples. Unique prefixes also work.
+            and ``"all.obs"`` give NaN for every coefficient and p-value
+            and zero for every count if any input is NaN.
+            ``"complete.obs"`` drops rows with a NaN in any sample.
+            ``"pairwise.complete.obs"`` drops rows with a NaN in either
+            sample of each pair. Unique prefixes also work.
         alternative: ``"two-sided"``, ``"less"`` for negative correlation,
             or ``"greater"`` for positive correlation.
-        continuity: Move the score one unit toward zero for the p-value.
+        continuity: Move the score (concordant minus discordant feature
+            pairs) one unit toward zero if nonzero. This affects only
+            the p-value.
         return_matrix: Return square matrices by default. Pass False for
             one row per unordered pair, with self-comparisons last.
 
@@ -520,37 +525,45 @@ def cor_fast(
 ) -> _results.CorrelationTestResult | _results.CorrelationTestTable:
     """Calculate Pearson or Spearman correlations and test for zero correlation.
 
-    Only NaN counts as missing. Each pair needs at least three observations
-    and two nonconstant samples. Infinities make Pearson results undefined
-    but retain their ranks for Spearman. Comparisons run in the calling
-    process.
+    Only NaN counts as missing. Each pair needs at least three retained
+    rows and two distinct values in each sample. Otherwise the coefficient
+    and p-value are NaN. A retained infinity also makes both Pearson
+    statistics NaN. Spearman ranks infinities in numeric order.
+    Comparisons run in the calling process.
 
     Args:
-        x: Numeric NumPy matrix or labeled table with features in rows and
-            samples in columns. With ``y``, pass a one-dimensional array
-            or labeled vector instead.
+        x: Two-dimensional integer or floating-point NumPy array or
+            labeled table with features in rows and samples in columns.
+            With ``y``, pass a one-dimensional array or labeled vector.
         y: Second vector of the same length. When both vectors are labeled,
             their feature labels must match in order. Two vectors give
             samples 0 and 1, so ``cor_fast(x, y).rho[0, 1]`` is their
             correlation.
         use: As in :func:`kt_fast`, ``"everything"`` and ``"all.obs"`` give
-            NaN for all selected statistics if any input is missing.
-            ``"complete.obs"`` drops rows missing in any sample, even
-            unselected ones. ``"pairwise.complete.obs"`` drops rows missing
-            in either sample of each pair. Unique prefixes also work.
+            NaN coefficients and p-values and zero counts for every
+            selected pair if any input is NaN. ``"complete.obs"`` drops
+            rows with a NaN in any sample. Both rules check all columns,
+            even those outside the selection. ``"pairwise.complete.obs"``
+            drops rows with a NaN in either sample of each pair. Unique
+            prefixes also work.
         method: ``"pearson"`` tests the linear correlation using Student's
-            t distribution. ``"spearman"`` correlates average ranks after
-            filtering. With no ties it uses exact permutation probabilities
-            through nine observations and the AS 89 approximation from
+            t distribution. ``"spearman"`` ranks the retained rows within
+            each sample, averages the ranks of ties and computes Pearson's
+            correlation of the ranks. Untied pairs use exact permutation
+            p-values through nine rows and the AS 89 approximation from
             10 through 1,290. Larger or tied samples use a t approximation.
         alternative: ``"two-sided"``, ``"less"`` for negative correlation,
             or ``"greater"`` for positive correlation.
         continuity: Apply R's continuity correction only to the Spearman
-            t approximation. The reported coefficient is unchanged.
+            t approximation. With ``n`` retained rows, replace ``rho``
+            in the test statistic by
+            ``rho + (1 - rho) / (1 + n * (n**2 - 1) / 6)``. The reported
+            coefficient is unchanged.
         include_only: Select samples or explicit pairs as in
             :func:`ici_kendalltau` with ``diag_good=False``. Use labels
-            for tables and zero-based positions for arrays. By default,
-            compare every pair including each sample with itself.
+            for tables and zero-based positions for arrays. For two
+            vectors, use 0 and 1 even if the vectors are labeled. By
+            default compare every pair including each sample with itself.
         return_matrix: Return square matrices by default. Pass False for
             one row per selected pair, with self-comparisons last.
 

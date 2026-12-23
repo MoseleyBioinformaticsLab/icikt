@@ -41,9 +41,10 @@ which compares many pairs in one call to the ``_moments`` extension.
 ``pearson()`` compares one pair at a time for vectors, very sparse matrices and
 dtypes that need conversion.
 
-Shifting and scaling before the conversion to double keeps small differences
-between large integers and between extended precision values. The Spearman
-module also uses the t distribution and its cached density at zero.
+For 64-bit integers and extended precision floats, shifting values before
+conversion to double reduces the loss of precision when observations are close
+together. The Spearman module also uses the t distribution and its cached
+density at zero.
 """
 
 from __future__ import annotations
@@ -71,17 +72,18 @@ except ImportError as exc:
 def _as_double(values: _validation.RealArray) -> NDArray[np.float64]:
     """Preserve small differences before converting wide values to double.
 
-    Subtract the integer minimum in unsigned arithmetic so even the full
-    signed range fits and differences survive conversion to double. For
-    floats, scale by a power of two before removing a common offset to
-    keep the mean and sum of squares in range.
+    For 64-bit integers, subtract the minimum in unsigned arithmetic so
+    even the full signed range fits. Differences from the minimum up to
+    2**53 are exactly representable as doubles. For extended precision
+    floats, scale by a power of two before subtracting the first value
+    to keep the differences in range.
 
     Args:
         values: Nonempty numeric vector. It is unchanged.
 
     Returns:
-        A float64 vector with the same Pearson correlations. This is ``values``
-        itself if it already holds aligned native float64 values.
+        A float64 vector. The shift and positive scale preserve Pearson's
+        r up to rounding. Aligned native float64 inputs are returned as is.
     """
     if values.dtype == np.float64 and values.flags.aligned:
         return values
@@ -120,7 +122,7 @@ def _density_at_zero(df: int) -> float:
 def pvalue(
     rho: float, size: int, alternative: _validation.Alternative
 ) -> float:
-    """Return the Student t probability with size - 2 degrees of freedom.
+    """Test for zero correlation using Student's t distribution.
 
     Args:
         rho: Correlation between -1 and 1.
@@ -128,7 +130,8 @@ def pvalue(
         alternative: Alternative hypothesis.
 
     Returns:
-        The p-value.
+        The p-value for the chosen alternative with ``size - 2`` degrees
+        of freedom.
     """
     r = abs(rho)
     if r == 1.0:

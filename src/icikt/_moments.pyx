@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Compute Pearson and Spearman correlations and their probabilities.
+"""Compute Pearson and Spearman coefficients and p-values.
 
 ``_pearson`` and ``_spearman`` call the functions for single pairs and for
 batches. ``SpearmanRanks`` and ``SpearmanOrder`` keep the rankings and sort
@@ -395,7 +395,7 @@ def midranks(sample):
 
 @cython.final
 cdef class SpearmanOrder:
-    """Keep the observed row order and tie boundaries of one sample.
+    """Store observed row indices in value order with tie boundaries.
 
     Args:
         sample: Numeric vector in feature order. Only NaNs are missing.
@@ -1164,8 +1164,9 @@ def pearson_batch(
 
     Returns:
         No value. Writes table rows or both triangles of the matrices.
-        Short, constant or nonfinite pairs retain their counts and
-        receive NaN for both statistics.
+        Pairs with fewer than three retained rows, a constant sample or
+        a retained infinity keep their counts and receive NaN for both
+        statistics.
 
     Raises:
         TypeError: If the input buffers have unsupported types.
@@ -1265,11 +1266,11 @@ def pearson_batch(
 cpdef tuple spearman_test(
     tuple pair, alternative, bint continuity, exact_cdf, density_at_zero
 ):
-    """Calculate Spearman's rho and its probability from two rankings.
+    """Calculate Spearman's rho and its p-value from two rankings.
 
     Args:
         pair: Two (centered midranks, tied) pairs in observation order.
-            A missing rank vector marks a constant or short sample.
+            A missing rank vector marks an undefined ranking.
         alternative: One of "two-sided", "less" and "greater".
         continuity: Apply R's correction to the Student t approximation.
         exact_cdf: Callable returning exact lower tails by sample size.
@@ -1277,7 +1278,8 @@ cpdef tuple spearman_test(
             at zero given positive degrees of freedom.
 
     Returns:
-        The coefficient and p-value, both NaN for undefined comparisons.
+        The coefficient and p-value. Both are NaN for a missing rank
+        vector or fewer than three paired ranks.
 
     Raises:
         ValueError: If rank lengths differ or the alternative is invalid.
