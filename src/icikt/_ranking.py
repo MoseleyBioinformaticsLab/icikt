@@ -89,18 +89,23 @@ def rank_order_data(
 ) -> dict[Hashable, _results.RankOrderResult]:
     """Order features by median rank and samples by missing fraction.
 
-    Within each class, drop features missing from every sample. Rank each
-    sample from one, giving missing entries consecutive ranks in input
-    order, then ranking observed values from smallest to largest. Tied
-    observations share their average rank. Both output axes sort in
-    decreasing order, preserving input order for ties.
+    Within each class, drop features missing from every sample. In each
+    sample, assign missing entries consecutive ranks starting at one in
+    input row order. Then rank observed values in ascending order,
+    assigning tied observations their average rank.
+
+    Sort rows by decreasing median rank across all samples in the class,
+    including ranks assigned to missing entries. Sort columns by decreasing
+    fraction of retained features missing in each sample. Both sorts
+    preserve input order for ties.
 
     Args:
         data_matrix: Two-dimensional integer or floating-point NumPy array
             or table with unique column labels. Rows are features and
             columns are samples. The input is unchanged.
         global_na: Missing markers, by default NaN, both signs of infinity,
-            and zero. NaNs are always missing, even with an empty iterable.
+            and zero. Either infinity marks both signs. NaNs are always
+            missing, even with an empty iterable.
         sample_classes: One-dimensional NumPy array of nonmissing,
             hashable labels in column order. By default all samples
             belong to class ``"A"``.

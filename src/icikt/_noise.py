@@ -132,15 +132,21 @@ def add_uniform_noise(
 
     The name follows ICIKendallTau. Its R implementation calls ``rnorm()``,
     so the noise is Gaussian. Draws fill one replicate column at a time.
+    Labeled vectors supply values in input order. Labels are ignored.
 
     Args:
         value: Numeric scalar, one-dimensional NumPy array or labeled
             vector. Each input value gives one output row.
-        n_rep: Number of replicate columns, one by default.
-        sd: Finite, nonnegative standard deviation. A vector repeats in
-            column order as in R. Zero deviations consume no random draws.
-        use_zero: If True, return noise alone. Otherwise add it to the
-            input values, preserving NaNs in their rows.
+        n_rep: Number of replicate columns, one by default. Zero gives
+            an array with no columns.
+        sd: A finite, nonnegative standard deviation or a nonempty
+            vector of them. Cycle through the vector down each column,
+            continuing across column boundaries. For example, with two
+            rows and deviations 1, 2, 3, the first two columns use
+            (1, 2) and (3, 1). Zero deviations consume no random draws.
+        use_zero: If True, center every draw at zero, including rows
+            where ``value`` is NaN. Otherwise add the noise to each
+            input value, preserving NaNs in their rows.
         rng: Nonnegative integer seed, NumPy generator to advance, or
             None for a fresh generator. R and NumPy use different random
             streams, even with the same seed.

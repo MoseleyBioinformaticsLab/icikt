@@ -92,8 +92,10 @@ def calculate_matrix_medians(
             any NaN makes the median of its column or row NaN.
 
     Returns:
-        A one-dimensional array with at least float64 precision. A median
-        is NaN when no values remain or the two middle values are opposite
+        One value per sample (``"col"``) or feature (``"row"``) in a
+        one-dimensional array of at least float64 precision. For an even
+        count, the median is the mean of the two middle values. A median
+        is NaN when no values remain or those values are opposite
         infinities.
 
     Raises:
@@ -158,13 +160,16 @@ def test_left_censorship(
 ) -> _results.LeftCensorshipResult:
     """Test whether incomplete features tend to have low observed values.
 
-    Within each class, select features with at least one missing value. Each
-    observed value in those features counts as a trial. A success is a value
-    strictly below its sample's median across all observed values of the sample.
-    A sample without observed values has no median and no trials. The one-sided
-    binomial test pools trials across classes and tests whether the probability
-    of success exceeds 0.5. Without trials the p-value is NaN. In that case R
-    returns NULL if nothing is missing and fails otherwise.
+    Within each class, a feature contributes trials only if some samples
+    have an observed value and others have a missing value for that feature.
+    Each observed value in such a row is one trial. A success is a value
+    strictly below its sample's median. Compute that median using all
+    observed values in the column, including those from complete rows.
+    A class with only one sample contributes no trials.
+
+    Pool the counts across classes for one exact binomial test of whether
+    the success probability exceeds 0.5. Without trials the p-value is NaN.
+    In that case R returns NULL if nothing is missing and fails otherwise.
 
     Despite its name, pytest does not collect this function as a test when it is
     imported into a test module.
@@ -175,14 +180,15 @@ def test_left_censorship(
             ``to_numpy()`` such as a pandas DataFrame. A table's column labels
             must be unique. The input is unchanged.
         global_na: Iterable of integer or floating-point markers. Defaults to
-            NaN, both signs of infinity, and zero. An empty iterable disables
-            replacement. Existing NaNs are always missing.
+            NaN, both signs of infinity, and zero. Either infinity marks
+            both signs. An empty iterable leaves only NaNs missing.
         sample_classes: One-dimensional NumPy array of nonmissing, hashable
             class labels in column order. By default all samples belong to class
             ``"A"``.
 
     Returns:
-        The pooled counts and p-value with the counts of each class.
+        A :class:`LeftCensorshipResult` with the pooled counts and p-value
+        and the counts for each class.
 
     Raises:
         TypeError: If the input does not hold floating-point values,

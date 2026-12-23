@@ -63,7 +63,11 @@ class ExampleDataset:
     """Labeled table returned by :func:`load_example`.
 
     Pass the table directly to functions that accept a data matrix.
-    To analyze each class separately, pass ``sample_classes`` explicitly.
+    Class labels are used only when you pass them explicitly. For
+    example, ``rank_order_data(example, sample_classes=example.sample_classes)``
+    orders each class separately. With the same arguments,
+    :func:`test_left_censorship` counts trials within each class and
+    reports one pooled p-value.
 
     Attributes:
         data: Floating-point observations with features in rows and
@@ -95,7 +99,9 @@ def load_example(name: _Example) -> ExampleDataset:
             class ``"A"``, with NaN for missing entries. Row numbers start
             at zero. Use ``"yeast_missing"`` for 6,887 genes and 96 samples,
             with zeros marking missing entries. The first 48 samples are
-            ``"snf2"`` and the last 48 are ``"wt"``.
+            ``"snf2"`` and the last 48 are ``"wt"``. The zeros remain in the
+            matrix. Functions that recognize only NaN as missing treat
+            them as observations.
 
     Returns:
         A labeled matrix with the sample classes used in the examples.

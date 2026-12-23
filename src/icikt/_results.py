@@ -512,14 +512,16 @@ class LeftCensorshipResult:
     """Counts and p-value from :func:`test_left_censorship`.
 
     Attributes:
-        trials: Observed values in features with a missing value, pooled
-            over classes.
-        successes: Trials strictly below their sample's median.
-        pvalue: Exact one-sided binomial p-value for a success probability
-            above 0.5. It is NaN, without a warning, if there are no
-            trials, for example because nothing is missing.
-        class_counts: Trials and successes for each class label, in order
-            of first appearance among the columns.
+        trials: Number of observed values whose feature is missing in
+            at least one other sample of the same class, summed over
+            classes.
+        successes: Number of trials strictly below their sample's median.
+        pvalue: Probability of at least ``successes`` successes in ``trials``
+            independent trials with success probability 0.5. NaN without
+            a warning if there are no trials.
+        class_counts: Mapping from class label to ``(trials, successes)``
+            in order of first appearance among the columns. Includes
+            ``(0, 0)`` for classes with no trials.
     """
 
     trials: int
@@ -538,13 +540,18 @@ class RankOrderResult:
         original: Values in input order with missing entries set to NaN.
             Integer matrices with missing entries convert to float64,
             which may round large integers after ranking.
-        ordered: The same values in decreasing order of median rank
-            down rows and missing fraction across columns.
-        n_na: Missing sample count per row of ``original``.
-        median_rank: Median rank per row of ``original``.
-        row_order: Row positions in ``original`` for each row of ``ordered``.
-        column_order: Column positions in ``original`` for each column
-            of ``ordered``.
+        ordered: Values from ``original`` with the highest median ranks
+            at the top and the samples with the most missing entries
+            on the left.
+        n_na: Number of samples missing each feature, in ``original`` row
+            order.
+        median_rank: Median of the ranks assigned to each feature across
+            the class, including ranks of missing entries, in ``original``
+            row order.
+        row_order: Zero-based indices of ``ordered`` rows in ``original``.
+        column_order: Zero-based indices of ``ordered`` columns in
+            ``original``. Together the indices give
+            ``ordered = original[np.ix_(row_order, column_order)]``.
     """
 
     features: tuple[Hashable, ...]
