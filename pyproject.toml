@@ -145,7 +145,6 @@ ignore = [
   "FBT003",   # boolean-positional-value-in-call
   "INP001",   # implicit-namespace-package
   "PLR0917",  # too-many-positional-arguments
-  "PLW1510",  # subprocess-run-without-check
   "PT006",    # pytest-parametrize-names-wrong-type
   "RUF001",   # ambiguous-unicode-character-string
   "S101",     # assert

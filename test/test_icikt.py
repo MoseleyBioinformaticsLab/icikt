@@ -124,7 +124,10 @@ def test_missing_extension_from_root(extension: str) -> None:
         f"import sys; sys.modules['icikt.{extension}'] = None; import icikt"
     )
     result = subprocess.run(
-        [sys.executable, "-c", script], capture_output=True, text=True
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert result.returncode == 1
     assert (

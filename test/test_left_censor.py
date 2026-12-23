@@ -261,6 +261,7 @@ def test_not_collected_by_pytest(tmp_path: pathlib.Path) -> None:
         ],
         capture_output=True,
         text=True,
+        check=False,
         cwd=tmp_path,
     )
     assert (
