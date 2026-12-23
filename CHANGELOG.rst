@@ -1466,7 +1466,8 @@ Removed
   from ``icikt.methods``.
 - Removed the Ruff exceptions for camelCase names and boolean positional
   arguments, which only the 1.x signatures needed, and 45 others that no
-  longer matched any code.
+  longer matched any code. Fixed or marked the few violations behind ten
+  more, and removed those too.
 - Removed the empty ``.gitkeep`` files from ``docs``, ``src/icikt``, and
   ``test``, which all hold tracked files, and the packaging rule that
   kept the one in ``src/icikt`` out of wheels.

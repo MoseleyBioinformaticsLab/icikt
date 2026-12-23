@@ -149,7 +149,6 @@ ignore = [
 ]
 "docs/**" = [
   "A001",     # builtin-variable-shadowing
-  "CPY001",   # missing-copyright-notice
   "INP001",   # implicit-namespace-package
 ]
 
