@@ -34,7 +34,17 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Select the pairs of sample columns to compare."""
+"""Select the pairs of sample columns to compare.
+
+``select_pairs()`` turns the ``include_only`` argument of the analysis functions
+into a ``PairSelection``. Users can name single samples, lists of samples or
+explicit pairs, by position for arrays and by label for tables.
+
+A ``PairSelection`` produces the pairs in batches without listing all of them
+first. It also draws random pairs for timing estimates, counts how often each
+sample is used, and labels the rows of long tables. The ``_pairs`` extension
+generates the indices.
+"""
 
 from __future__ import annotations
 
@@ -81,14 +91,31 @@ LabelSelection: TypeAlias = (
 def _is_sample_sequence(
     selection: object,
 ) -> TypeGuard[Sequence[Any] | NDArray[Any]]:
-    """Identify a sample sequence, reserving tuples for explicit pairs."""
+    """Identify a sample sequence, reserving tuples for explicit pairs.
+
+    Args:
+        selection: Value passed as ``include_only``.
+
+    Returns:
+        True for a NumPy array or a sequence other than text and tuples.
+    """
     return isinstance(selection, (Sequence, np.ndarray)) and not isinstance(
         selection, (str, bytes, tuple)
     )
 
 
 def _pair_columns(table: NDArray[Any]) -> tuple[NDArray[Any], NDArray[Any]]:
-    """Read explicit pairs by row, regardless of the table's column names."""
+    """Read explicit pairs by row, regardless of the table's column names.
+
+    Args:
+        table: Array with one pair of samples per row.
+
+    Returns:
+        The first and the second sample of each pair.
+
+    Raises:
+        ValueError: If the array does not have two dimensions and two columns.
+    """
     if table.ndim != 2 or table.shape[1] != 2:
         raise ValueError("include_only pair tables must have two columns")
     return table[:, 0], table[:, 1]
@@ -101,10 +128,35 @@ def label_positions(
 
     A tuple always holds two sequences of labels. Wrap a tuple label in a
     list to select all comparisons involving that sample.
+
+    Args:
+        selection: One label, a sequence of labels, or a tuple of two sequences
+            with the first and second labels of explicit pairs.
+        labels: Sample labels in column order.
+
+    Returns:
+        The column positions in the same structure as the selection.
+
+    Raises:
+        KeyError: If a label is not a sample label.
+        TypeError: If a label is not hashable.
+        ValueError: If a tuple does not hold two sequences of labels.
     """
     positions = {label: index for index, label in enumerate(labels)}
 
     def position(label: Hashable) -> int:
+        """Find the column position of one label.
+
+        Args:
+            label: Label from the selection.
+
+        Returns:
+            The zero-based column position.
+
+        Raises:
+            KeyError: If the label is not a sample label.
+            TypeError: If the label is not hashable.
+        """
         try:
             return positions[label]
         except KeyError as exc:
@@ -135,7 +187,16 @@ def label_positions(
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class PairSelection:
-    """Count selected pairs and iterate over them again without revalidation."""
+    """Count selected pairs and iterate over them again without revalidation.
+
+    Attributes:
+        count: Number of selected pairs.
+        size: Number of samples.
+        include_diagonal: Whether samples can be compared with themselves.
+        columns: Sorted positions of the samples to compare with every other
+            sample. None for all samples or explicit pairs.
+        explicit: Two-row array of explicit pairs, or None.
+    """
 
     count: int
     size: int
@@ -144,7 +205,15 @@ class PairSelection:
     explicit: NDArray[np.intp] | None = None
 
     def batches(self, limit: int) -> Iterator[NDArray[np.intp]]:
-        """Iterate independently over the selection with diagonals last."""
+        """Iterate independently over the selection with diagonals last.
+
+        Args:
+            limit: Maximum number of pairs per batch.
+
+        Returns:
+            An iterator over two-row index arrays with one pair per column. The
+            smaller index comes first.
+        """
         if self.explicit is None:
             return _extension.sample_batches(
                 self.size, self.columns, self.count, limit
@@ -161,6 +230,13 @@ class PairSelection:
         Put selected columns first. Each of those rows then contributes
         every later column and optionally itself. Cumulative row lengths
         locate sampled offsets in O(size) space even for all pairs.
+
+        Args:
+            limit: Maximum number of pairs to draw.
+
+        Returns:
+            A two-row index array with one pair per column. If no more than
+            ``limit`` pairs are selected, it contains all of them.
         """
         if self.count <= limit:
             return next(self.batches(limit), np.empty((2, 0), dtype=np.intp))
@@ -186,7 +262,12 @@ class PairSelection:
         return pairs
 
     def repeated(self) -> NDArray[np.bool_] | None:
-        """Identify columns to cache, using None for exhaustive comparisons."""
+        """Identify columns to cache, using None for exhaustive comparisons.
+
+        Returns:
+            A boolean vector marking the samples used in more than one pair, or
+            None if every sample is compared with every other.
+        """
         width = self.size + 1 if self.include_diagonal else self.size - 1
         return self.uses() > 1 if self.count < self.size * width // 2 else None
 
@@ -195,6 +276,9 @@ class PairSelection:
 
         Selected columns meet every other sample. Each unselected column
         meets only the selected ones. Only explicit pairs require a scan.
+
+        Returns:
+            The number of selected pairs for each sample.
         """
         if self.explicit is None:
             selected = self.size if self.include_diagonal else self.size - 1
@@ -213,7 +297,18 @@ class PairSelection:
         batch: NDArray[np.intp] | None = None,
         relative_diagonal: bool = False,
     ) -> tuple[tuple[Hashable, ...], tuple[Hashable, ...]]:
-        """Translate both endpoints, reusing a complete batch if available."""
+        """Translate both endpoints, reusing a complete batch if available.
+
+        Args:
+            samples: Sample labels in column order.
+            batch: Two-row index array that already contains every selected
+                pair, or None to generate the pairs.
+            relative_diagonal: Whether to append each sample paired with itself
+                for the relative counts of an ICI Kendall table.
+
+        Returns:
+            The labels of the first and of the second sample in each row.
+        """
         return _extension.pair_labels(
             samples,
             self.count,
@@ -225,7 +320,14 @@ class PairSelection:
 
 
 def _index_array(values: object) -> NDArray[Any]:
-    """Keep booleans and integers distinct in mixed Python sequences."""
+    """Keep booleans and integers distinct in mixed Python sequences.
+
+    Args:
+        values: One side of the explicit pairs.
+
+    Returns:
+        The input array itself, or an object array for other sequences.
+    """
     if isinstance(values, np.ndarray):
         return values
     return np.asarray(values, dtype=object)
@@ -234,7 +336,23 @@ def _index_array(values: object) -> NDArray[Any]:
 def _explicit_pairs(
     size: int, selection: tuple[Any, ...], *, include_diagonal: bool
 ) -> NDArray[np.intp]:
-    """Resolve indices before deduplicating pairs in full comparison order."""
+    """Resolve indices before deduplicating pairs in full comparison order.
+
+    Args:
+        size: Number of samples.
+        selection: Tuple with the first and second indices of the pairs.
+        include_diagonal: Whether samples can be compared with themselves.
+
+    Returns:
+        A two-row array with each unordered pair once and the smaller index
+        first. Self-comparisons come last.
+
+    Raises:
+        TypeError: If an index is not an integer.
+        ValueError: If the two sides cannot be paired, or a self-comparison is
+            not allowed.
+        IndexError: If an index is out of bounds.
+    """
     message = (
         "include_only must contain two one-dimensional sequences of equal "
         "length, or one sample paired with a nonempty sequence"
@@ -264,6 +382,24 @@ def select_pairs(
 
     Resolve table rows and labels before interpreting the selection as
     explicit pairs or as samples to compare with every other column.
+
+    Args:
+        size: Number of samples.
+        selection: Samples or explicit pairs to compare, or None for every pair.
+        include_diagonal: Whether to include self-comparisons.
+        labels: Sample labels in column order if the selection uses labels, or
+            None if it uses positions.
+
+    Returns:
+        The selected pairs, each counted once.
+
+    Raises:
+        TypeError: If the selection or one of its labels has an unsupported
+            type.
+        ValueError: If the selection has an invalid shape, a scalar index is not
+            a whole number, or a self-comparison is not allowed.
+        IndexError: If an index is out of bounds.
+        KeyError: If a label is not a sample label.
     """
     if isinstance(selection, _validation.LabeledMatrix):
         selection = _pair_columns(selection.to_numpy())

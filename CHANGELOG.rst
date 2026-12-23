@@ -826,6 +826,10 @@ Changed
   and omits multiprocessing helpers. Documented missing values, ties,
   matrix scaling, and the sample classes of ``test_left_censorship()``.
   Updated CLI help to show the installed ``icikt`` command.
+- Expanded the module docstrings of the package to describe what each
+  module does and how the others use it. Every Python function in the
+  package, including private and nested ones, now documents its arguments,
+  return value and errors.
 - Shared input format and missing-marker parsing between CLI commands.
   Switched option diagnostics to deferred logging and replaced shell-based
   error tests with assertions on stderr, stdout, and exit status.

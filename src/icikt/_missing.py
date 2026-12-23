@@ -34,7 +34,16 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Identify missing values and prepare samples for each perspective."""
+"""Identify missing values and measure completeness for pairs of samples.
+
+``missing_value_mask()`` finds the entries that match the ``global_na`` markers.
+``missing_as_nan()`` and ``as_float64()`` then convert a matrix for the Kendall
+comparisons without merging or reordering distinct values. The analysis modules
+share these functions so that a marker means the same in each of them.
+
+The public ``pairwise_completeness()`` counts the features missing in either
+sample of each selected pair. The ``_masking`` extension does the counting.
+"""
 
 from __future__ import annotations
 
@@ -246,11 +255,16 @@ def pairwise_completeness(
 def as_float64(data: NDArray[_Real]) -> NDArray[np.float64]:
     """Return float64 values that keep every distinction between values.
 
-    Floating-point values of at most double precision and integers of
-    magnitude at most ``2**53`` convert exactly. Larger integers and
-    extended precision values become dense ranks instead, which keeps
-    their order. NaN stays NaN. The input is unchanged and is returned
-    itself if it already holds native float64 values.
+    Floating-point values of at most double precision and integers of magnitude
+    at most ``2**53`` convert exactly. Larger integers and extended precision
+    values become dense ranks instead, which keeps their order. NaN stays NaN.
+
+    Args:
+        data: Integer or floating-point array of any shape. It is unchanged.
+
+    Returns:
+        A float64 array of the same shape. This is ``data`` itself if it already
+        holds native float64 values.
     """
     kind = data.dtype.kind
     if kind == "f" and data.dtype.itemsize <= 8:

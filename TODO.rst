@@ -1,15 +1,11 @@
 TODO
 ====
 
-2.0.0
------
+Unscheduled
+-----------
 
 Change
 ~~~~~~
 
-- Expand the module docstrings to explain each module's purpose, contents
-  and place in the package.
-- Give every Python function, including private, nested and test functions,
-  a Google-style docstring with ``Args``, ``Returns`` or ``Yields``, and
-  ``Raises`` filled in. Allow no other sections. Check that existing
-  docstrings are accurate. The Cython functions are already complete.
+- Expand the module docstrings of the tests, and document the arguments,
+  return values and errors of every test function and fixture.

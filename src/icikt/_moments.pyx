@@ -34,7 +34,15 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Compute Pearson and Spearman correlations and their probabilities."""
+"""Compute Pearson and Spearman correlations and their probabilities.
+
+``_pearson`` and ``_spearman`` call the functions for single pairs and for
+batches. ``SpearmanRanks`` and ``SpearmanOrder`` keep the rankings and sort
+orders that a batch reuses. The p-values come from Student's t distribution,
+or for untied Spearman samples from exact permutation counts and the AS 89
+approximation. ``column_ranks()`` also ranks the features for
+``rank_order_data()``.
+"""
 
 cimport cython
 cimport numpy as cnp

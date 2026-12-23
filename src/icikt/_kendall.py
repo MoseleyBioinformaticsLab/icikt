@@ -34,7 +34,15 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Compute Kendall's tau-b, its p-value and upper bound, and completeness."""
+"""Compute Kendall's tau-b, its p-value and upper bound, and completeness.
+
+This module is the interface to the ``_discordance`` extension, which counts the
+feature pairs. ``tau_b()`` compares two samples directly. For matrices,
+``KendallRanks`` stores the ranking of one sample so that it can be reused, and
+``ici_batch()`` and ``kendall_batch()`` compare many pairs of rankings in one
+call. Rankings support at most ``MAX_RANK_SIZE`` features. Longer samples use
+``tau_b()``.
+"""
 
 from __future__ import annotations
 

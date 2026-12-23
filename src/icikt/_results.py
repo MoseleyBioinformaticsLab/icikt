@@ -34,7 +34,17 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Named results of sample comparisons, rank ordering and censoring."""
+"""Define the named results of every analysis.
+
+Analyses with more than one output return a frozen dataclass from this module.
+For the columns of a matrix, the correlation and completeness functions return
+either a ``Result`` with square matrices or a ``Table`` with one row per pair.
+The class docstrings describe the layout, the sample labels and the meaning of
+NaN and zero.
+
+The private ``KendallAccumulator`` collects the statistics of
+``ici_kendalltau()`` in batches, then scales them and fills the diagonal.
+"""
 
 from __future__ import annotations
 
@@ -183,7 +193,11 @@ class ICIKendallTauTiming:
 
     @property
     def seconds_per_pair(self) -> float:
-        """Mean measured seconds per sampled pair, zero for no pairs."""
+        """Mean measured seconds per sampled pair.
+
+        Returns:
+            The mean time, or zero if no pairs were sampled.
+        """
         return (
             self.sample_seconds / self.sampled_pairs
             if self.sampled_pairs
@@ -192,17 +206,29 @@ class ICIKendallTauTiming:
 
     @property
     def parallel_minutes(self) -> float:
-        """Estimated parallel time in minutes."""
+        """Estimated parallel time in minutes.
+
+        Returns:
+            ``parallel_seconds`` divided by 60.
+        """
         return self.parallel_seconds / 60
 
     @property
     def parallel_hours(self) -> float:
-        """Estimated parallel time in hours."""
+        """Estimated parallel time in hours.
+
+        Returns:
+            ``parallel_seconds`` divided by 3,600.
+        """
         return self.parallel_minutes / 60
 
     @property
     def parallel_days(self) -> float:
-        """Estimated parallel time in 24-hour days."""
+        """Estimated parallel time in 24-hour days.
+
+        Returns:
+            ``parallel_seconds`` divided by 86,400.
+        """
         return self.parallel_hours / 24
 
 
@@ -504,7 +530,24 @@ class RankOrderResult:
 
 
 class KendallAccumulator:
-    """Write ordered batches into their final locations before scaling."""
+    """Write ordered batches into their final locations before scaling.
+
+    Attributes:
+        samples: Sample labels, or positions for unlabeled input.
+        pairs: Selected pairs of samples.
+        scale_max: Whether to divide the correlations by the largest maximum
+            tau.
+        relative_diagonal: Whether to fill the diagonal with relative counts.
+        return_matrix: Whether to build square matrices instead of table
+            columns.
+        raw: Tau-b as a square matrix or a table column.
+        pvalue: P-values in the same layout.
+        tau_max: Upper bounds on tau-b in the same layout.
+        completeness: Completeness fractions in the same layout.
+        compared: Boolean array marking the compared pairs.
+        offset: Number of pairs stored so far.
+        maximum: Largest defined maximum tau so far, or NaN.
+    """
 
     def __init__(
         self,
@@ -515,6 +558,18 @@ class KendallAccumulator:
         relative_diagonal: bool,
         return_matrix: bool,
     ) -> None:
+        """Allocate the output for every selected pair.
+
+        Args:
+            samples: Sample labels, or positions for unlabeled input.
+            pairs: Selected pairs of samples.
+            scale_max: Whether to divide the correlations by the largest maximum
+                tau.
+            relative_diagonal: Whether to fill the diagonal with relative
+                counts.
+            return_matrix: Whether to build square matrices instead of table
+                columns.
+        """
         self.samples = samples
         self.pairs = pairs
         self.scale_max = scale_max
@@ -536,7 +591,16 @@ class KendallAccumulator:
         batch: NDArray[np.intp],
         statistics: list[tuple[float, float, float, float]],
     ) -> None:
-        """Store one batch and retain the largest defined maximum tau."""
+        """Store one batch and retain the largest defined maximum tau.
+
+        Args:
+            batch: Two-row array of sample indices with one pair per column.
+            statistics: Tau-b, p-value, maximum tau and completeness of each
+                pair, in the same order.
+
+        Raises:
+            ValueError: If the batch and the statistics differ in length.
+        """
         self.maximum = _selection.store_ici(
             batch,
             statistics,
@@ -553,7 +617,16 @@ class KendallAccumulator:
     def finish(
         self, keep: NDArray[np.bool_], run_time: float
     ) -> ICIKendallTauResult | ICIKendallTauTable:
-        """Scale all selected pairs together before adding relative counts."""
+        """Scale all selected pairs together before adding relative counts.
+
+        Args:
+            keep: Boolean matrix of unmarked entries with one sample per row.
+            run_time: Comparison time in seconds.
+
+        Returns:
+            Matrices or a table, depending on ``return_matrix``. They share
+            memory with this object, so it should not be used afterwards.
+        """
         size = len(self.samples)
         cor = self.raw.copy()
         if self.scale_max and not np.isnan(self.maximum):

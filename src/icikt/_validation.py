@@ -34,7 +34,17 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Validate inputs and analysis options shared by the API and CLI."""
+"""Validate inputs and analysis options shared by the API and CLI.
+
+The checks run before any computation, and their messages name the argument and
+the rejected value. Functions that accept ``parse_text`` also read the text
+given on the command line, so both interfaces apply the same rules.
+
+``LabeledMatrix`` and ``LabeledVector`` describe the tables and vectors that the
+package accepts besides NumPy arrays. Any object with the right attributes
+works, so icikt supports pandas and polars data without importing them. The
+``Literal`` types list the choices for each option.
+"""
 
 import collections
 from collections.abc import Hashable, Iterable
@@ -70,11 +80,19 @@ class LabeledMatrix(Protocol):
 
     @property
     def columns(self) -> Iterable[Hashable]:
-        """Sample labels in column order."""
+        """Return the sample labels in column order.
+
+        Returns:
+            One hashable label per sample.
+        """
         ...
 
     def to_numpy(self) -> NDArray[Any]:
-        """Return the values with features in rows."""
+        """Return the values with features in rows.
+
+        Returns:
+            A two-dimensional array with one column per label.
+        """
         ...
 
 
@@ -84,18 +102,36 @@ class LabeledVector(Protocol):
 
     @property
     def index(self) -> Iterable[Hashable]:
-        """Feature labels in order."""
+        """Return the feature labels in order.
+
+        Returns:
+            One hashable label per feature.
+        """
         ...
 
     def to_numpy(self) -> NDArray[Any]:
-        """Return the values in feature order."""
+        """Return the values in feature order.
+
+        Returns:
+            A one-dimensional array with one value per label.
+        """
         ...
 
 
 def _validate_numeric_array(
     data: NDArray[Any], name: str, *, labeled: str, floating_only: bool = False
 ) -> None:
-    """Check the storage type without coercing or copying observations."""
+    """Check the storage type without coercing or copying observations.
+
+    Args:
+        data: Value to check.
+        name: Name of the argument in error messages.
+        labeled: Kind of labeled input also accepted, for error messages.
+        floating_only: Whether to reject integers.
+
+    Raises:
+        TypeError: If ``data`` is not a NumPy array of an accepted dtype.
+    """
     if not isinstance(data, np.ndarray):
         raise TypeError(
             f"{name} must be a NumPy array or a labeled {labeled}, "
@@ -111,7 +147,14 @@ def _validate_numeric_array(
 
 
 def _is_labeled_vector(value: object) -> TypeGuard[LabeledVector]:
-    """Check arrays first because protocol checks are comparatively slow."""
+    """Check arrays first because protocol checks are comparatively slow.
+
+    Args:
+        value: Value to check.
+
+    Returns:
+        True if the value is a labeled vector and not a NumPy array.
+    """
     return not isinstance(value, np.ndarray) and isinstance(
         value, LabeledVector
     )
@@ -120,7 +163,21 @@ def _is_labeled_vector(value: object) -> TypeGuard[LabeledVector]:
 def sample_vectors(
     x: NDArray[Any] | LabeledVector, y: NDArray[Any] | LabeledVector
 ) -> tuple[NDArray[Any], NDArray[Any]]:
-    """Return the values of two samples whose labeled features must match."""
+    """Return the values of two samples whose labeled features must match.
+
+    Args:
+        x: First sample as an array or labeled vector.
+        y: Second sample as an array or labeled vector.
+
+    Returns:
+        The values of both samples without a copy where ``to_numpy()`` allows
+        it.
+
+    Raises:
+        TypeError: If a sample does not hold integer or floating-point values.
+        ValueError: If a sample is not one-dimensional, their lengths differ, or
+            both are labeled and their labels differ.
+    """
     x_values = x.to_numpy() if _is_labeled_vector(x) else x
     y_values = y.to_numpy() if _is_labeled_vector(y) else y
     validate_vectors(x_values, y_values)
@@ -139,7 +196,22 @@ def sample_vectors(
 def sample_matrix(
     data: NDArray[Any] | LabeledMatrix, *, floating_only: bool = False
 ) -> tuple[NDArray[Any], tuple[Hashable, ...] | None]:
-    """Return the values of a matrix and the labels of a table's samples."""
+    """Return the values of a matrix and the labels of a table's samples.
+
+    Args:
+        data: Matrix or labeled table with features in rows and samples in
+            columns.
+        floating_only: Whether to reject integers.
+
+    Returns:
+        The values and a tuple of column labels, or None in place of the labels
+        for an array.
+
+    Raises:
+        TypeError: If the values are not numeric or have a rejected dtype.
+        ValueError: If the values are not two-dimensional or a label is
+            repeated.
+    """
     if not isinstance(data, LabeledMatrix):
         validate_matrix(data, floating_only=floating_only)
         return data, None
@@ -161,7 +233,17 @@ def sample_matrix(
 
 
 def validate_vectors(x: NDArray[Any], y: NDArray[Any]) -> None:
-    """Require one real value per feature in each aligned sample."""
+    """Require one real value per feature in each aligned sample.
+
+    Args:
+        x: Values of the first sample.
+        y: Values of the second sample.
+
+    Raises:
+        TypeError: If a sample is not a NumPy array of integer or floating-point
+            values.
+        ValueError: If a sample is not one-dimensional or their lengths differ.
+    """
     _validate_numeric_array(x, "x", labeled="vector")
     _validate_numeric_array(y, "y", labeled="vector")
     if x.ndim != 1 or y.ndim != 1:
@@ -176,7 +258,16 @@ def validate_vectors(x: NDArray[Any], y: NDArray[Any]) -> None:
 
 
 def validate_matrix(data: NDArray[Any], *, floating_only: bool = False) -> None:
-    """Require a numeric matrix with features in rows and samples in columns."""
+    """Require a numeric matrix with features in rows and samples in columns.
+
+    Args:
+        data: Value to check.
+        floating_only: Whether to reject integers.
+
+    Raises:
+        TypeError: If ``data`` is not a NumPy array of an accepted dtype.
+        ValueError: If ``data`` is not two-dimensional.
+    """
     _validate_numeric_array(
         data, "data_matrix", labeled="table", floating_only=floating_only
     )
@@ -190,7 +281,22 @@ def validate_matrix(data: NDArray[Any], *, floating_only: bool = False) -> None:
 def sample_groups(
     labels: NDArray[np.generic] | None, size: int
 ) -> dict[Hashable, list[int]]:
-    """Group zero-based column positions by class in first-appearance order."""
+    """Group zero-based column positions by class in first-appearance order.
+
+    Args:
+        labels: One class label per sample, or None to put all samples in class
+            ``"A"``.
+        size: Number of samples.
+
+    Returns:
+        The column positions of each class, keyed by label.
+
+    Raises:
+        TypeError: If ``labels`` is not a NumPy array or a label is not
+            hashable.
+        ValueError: If there is not exactly one label per sample or a label is
+            missing.
+    """
     if labels is None:
         return {"A": list(range(size))}
     if not isinstance(labels, np.ndarray):
@@ -227,7 +333,16 @@ def sample_groups(
 
 
 def validate_choice(value: object, choices: object, *, name: str) -> None:
-    """Reject strings outside a ``Literal`` alias before any computation."""
+    """Reject strings outside a ``Literal`` alias before any computation.
+
+    Args:
+        value: Value to check.
+        choices: ``Literal`` type that lists the accepted strings.
+        name: Name of the option in error messages.
+
+    Raises:
+        ValueError: If the value is not one of the choices.
+    """
     options = get_args(choices)
     if not isinstance(value, str) or value not in options:
         listed = ", ".join(map(repr, options))
@@ -235,7 +350,18 @@ def validate_choice(value: object, choices: object, *, name: str) -> None:
 
 
 def missing_policy(use: str, *, name: str = "use") -> str:
-    """Resolve a full policy name or an unambiguous prefix."""
+    """Resolve a full policy name or an unambiguous prefix.
+
+    Args:
+        use: Policy name or prefix.
+        name: Name of the option in error messages.
+
+    Returns:
+        The full policy name.
+
+    Raises:
+        ValueError: If the text matches no policy or more than one.
+    """
     policies = (
         "everything",
         "all.obs",
@@ -254,7 +380,21 @@ def missing_policy(use: str, *, name: str = "use") -> str:
 def inference_options(
     method: object, alternative: object, continuity: object
 ) -> bool:
-    """Check the p-value options together and return the continuity flag."""
+    """Check the p-value options together and return the continuity flag.
+
+    Args:
+        method: Method for the p-value.
+        alternative: Alternative hypothesis.
+        continuity: Whether to apply a continuity correction.
+
+    Returns:
+        The continuity option as a Python boolean.
+
+    Raises:
+        TypeError: If ``continuity`` is not a boolean.
+        ValueError: If the method or alternative is invalid, or the exact test
+            is combined with a continuity correction.
+    """
     validate_choice(method, Method, name="method")
     validate_choice(alternative, Alternative, name="alternative")
     corrected = boolean_option(continuity, name="continuity")
@@ -274,7 +414,23 @@ def column_index(
     parse_text: bool = False,
     allow_float: bool = True,
 ) -> int:
-    """Resolve one sample position using NumPy's negative indexing rules."""
+    """Resolve one sample position using NumPy's negative indexing rules.
+
+    Args:
+        value: Index to resolve.
+        size: Number of columns.
+        name: Name of the option in error messages.
+        parse_text: Whether to read the index from text.
+        allow_float: Whether to accept whole-valued floats.
+
+    Returns:
+        The zero-based column position.
+
+    Raises:
+        TypeError: If the value has an unsupported type.
+        ValueError: If text or a float does not represent an integer.
+        IndexError: If the index is out of bounds.
+    """
     message = f"Invalid {name} {value!r}. Use an integer column index."
     if parse_text and isinstance(value, str):
         try:
@@ -302,7 +458,21 @@ def column_index(
 def missing_markers(
     values: Markers | str, *, parse_text: bool = False
 ) -> tuple[Marker, ...]:
-    """Validate all markers before masking, preserving integer precision."""
+    """Validate all markers before masking, preserving integer precision.
+
+    Args:
+        values: Iterable of numeric markers, or text from the command line.
+        parse_text: Whether to read comma-separated numbers from text. An empty
+            string or ``None`` as text gives no markers.
+
+    Returns:
+        The markers in their original types, or as floats when read from text.
+
+    Raises:
+        TypeError: If the markers are not an iterable of numeric scalars.
+        ValueError: If a marker array is not one-dimensional or the text
+            contains something other than numbers.
+    """
     if parse_text and isinstance(values, str):
         if values in ("None", ""):
             return ()
@@ -341,7 +511,20 @@ def missing_markers(
 def boolean_option(
     value: object, *, name: str, parse_text: bool = False
 ) -> bool:
-    """Accept boolean scalars and optionally parse their CLI spellings."""
+    """Accept boolean scalars and optionally parse their CLI spellings.
+
+    Args:
+        value: Value to check.
+        name: Name of the option in error messages.
+        parse_text: Whether to accept the text ``True`` and ``False``.
+
+    Returns:
+        The value as a Python boolean.
+
+    Raises:
+        TypeError: If the value is not a boolean.
+        ValueError: If text is neither ``True`` nor ``False``.
+    """
     if isinstance(value, (bool, np.bool_)):
         return bool(value)
     if parse_text and isinstance(value, str):
@@ -352,7 +535,19 @@ def boolean_option(
 
 
 def positive_count(value: SupportsIndex, *, name: str) -> int:
-    """Accept integer counts without rounding or treating booleans as counts."""
+    """Accept integer counts without rounding or treating booleans as counts.
+
+    Args:
+        value: Count to check.
+        name: Name of the option in error messages.
+
+    Returns:
+        The count as a Python integer.
+
+    Raises:
+        TypeError: If the value is not an integer.
+        ValueError: If the value is less than one.
+    """
     message = f"Invalid {name} {value!r}. Use a positive integer."
     if isinstance(value, (bool, np.bool_)):
         raise TypeError(message)
@@ -372,7 +567,21 @@ def count_or_keyword(
     name: str,
     parse_text: bool = False,
 ) -> int | _Keyword:
-    """Accept a positive count or ``keyword``, optionally parsing CLI text."""
+    """Accept a positive count or ``keyword``, optionally parsing CLI text.
+
+    Args:
+        value: Count or text to check.
+        keyword: Text accepted in place of a count.
+        name: Name of the option in error messages.
+        parse_text: Whether to read the count from text.
+
+    Returns:
+        The count as a Python integer, or the keyword.
+
+    Raises:
+        TypeError: If the value is neither an integer nor text.
+        ValueError: If the count is less than one or the text is not accepted.
+    """
     if not isinstance(value, str):
         return positive_count(value, name=name)
     if value == keyword:

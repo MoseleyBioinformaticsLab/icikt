@@ -34,7 +34,12 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Package version."""
+"""Define the package version.
+
+The build reads ``__version__`` from this file, and the package root exports it.
+The command line and the documentation show the same value. The release workflow
+requires it to match the release tag.
+"""
 
 from __future__ import annotations
 

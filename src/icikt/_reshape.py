@@ -34,7 +34,17 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Convert between labeled correlation matrices and long tables."""
+"""Convert between labeled correlation matrices and long tables.
+
+``cor_matrix_to_long()`` lists every cell of a matrix and
+``long_to_cor_matrix()`` builds a matrix from labeled pairs. They correspond to
+``cor_matrix_2_long_df()`` and ``long_df_2_cor_matrix()`` in the R package
+ICIKendallTau. Both accept the results of the correlation functions and labeled
+tables such as pandas data frames.
+
+To get only the compared pairs, users should pass ``return_matrix=False`` to a
+correlation function instead of converting its matrix.
+"""
 
 from __future__ import annotations
 
@@ -60,16 +70,38 @@ class _NamedTable(Protocol):
 
     @property
     def columns(self) -> Iterable[Hashable]:
-        """Column names in order."""
+        """Return the column names in order.
+
+        Returns:
+            One name per column.
+        """
         ...
 
     def __getitem__(self, name: str, /) -> Any:
-        """Return the named column."""
+        """Return the named column.
+
+        Args:
+            name: Name of the column.
+
+        Returns:
+            The values of the column in row order.
+        """
         ...
 
 
 def _axis(labels: Iterable[Hashable]) -> _Labels:
-    """Keep labels in first-appearance order without coercing mixed types."""
+    """Keep labels in first-appearance order without coercing mixed types.
+
+    Args:
+        labels: Sample labels, possibly repeated.
+
+    Returns:
+        The distinct labels.
+
+    Raises:
+        TypeError: If a label is not hashable.
+        ValueError: If a label is missing or has no definite equality.
+    """
     ordered = tuple(dict.fromkeys(labels))
     for label in ordered:
         try:

@@ -202,8 +202,6 @@ ignore = [
 "docs/**" = [
   "A001",     # builtin-variable-shadowing
   "CPY001",   # missing-copyright-notice
-  "D100",     # undocumented-public-module
-  "D103",     # undocumented-public-function
   "INP001",   # implicit-namespace-package
   "PTH100",   # os-path-abspath
   "Q000",     # bad-quotes-inline-string

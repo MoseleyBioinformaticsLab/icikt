@@ -34,7 +34,15 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Select sample pairs and assemble results in matrix or table order."""
+"""Select sample pairs and assemble results in matrix or table order.
+
+``sample_batches()``, ``explicit_pairs()``, ``pair_uses()`` and
+``pair_labels()`` implement the pair selection in ``_selection``.
+``store_ici()``, ``scalar_batch()`` and the ``CorrelationOutput`` class, which
+other extensions import, write statistics to square matrices or table columns.
+``repeat_labels()`` and ``labeled_matrix()`` convert between the two layouts
+for ``_reshape``.
+"""
 
 cimport cython
 cimport numpy as cnp

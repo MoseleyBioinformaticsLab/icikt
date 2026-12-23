@@ -68,7 +68,13 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #
-"""Count feature pairs and evaluate Kendall's tau-b and its null tails."""
+"""Count feature pairs and evaluate Kendall's tau-b and its null tails.
+
+Counting discordant pairs takes ``O(n log n)`` time. ``tau_b()`` compares two
+samples directly. A ``KendallRanks`` object keeps the ranking of one sample for
+repeated use, and ``ici_batch()`` and ``kendall_batch()`` compare many pairs of
+rankings. ``_kendall`` is the Python interface to this module.
+"""
 
 cimport cython
 from libc.math cimport erfc, fabs, NAN, sqrt

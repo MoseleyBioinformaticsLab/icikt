@@ -34,7 +34,13 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Build the Cython extensions for statistics, sampling, and text I/O."""
+"""Build the Cython extensions for statistics, sampling and text I/O.
+
+``pyproject.toml`` holds the package metadata. This file adds only what it
+cannot express, the extension modules and their NumPy headers. Set the
+environment variable ``ICIKT_CYTHON_COVERAGE`` to 1 to build slower extensions
+that report line coverage.
+"""
 
 import os
 

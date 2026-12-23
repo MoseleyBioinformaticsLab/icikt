@@ -34,7 +34,13 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Rank features within samples and order each sample class."""
+"""Rank features within samples and order each sample class.
+
+``rank_order_data()`` sorts features by their median rank and samples by their
+fraction of missing values. Plotting the result can show whether missing values
+concentrate among low-ranked features, as left censoring predicts. The
+``_moments`` extension ranks each sample and ``_masking`` takes the medians.
+"""
 
 from __future__ import annotations
 
@@ -57,7 +63,17 @@ _Matrix: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
 def _rank_features(
     values: _Matrix, missing: NDArray[np.bool_]
 ) -> tuple[NDArray[np.float64], NDArray[np.intp]]:
-    """Return median ranks per feature and missing counts per sample."""
+    """Return median ranks per feature and missing counts per sample.
+
+    Args:
+        values: Matrix of one class with features in rows and samples in
+            columns.
+        missing: Boolean mask of the same shape, including every NaN.
+
+    Returns:
+        The median rank of each feature and the number of missing values in each
+        sample.
+    """
     if not values.size:
         return np.empty(0), np.zeros(values.shape[1], dtype=np.intp)
     if values.dtype.type is np.float16:

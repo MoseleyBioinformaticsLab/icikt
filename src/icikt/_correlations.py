@@ -34,7 +34,19 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Compute Kendall's tau-b and its upper bound for pairs of samples."""
+"""Compute information-content-informed Kendall correlations.
+
+``ici_kt()`` compares two samples and ``ici_kendalltau()`` compares selected
+pairs of columns in a matrix. Both rank missing values below every observed
+value and report Kendall's tau-b, its p-value, its upper bound given the ties,
+and the completeness of each pair.
+
+``ici_kendalltau()`` coordinates the other modules. ``_validation`` checks the
+options, ``_selection`` resolves the pairs, ``_missing`` replaces markers with
+NaN, ``_execution`` runs the comparisons from ``_kendall``, and ``_results``
+scales and labels the statistics. With ``check_timing=True`` it times a few
+pairs instead and estimates the full run.
+"""
 
 from __future__ import annotations
 
@@ -151,7 +163,23 @@ def _compare_columns(
     alternative: _validation.Alternative,
     continuity: bool,
 ) -> _Statistics:
-    """Return the four statistics needed for the result matrices."""
+    """Return the four statistics needed for the result matrices.
+
+    Args:
+        x: Float64 values of the first sample, with NaN for missing values.
+        y: Values of the second sample in the same feature order.
+        perspective: ``"local"`` drops jointly missing features and ``"global"``
+            keeps them.
+        method: Method for the p-value, as in :func:`ici_kt`.
+        alternative: Alternative hypothesis, as in :func:`ici_kt`.
+        continuity: Whether to correct the asymptotic score for continuity.
+
+    Returns:
+        Tau-b, its p-value, the maximum tau and the completeness.
+
+    Raises:
+        ValueError: If the exact test is requested and the samples have ties.
+    """
     statistics, _ = _kendall.tau_b(
         x,
         y,
@@ -178,9 +206,26 @@ def _ranked_comparison(
     """Reuse repeated rankings, bounding rank storage in each worker.
 
     Each ranking retains two native index vectors. Serial calls keep all
-    repeated rankings. A worker evicts its least recently used ranking
-    when its budget fills. Oversized columns use direct pair counting.
-    Timing calls can preload reusable columns to measure ranking separately.
+    repeated rankings. A worker evicts its least recently used ranking when its
+    budget fills. Oversized columns use direct pair counting.
+
+    Args:
+        data: Float64 matrix with one sample per column and NaN for missing
+            values.
+        cache_bytes: Memory for cached rankings, or None for no limit.
+        repeated: Boolean vector marking samples in more than one pair, or None
+            if the selection is exhaustive.
+        preload: Samples to rank immediately, so that timing calls can measure
+            the ranking separately.
+        perspective: ``"local"`` drops jointly missing features and ``"global"``
+            keeps them.
+        method: Method for the p-value, as in :func:`ici_kt`.
+        alternative: Alternative hypothesis, as in :func:`ici_kt`.
+        continuity: Whether to correct the asymptotic score for continuity.
+
+    Returns:
+        A function that takes one pair of sample indices per row and returns the
+        four statistics of each pair in order.
     """
     columns = data.T
     local = perspective == "local"
@@ -190,6 +235,14 @@ def _ranked_comparison(
         capacity = cache_bytes // max(1, rank_bytes)
 
     def rank(i: int) -> _kendall.KendallRanks:
+        """Rank one sample.
+
+        Args:
+            i: Column index of the sample.
+
+        Returns:
+            The ranking, with missing values below every observed value.
+        """
         return _kendall.KendallRanks(columns[i], allow_missing=True)
 
     samples = None
@@ -203,11 +256,32 @@ def _ranked_comparison(
         repeated = np.zeros(len(columns), dtype=bool)
 
     def lookup(i: int) -> _kendall.KendallRanks:
+        """Get a ranking, caching it only if other pairs need it.
+
+        Args:
+            i: Column index of the sample.
+
+        Returns:
+            The cached or newly computed ranking.
+        """
         if repeated is None or repeated[i]:
             return cached(i)
         return rank(i)
 
     def direct(i: int, j: int) -> _Statistics:
+        """Compare two samples without storing their rankings.
+
+        Args:
+            i: Column index of the first sample.
+            j: Column index of the second sample.
+
+        Returns:
+            Tau-b, its p-value, the maximum tau and the completeness.
+
+        Raises:
+            ValueError: If the exact test is requested and the samples have
+                ties.
+        """
         return _compare_columns(
             *columns[[i, j]],
             perspective=perspective,
@@ -239,7 +313,26 @@ def _estimate_timing(
     compare: functools.partial[_Statistics],
     prepare: functools.partial[_Batch] | None,
 ) -> _results.ICIKendallTauTiming:
-    """Measure reusable ranks once and scale comparison work separately."""
+    """Measure reusable ranks once and scale comparison work separately.
+
+    Args:
+        values: Input matrix with one sample per column.
+        pairs: Pairs selected for the full run.
+        global_na: Missing-value markers.
+        workers: Maximum worker count, or ``"all"``.
+        chunk_size: Maximum number of pairs per task, or ``"auto"``.
+        compare: Function that compares two columns, used without a factory.
+        prepare: Factory for a batch function that reuses rankings, or None.
+
+    Returns:
+        The measured time of the sampled pairs and the estimated times of a full
+        run. All times are zero if no pairs are selected.
+
+    Raises:
+        TypeError: If the markers are not an iterable of numeric scalars.
+        ValueError: If a marker array is not one-dimensional or the exact test
+            is requested for a sampled pair with ties.
+    """
     sample = pairs.sample(_defaults.TIMING_PAIRS)
     _logging.log_message(
         f"Timing ICI Kendall correlations ({sample.shape[1]} of {pairs.count})"
@@ -289,7 +382,14 @@ def _estimate_timing(
     serial = rank_seconds * rank_factor + comparison_seconds * (count / tested)
 
     def longest_task_load(size: int) -> int:
-        """Count pairs on the busiest worker for equal-cost comparisons."""
+        """Count pairs on the busiest worker for equal-cost comparisons.
+
+        Args:
+            size: Number of pairs in the batch.
+
+        Returns:
+            The largest number of pairs that one worker compares.
+        """
         rounds, tail = divmod(size, workers * chunk_size)
         return rounds * chunk_size + min(chunk_size, tail)
 

@@ -34,7 +34,18 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Run ordered column comparisons locally or in a shared-memory pool."""
+"""Run ordered column comparisons locally or in a shared-memory pool.
+
+``pair_mapper()`` gives ``ici_kendalltau()`` a function that maps batches of
+column pairs to their statistics in order. A single worker or chunk runs in the
+calling process. Otherwise a pool of spawned processes reads one shared copy of
+the matrix, so tasks carry only column indices. ``pool_size()`` resolves the
+worker and chunk limits, also for timing estimates.
+
+Workers keep their view of the matrix and their cached rankings between tasks.
+They exit with the calling process, even if it is killed. The shared copy is
+released after errors and interruption.
+"""
 
 from __future__ import annotations
 
@@ -65,7 +76,15 @@ _Prepare: TypeAlias = Callable[[NDArray[_Real], int | None], _Batch[_Result]]
 
 @dataclasses.dataclass
 class _WorkerInput(Generic[_Result]):
-    """One pool worker's configuration and lazily attached input."""
+    """One pool worker's configuration and lazily attached input.
+
+    Attributes:
+        name: Name of the shared-memory segment that holds the matrix.
+        shape: Shape of the matrix.
+        dtype: Data type of the matrix.
+        prepare: Optional factory for a batch function. It receives the matrix
+            and a cache budget in bytes.
+    """
 
     name: str
     shape: tuple[int, ...]
@@ -74,12 +93,28 @@ class _WorkerInput(Generic[_Result]):
 
     @functools.cached_property
     def segment(self) -> shared_memory.SharedMemory:
-        """Keep the attachment alive for the lifetime of the column views."""
+        """Attach to the shared memory and keep it open for the column views.
+
+        Returns:
+            The attached segment, which stays open as long as this object.
+
+        Raises:
+            FileNotFoundError: If the calling process has already released the
+                segment.
+        """
         return shared_memory.SharedMemory(name=self.name)
 
     @functools.cached_property
     def data(self) -> NDArray[_Real]:
-        """Attach on the first task so errors reach the calling process."""
+        """Attach on the first task so errors reach the calling process.
+
+        Returns:
+            A read-only view of the shared matrix.
+
+        Raises:
+            FileNotFoundError: If the calling process has already released the
+                segment.
+        """
         values = np.ndarray(
             self.shape, dtype=self.dtype, buffer=self.segment.buf
         )
@@ -88,7 +123,15 @@ class _WorkerInput(Generic[_Result]):
 
     @functools.cached_property
     def batch(self) -> _Batch[_Result] | None:
-        """Reuse the batch function and its rank cache across tasks."""
+        """Reuse the batch function and its rank cache across tasks.
+
+        Returns:
+            The function built by ``prepare``, or None if there is no factory.
+
+        Raises:
+            FileNotFoundError: If the calling process has already released the
+                segment.
+        """
         if self.prepare is None:
             return None
         return self.prepare(self.data, _defaults.WORKER_RANK_BYTES)
@@ -118,6 +161,13 @@ def _configure_worker(
     """Prepare a new worker before its first task.
 
     Watch the parent process and transfer the selection metadata once.
+
+    Args:
+        name: Name of the shared-memory segment that holds the matrix.
+        shape: Shape of the matrix.
+        dtype: Data type of the matrix.
+        prepare: Factory for a batch function, or None to compare pairs one at a
+            time.
     """
     threading.Thread(target=_exit_with_parent, daemon=True).start()
     _worker_input(name, shape, dtype).prepare = prepare
@@ -131,7 +181,23 @@ def _compare_chunk(
     shape: tuple[int, ...],
     dtype: np.dtype[_Real],
 ) -> list[_Result]:
-    """Process a whole task using the worker's read-only attachment."""
+    """Process a whole task using the worker's read-only attachment.
+
+    Args:
+        payload: Native ``intp`` column indices as bytes, two for each pair.
+        compare: Function that compares two columns, used without a batch
+            function.
+        name: Name of the shared-memory segment that holds the matrix.
+        shape: Shape of the matrix.
+        dtype: Data type of the matrix.
+
+    Returns:
+        One result for each pair in the payload, in the same order.
+
+    Raises:
+        FileNotFoundError: If the calling process has already released the
+            segment.
+    """
     pairs = np.frombuffer(payload, dtype=np.intp).reshape(-1, 2)
     worker = _worker_input(name, shape, dtype)
     if worker.batch is not None:
@@ -144,7 +210,17 @@ def pool_size(
     workers: int | Literal["all"],
     chunk_size: int | Literal["auto"],
 ) -> tuple[int, int]:
-    """Resolve the worker and chunk limits for the largest selected batch."""
+    """Resolve the worker and chunk limits for the largest selected batch.
+
+    Args:
+        count: Total number of selected pairs.
+        workers: Maximum number of processes, or ``"all"`` for one per CPU.
+        chunk_size: Maximum number of pairs per task, or ``"auto"``.
+
+    Returns:
+        The number of workers that can receive at least one chunk, at most 61 on
+        Windows, and the chunk size. Without pairs there are no workers.
+    """
     size = min(count, _defaults.PAIR_BATCH_SIZE)
     processes = (os.cpu_count() or 1) if workers == "all" else workers
     if sys.platform == "win32":
@@ -168,17 +244,33 @@ def pair_mapper(
 ) -> Iterator[_Batch[_Result]]:
     """Map successive batches in order using one pool or the calling process.
 
-    Size the pool and its chunks for the largest batch. Each row of a
-    batch holds one pair of column indices. A single chunk runs locally.
-    Each worker task carries the native index pairs as a single byte
+    Size the pool and its chunks for the largest batch. A single chunk runs
+    locally. Each worker task carries the native index pairs as a single byte
     string to avoid pickling NumPy arrays for small chunks.
-    An optional factory prepares a batch function once per process.
-    It receives the input and a cache budget in bytes for each worker,
-    or None for serial execution. Without a factory each comparison
-    receives private copies of both columns.
 
-    The parent cancels pending tasks and waits for running workers to
-    exit before releasing the shared copy, including on interruption.
+    The parent cancels pending tasks and waits for running workers to exit
+    before releasing the shared copy, including on interruption.
+
+    Args:
+        data: Numeric matrix with one sample per column.
+        count: Total number of selected pairs.
+        compare: Function that compares two columns. It receives private copies
+            of both and must be picklable to run in workers.
+        workers: Maximum number of processes, or ``"all"`` for one per CPU.
+        chunk_size: Maximum number of pairs per task, or ``"auto"``.
+        prepare: Optional factory that builds a batch function once per process
+            and replaces ``compare``. It receives the matrix and a cache budget
+            in bytes for each worker, or None for serial execution.
+
+    Yields:
+        A function that takes a batch with one pair of column indices per row
+        and returns one result for each pair in order. In a pool it raises
+        RuntimeError if a worker exits unexpectedly.
+
+    Raises:
+        TypeError: If the matrix contains Python objects.
+        RuntimeError: If workers are needed while the calling script is read
+            from standard input.
     """
     if data.dtype.hasobject:
         raise TypeError("Cannot share a matrix containing Python objects")
@@ -187,6 +279,14 @@ def pair_mapper(
         values = np.asarray(data)
 
         def local(pairs: NDArray[np.intp]) -> list[_Result]:
+            """Compare the pairs of one batch in the calling process.
+
+            Args:
+                pairs: One pair of column indices per row.
+
+            Returns:
+                One result for each pair in order.
+            """
             return [compare(*values[:, indices].T) for indices in pairs]
 
         yield prepare(values, None) if prepare is not None else local
@@ -225,6 +325,17 @@ def pair_mapper(
         resources.callback(pool.shutdown, wait=True, cancel_futures=True)
 
         def parallel(pairs: NDArray[np.intp]) -> list[_Result]:
+            """Compare the pairs of one batch in the pool.
+
+            Args:
+                pairs: One pair of column indices per row.
+
+            Returns:
+                One result for each pair in order.
+
+            Raises:
+                RuntimeError: If a worker exits unexpectedly.
+            """
             chunks = [
                 pairs[start : start + chunk_size].tobytes()
                 for start in range(0, len(pairs), chunk_size)

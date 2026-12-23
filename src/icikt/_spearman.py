@@ -34,7 +34,16 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Spearman rank correlation and inference for complete observations."""
+"""Calculate Spearman correlations and p-values for complete observations.
+
+``cor_fast()`` passes a matrix to the function from ``prepare_batch()``, which
+reuses rankings or sort orders across pairs. ``spearman()`` compares one pair by
+itself. The ``_moments`` extension ranks the samples and tests the correlation.
+
+Untied samples use exact permutation probabilities through nine observations and
+the AS 89 approximation through 1,290. Other samples use Student's t
+distribution. The exact distribution for each sample size is cached.
+"""
 
 from __future__ import annotations
 
@@ -64,7 +73,19 @@ def prepare_batch(
     *,
     continuity: bool,
 ) -> functools.partial[None]:
-    """Share the selected samples' rankings or orders across batches."""
+    """Share the selected samples' rankings or orders across batches.
+
+    Args:
+        columns: Matrix with one sample per row, or a tuple of two vectors.
+        pairs: Selected pairs of samples.
+        missing: Boolean mask of NaNs with one sample per row for pairwise
+            deletion, or None if the samples are complete.
+        alternative: Alternative hypothesis.
+        continuity: Whether to correct the t approximation for continuity.
+
+    Returns:
+        A function that stores the statistics of one batch of pairs.
+    """
     return functools.partial(
         _moments.spearman_batch,
         columns,
@@ -89,6 +110,16 @@ def rank_cache(
     multiple comparisons. For a few short pairs the setup dominates.
     Very sparse, tall inputs need less memory with compact pair sorts.
     A shared missing mask always permits reusing complete rankings.
+
+    Args:
+        columns: Matrix with one sample per row, or a tuple of two vectors.
+        pairs: Selected pairs of samples.
+        missing: Boolean mask of NaNs with one sample per row for pairwise
+            deletion, or None if the samples are complete.
+
+    Returns:
+        A cache of complete rankings, or the sort order of each selected sample
+        by index.
     """
     size = len(columns)
     uses = None
@@ -131,7 +162,21 @@ def spearman(
     alternative: _validation.Alternative,
     continuity: bool,
 ) -> tuple[float, float]:
-    """Return Spearman's rho and its p-value for aligned, complete vectors."""
+    """Return Spearman's rho and its p-value for aligned, complete vectors.
+
+    Args:
+        x: Numeric values of the first sample.
+        y: Values of the second sample in the same feature order.
+        alternative: Alternative hypothesis.
+        continuity: Whether to correct the t approximation for continuity.
+
+    Returns:
+        The correlation and its p-value. Both are NaN for fewer than three
+        observations or a constant sample.
+
+    Raises:
+        ValueError: If the samples have different lengths.
+    """
     if x.size < 3:
         return math.nan, math.nan
     return _moments.spearman_test(

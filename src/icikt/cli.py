@@ -34,7 +34,19 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Parse command-line arguments and run icikt analyses."""
+"""Run icikt analyses on delimited text files from the command line.
+
+This module connects the command line to the Python API. It defines the
+``icikt`` commands, reads matrices and sample classes, calls the public
+functions, and prints the results or writes them to CSV files. It does not
+compute any statistics itself.
+
+The installed ``icikt`` command and ``python -m icikt`` both call :func:`main`.
+Each command has a ``_cmd_`` function that reports its results. Output files are
+never overwritten, and a failed export removes the files that it created.
+Invalid arguments and failed analyses print a message and exit with status 1.
+Importing this module does not parse arguments or read files.
+"""
 
 import argparse
 import array
@@ -80,7 +92,14 @@ _EXIT_STATUS = (
 
 @dataclasses.dataclass(slots=True, eq=False)
 class _LabeledMatrix:
-    """Present the input buffer and both axes to the labeled table API."""
+    """Present the input buffer and both axes to the labeled table API.
+
+    Attributes:
+        values: Observations with features in rows and samples in columns.
+        sample_names: Sample names from the header, or an empty tuple without
+            one.
+        index: Feature names, or zero-based row numbers.
+    """
 
     values: NDArray[np.float64]
     sample_names: tuple[str, ...]
@@ -88,16 +107,28 @@ class _LabeledMatrix:
 
     @property
     def columns(self) -> tuple[str, ...] | range:
-        """Fall back to zero-based sample positions without a header."""
+        """Fall back to zero-based sample positions without a header.
+
+        Returns:
+            One name or position per sample.
+        """
         return self.sample_names or range(self.shape[1])
 
     @property
     def shape(self) -> tuple[int, ...]:
-        """Return the dimensions of the numeric observations."""
+        """Return the dimensions of the numeric observations.
+
+        Returns:
+            The number of features and the number of samples.
+        """
         return self.values.shape
 
     def to_numpy(self) -> NDArray[np.float64]:
-        """Return the input buffer without copying the observations."""
+        """Return the input buffer without copying the observations.
+
+        Returns:
+            The ``values`` array.
+        """
         return self.values
 
 
@@ -108,13 +139,24 @@ class _Parser(argparse.ArgumentParser):
     """Preserve icikt's exit status for invalid command lines."""
 
     def error(self, message: str) -> NoReturn:
-        """Print usage and the reason for rejecting the arguments."""
+        """Print usage and the reason for rejecting the arguments.
+
+        Args:
+            message: Reason to print after the program name.
+
+        Raises:
+            SystemExit: Always, with status 1.
+        """
         self.print_usage(sys.stderr)
         self.exit(1, f"{self.prog}: error: {message}\n")
 
 
 def _add_input_arguments(parser: argparse.ArgumentParser) -> None:
-    """Add the shared matrix and missing-value options."""
+    """Add the shared matrix and missing-value options.
+
+    Args:
+        parser: Parser of the command that reads a matrix.
+    """
     parser.add_argument(
         "data",
         metavar="FILE",
@@ -165,7 +207,11 @@ def _add_input_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_sample_classes(parser: argparse.ArgumentParser) -> None:
-    """Group sample columns by a shared class label."""
+    """Group sample columns by a shared class label.
+
+    Args:
+        parser: Parser of the command that accepts sample classes.
+    """
     parser.add_argument(
         "--samples",
         metavar="FILE",
@@ -188,7 +234,12 @@ def _add_sample_classes(parser: argparse.ArgumentParser) -> None:
 def _add_test_arguments(
     parser: argparse.ArgumentParser, continuity_help: str
 ) -> None:
-    """Add the alternative hypothesis and method-specific correction."""
+    """Add the alternative hypothesis and method-specific correction.
+
+    Args:
+        parser: Parser of the command that reports p-values.
+        continuity_help: Help text that explains which p-values are corrected.
+    """
     parser.add_argument(
         "--alternative",
         choices=get_args(_validation.Alternative),
@@ -204,7 +255,11 @@ def _add_test_arguments(
 
 
 def _add_selection_argument(parser: argparse.ArgumentParser) -> None:
-    """Allow comparisons involving a single sample column."""
+    """Allow comparisons involving a single sample column.
+
+    Args:
+        parser: Parser of the command that compares pairs of samples.
+    """
     parser.add_argument(
         "--include",
         metavar="SAMPLE",
@@ -217,7 +272,11 @@ def _add_selection_argument(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_long_argument(parser: argparse.ArgumentParser) -> None:
-    """Offer one row per pair in place of square matrices."""
+    """Offer one row per pair in place of square matrices.
+
+    Args:
+        parser: Parser of the command that compares pairs of samples.
+    """
     parser.add_argument(
         "--long",
         action="store_true",
@@ -231,7 +290,11 @@ def _add_long_argument(parser: argparse.ArgumentParser) -> None:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    """Build the command hierarchy without reading the process arguments."""
+    """Build the command hierarchy without reading the process arguments.
+
+    Returns:
+        A parser that stores the function for the chosen command in ``run``.
+    """
     parser = _Parser(
         prog="icikt",
         allow_abbrev=False,
@@ -437,7 +500,17 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _cmd_ici_kendalltau(args: argparse.Namespace, data: _Matrix) -> None:
-    """Report a timing estimate, a long table, or four matrices."""
+    """Report a timing estimate, a long table, or four matrices.
+
+    Args:
+        args: Validated arguments of the ``ici-kendalltau`` command.
+        data: Input matrix, labeled if the file names its samples or features.
+
+    Raises:
+        ValueError: If the exact test is requested and a compared pair has ties.
+        OSError: If an output file exists or cannot be created.
+        RuntimeError: If a worker exits unexpectedly or writing a file fails.
+    """
     result = icikt.ici_kendalltau(
         data,
         global_na=args.replace,
@@ -472,7 +545,17 @@ def _cmd_ici_kendalltau(args: argparse.Namespace, data: _Matrix) -> None:
 
 
 def _cmd_correlate(args: argparse.Namespace, data: _Matrix) -> None:
-    """Apply optional markers before the ordinary correlation test."""
+    """Apply optional markers before the ordinary correlation test.
+
+    Args:
+        args: Validated arguments of the ``correlate`` command.
+        data: Input matrix, labeled if the file names its samples or features.
+            Entries that match a marker are replaced with NaN in place.
+
+    Raises:
+        OSError: If an output file exists or cannot be created.
+        RuntimeError: If writing a file fails.
+    """
     if args.replace:
         values = data.values if isinstance(data, _LabeledMatrix) else data
         values[_missing.missing_value_mask(values, args.replace)] = np.nan
@@ -518,7 +601,16 @@ def _cmd_correlate(args: argparse.Namespace, data: _Matrix) -> None:
 
 
 def _cmd_pairwise_completeness(args: argparse.Namespace, data: _Matrix) -> None:
-    """Report missing counts, completeness fractions, and selected pairs."""
+    """Report missing counts, completeness fractions, and selected pairs.
+
+    Args:
+        args: Validated arguments of the ``pairwise-completeness`` command.
+        data: Input matrix, labeled if the file names its samples or features.
+
+    Raises:
+        OSError: If an output file exists or cannot be created.
+        RuntimeError: If writing a file fails.
+    """
     result = icikt.pairwise_completeness(
         data,
         global_na=args.replace,
@@ -543,7 +635,19 @@ def _cmd_pairwise_completeness(args: argparse.Namespace, data: _Matrix) -> None:
 def _new_csv(
     path: pathlib.Path, cleanup: contextlib.ExitStack
 ) -> Iterator[TextIO]:
-    """Reserve a new output and remove it if any part of the export fails."""
+    """Reserve a new output and remove it if any part of the export fails.
+
+    Args:
+        path: File to create.
+        cleanup: Stack that removes the file unless the caller discards it.
+
+    Yields:
+        A UTF-8 text stream that keeps line endings unchanged.
+
+    Raises:
+        OSError: If the file exists or cannot be created.
+        RuntimeError: If writing to the file fails.
+    """
     try:
         with path.open("x", encoding="utf-8", newline="") as stream:
             cleanup.callback(path.unlink, missing_ok=True)
@@ -555,7 +659,14 @@ def _new_csv(
 
 
 def _csv_labels(labels: Iterable[Hashable]) -> list[str]:
-    """Quote each label as a leading CSV field with its delimiter."""
+    """Quote each label as a leading CSV field with its delimiter.
+
+    Args:
+        labels: Sample labels.
+
+    Returns:
+        One quoted field per label, followed by a comma.
+    """
     rows: list[str] = []
     writer = csv.writer(types.SimpleNamespace(write=rows.append))
     writer.writerows((label, "") for label in labels)
@@ -568,7 +679,14 @@ def _write_rows(
     columns: list[NDArray[np.generic]],
     end: str,
 ) -> None:
-    """Format rows in bounded batches, keeping all digits of statistics."""
+    """Format rows in bounded batches, keeping all digits of statistics.
+
+    Args:
+        stream: Destination for the text.
+        labels: Text at the start of each row, including its delimiter.
+        columns: One-dimensional arrays of equal length, one per output column.
+        end: Line ending.
+    """
     labels = iter(labels)
     step = max(1, _defaults.OUTPUT_BATCH_FIELDS // len(columns))
     for start in range(0, len(columns[0]), step):
@@ -581,7 +699,17 @@ def _write_matrices(
     matrices: Mapping[str, NDArray[np.generic]],
     samples: tuple[Hashable, ...] | None,
 ) -> None:
-    """Print matrices or save one CSV per statistic, naming both axes."""
+    """Print matrices or save one CSV per statistic, naming both axes.
+
+    Args:
+        prefix: Start of each output path, or None to print the matrices.
+        matrices: Matrices by the end of their file name.
+        samples: Sample names for both axes, or None to write only the values.
+
+    Raises:
+        OSError: If a file exists or cannot be created.
+        RuntimeError: If writing a file fails.
+    """
     if prefix is None:
         sys.stdout.write("\n\n".join(map(str, matrices.values())) + "\n")
         return
@@ -607,7 +735,16 @@ def _write_pairs(
         | icikt.PairwiseCompletenessTable
     ),
 ) -> None:
-    """Stream sample labels and per-pair statistics to one CSV table."""
+    """Stream sample labels and per-pair statistics to one CSV table.
+
+    Args:
+        prefix: Start of the output path, or None to print the table.
+        table: Result with one row per pair.
+
+    Raises:
+        OSError: If the file exists or cannot be created.
+        RuntimeError: If writing the file fails.
+    """
     columns = {
         field.name: getattr(table, field.name)
         for field in dataclasses.fields(table)
@@ -633,7 +770,20 @@ def _write_pairs(
 
 
 def _delimited_rows(path: str, data_format: str) -> Iterator[list[str]]:
-    """Read quoted UTF-8 records from a plain or compressed file."""
+    """Read quoted UTF-8 records from a plain or compressed file.
+
+    Args:
+        path: Input file. The suffixes ``.gz``, ``.bz2``, ``.xz`` and ``.lzma``
+            select decompression.
+        data_format: ``"csv"`` or ``"tsv"``.
+
+    Yields:
+        The fields of each record.
+
+    Raises:
+        OSError: If the file cannot be read.
+        ValueError: If a record is malformed or the text is not UTF-8.
+    """
     opener = {
         ".gz": gzip.open,
         ".bz2": bz2.open,
@@ -653,7 +803,18 @@ def _delimited_rows(path: str, data_format: str) -> Iterator[list[str]]:
 
 
 def _sample_names(row: list[str], offset: int) -> tuple[str, ...]:
-    """Validate exact sample names and report their original file columns."""
+    """Validate exact sample names and report their original file columns.
+
+    Args:
+        row: Fields of the header row.
+        offset: Number of fields before the first sample.
+
+    Returns:
+        The sample names in column order.
+
+    Raises:
+        ValueError: If a name is empty or repeated.
+    """
     positions = {}
     for j, name in enumerate(row[offset:], start=offset + 1):
         if not name.strip():
@@ -675,7 +836,25 @@ def _read_matrix(
     header: bool = False,
     feature_names: bool = False,
 ) -> _Matrix:
-    """Read optional axis labels separately from the numeric buffer."""
+    """Read optional axis labels separately from the numeric buffer.
+
+    Args:
+        path: Input file, optionally compressed.
+        data_format: ``"csv"`` or ``"tsv"``.
+        na_values: Fields to read as NaN, in addition to empty ones.
+        header: Whether the first row holds sample names.
+        feature_names: Whether the first column holds feature names.
+
+    Returns:
+        A float64 array with features in rows, wrapped with its labels if the
+        file contains any.
+
+    Raises:
+        OSError: If the file cannot be read.
+        ValueError: If the file is malformed or has no observations, rows differ
+            in length, a name is empty, a sample name is repeated, or a field is
+            not a number.
+    """
     missing = {"", *na_values}
     values = array.array("d")
     samples: tuple[str, ...] = ()
@@ -713,7 +892,19 @@ def _read_matrix(
 
 
 def _included_sample(data: _Matrix, value: str) -> str | int:
-    """Use literal header names or resolve a positional sample index."""
+    """Use literal header names or resolve a positional sample index.
+
+    Args:
+        data: Input matrix, labeled if the file names its samples or features.
+        value: Text given to ``--include``.
+
+    Returns:
+        The sample name for input with a header, otherwise the column position.
+
+    Raises:
+        ValueError: If the name is unknown or the index is not an integer.
+        IndexError: If the index is out of bounds.
+    """
     if isinstance(data, _LabeledMatrix) and data.sample_names:
         if value not in data.sample_names:
             raise ValueError(f"Unknown --include sample {value!r} in row 1.")
@@ -726,7 +917,21 @@ def _included_sample(data: _Matrix, value: str) -> str | int:
 def _sample_classes(
     path: str | None, size: int, sample_type: str
 ) -> NDArray[np.float64] | NDArray[np.str_] | None:
-    """Read a single class vector, inferring one type for the whole file."""
+    """Read a single class vector, inferring one type for the whole file.
+
+    Args:
+        path: CSV file with one row or one column of labels, or None.
+        size: Number of samples.
+        sample_type: ``"auto"``, ``"text"`` or ``"numeric"``.
+
+    Returns:
+        One label per sample, or None without a file.
+
+    Raises:
+        OSError: If the file cannot be read.
+        ValueError: If the file does not hold exactly one valid label per
+            sample.
+    """
     if path is None:
         return None
     labels = []
@@ -772,7 +977,12 @@ def _sample_classes(
 
 
 def _utf8_stdout() -> TextIO | codecs.StreamWriter:
-    """Encode redirected results as UTF-8 without changing sys.stdout."""
+    """Encode redirected results as UTF-8 without changing sys.stdout.
+
+    Returns:
+        A UTF-8 writer for redirected output, or ``sys.stdout`` itself for a
+        terminal or a replaced stream.
+    """
     if sys.stdout is sys.__stdout__ and not sys.stdout.isatty():
         return codecs.getwriter("utf-8")(sys.stdout.buffer)
     return sys.stdout
@@ -781,7 +991,12 @@ def _utf8_stdout() -> TextIO | codecs.StreamWriter:
 def _write_rank_table(
     stream: TextIO | codecs.StreamWriter, group: icikt.RankOrderResult
 ) -> None:
-    """Align input labels and feature statistics with the ordered values."""
+    """Align input labels and feature statistics with the ordered values.
+
+    Args:
+        stream: Destination for the CSV text.
+        group: Ordered matrix of one class.
+    """
     writer = csv.writer(stream)
     samples = (group.samples[i] for i in group.column_order)
     writer.writerow(("feature", "n_na", "median_rank", *samples))
@@ -792,7 +1007,18 @@ def _write_rank_table(
 
 
 def _cmd_rank_order(args: argparse.Namespace, data: _Matrix) -> None:
-    """Write a labeled table for each class in first-appearance order."""
+    """Write a labeled table for each class in first-appearance order.
+
+    Args:
+        args: Validated arguments of the ``rank-order`` command.
+        data: Input matrix, labeled if the file names its samples or features.
+
+    Raises:
+        ValueError: If the sample classes are invalid.
+        OSError: If the class file cannot be read, or an output file exists or
+            cannot be created.
+        RuntimeError: If writing a file fails.
+    """
     groups = icikt.rank_order_data(
         data,
         global_na=args.replace,
@@ -822,7 +1048,16 @@ def _cmd_rank_order(args: argparse.Namespace, data: _Matrix) -> None:
 
 
 def _cmd_left_censor(args: argparse.Namespace, data: _Matrix) -> None:
-    """Read optional sample classes and print the censoring test result."""
+    """Read optional sample classes and print the censoring test result.
+
+    Args:
+        args: Validated arguments of the ``left-censor`` command.
+        data: Input matrix, labeled if the file names its samples or features.
+
+    Raises:
+        ValueError: If the sample classes are invalid.
+        OSError: If the class file cannot be read.
+    """
     result = icikt.test_left_censorship(
         data,
         global_na=args.replace,

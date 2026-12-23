@@ -34,7 +34,11 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Generate Gaussian noise with repeating standard deviations."""
+"""Generate Gaussian noise with repeating standard deviations.
+
+``add_uniform_noise()`` calls ``normal_draws()`` to fill its replicates from a
+NumPy random generator. Standard deviations of zero consume no draws.
+"""
 
 cimport cython
 cimport numpy as cnp

@@ -34,7 +34,17 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Report analysis progress from the calling process."""
+"""Report analysis progress from the calling process.
+
+``enable_logging()`` writes messages to a file and ``show_progress()`` prints
+them to standard error. Both are off by default and work independently. Users
+can add their own messages with ``log_message()`` and record system memory with
+``log_memory()``.
+
+The analysis functions report their progress through ``log_message()`` and
+``comparison_batches()``. Workers do not log. The messages go to a private
+logger that does not pass them on to the application's logging handlers.
+"""
 
 from __future__ import annotations
 
@@ -65,9 +75,18 @@ _COUNTERS: Final = (
 
 
 class _RunLog:
-    """Keep file and progress handlers separate from application logging."""
+    """Keep file and progress handlers separate from application logging.
+
+    Attributes:
+        lock: Lock held while the destinations change or receive a message.
+        path: Most recent log file, reused when logging is enabled again.
+        file: Handler of the open log file, or None.
+        memory: Whether to record memory after each batch.
+        console: Handler for progress on standard error, or None.
+    """
 
     def __init__(self) -> None:
+        """Start without a log file, memory checks or console output."""
         self.lock = threading.RLock()
         self.path: pathlib.Path | None = None
         self.file: logging.FileHandler | None = None
@@ -76,7 +95,11 @@ class _RunLog:
 
     @functools.cached_property
     def logger(self) -> logging.Logger:
-        """Configure the private logger only when output is requested."""
+        """Configure the private logger only when output is requested.
+
+        Returns:
+            A logger at level INFO that does not propagate its messages.
+        """
         logger = logging.getLogger(__name__)
         logger.setLevel(logging.INFO)
         logger.propagate = False
@@ -84,7 +107,11 @@ class _RunLog:
 
     @property
     def enabled(self) -> bool:
-        """Whether either destination is active."""
+        """Check whether messages have a destination.
+
+        Returns:
+            True if the log file or console output is active.
+        """
         return self.file is not None or self.console is not None
 
     def close_file(self) -> None:
@@ -183,7 +210,15 @@ def log_message(message_string: str) -> None:
 
 
 def _memory_counters() -> dict[str, int]:
-    """Read Linux memory counters in KiB, ignoring unrelated fields."""
+    """Read Linux memory counters in KiB, ignoring unrelated fields.
+
+    Returns:
+        The available counters by name. Missing or malformed ones are omitted.
+
+    Raises:
+        OSError: If the counters cannot be read, as on macOS and Windows.
+        ValueError: If the file contains non-ASCII text.
+    """
     counters = {}
     for line in _MEMINFO.read_text(encoding="ascii").splitlines():
         name, _, fields = line.partition(":")
@@ -246,7 +281,15 @@ def log_memory() -> None:
 def comparison_batches(
     pairs: _selection.PairSelection, analysis: str
 ) -> Iterator[NDArray[np.intp]]:
-    """Report pairs only after the caller has processed their batch."""
+    """Report pairs only after the caller has processed their batch.
+
+    Args:
+        pairs: Selected pairs of samples.
+        analysis: Name of the analysis in the first message.
+
+    Yields:
+        Two-row arrays of sample indices with one pair per column.
+    """
     batches = pairs.batches(_defaults.PAIR_BATCH_SIZE)
     if not _run.enabled:
         yield from batches

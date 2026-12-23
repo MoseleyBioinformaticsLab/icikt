@@ -34,7 +34,18 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Calculate matrix medians and test for evidence of left censoring."""
+"""Calculate matrix medians and test for evidence of left censoring.
+
+If values are missing because they fall below a detection limit, features with
+missing values should also have low observed values. ``test_left_censorship()``
+checks this with a one-sided binomial test, pooled over sample classes.
+``calculate_matrix_medians()`` gives the medians of columns or rows by
+themselves.
+
+The Cython modules ``_masking`` and ``_binomial`` compute the medians, counts
+and p-value. The functions here validate the input, split it into classes and
+build the :class:`~icikt.LeftCensorshipResult`.
+"""
 
 from __future__ import annotations
 
@@ -109,6 +120,17 @@ def _class_counts(
     Only rows with both missing and observed values can contribute.
     Compute each sample's median from all its observed values, including
     complete rows. Reuse contiguous columns when the class is a slice.
+
+    Args:
+        values: Matrix with features in rows and all samples in columns.
+        missing: Boolean mask of the same shape. True marks a missing value,
+            including every NaN.
+        indices: Column positions of the samples in this class, in increasing
+            order.
+
+    Returns:
+        The number of trials and the number of successes. Both are zero for a
+        class with fewer than two samples or without a partly observed feature.
     """
     if len(indices) < 2:
         return 0, 0
@@ -137,29 +159,28 @@ def test_left_censorship(
 ) -> _results.LeftCensorshipResult:
     """Test whether incomplete features tend to have low observed values.
 
-    Within each class, select features with at least one missing value.
-    Each observed value in those features counts as a trial. A success is
-    a value strictly below its sample's median across all observed values
-    of the sample. A sample without observed values has no median and no
-    trials. The one-sided binomial test pools trials across classes and
-    tests whether the probability of success exceeds 0.5. Without trials
-    the p-value is NaN. In that case R returns NULL if nothing is missing
-    and fails otherwise.
+    Within each class, select features with at least one missing value. Each
+    observed value in those features counts as a trial. A success is a value
+    strictly below its sample's median across all observed values of the sample.
+    A sample without observed values has no median and no trials. The one-sided
+    binomial test pools trials across classes and tests whether the probability
+    of success exceeds 0.5. Without trials the p-value is NaN. In that case R
+    returns NULL if nothing is missing and fails otherwise.
 
-    Despite its name, pytest does not collect this function as a test when
-    it is imported into a test module.
+    Despite its name, pytest does not collect this function as a test when it is
+    imported into a test module.
 
     Args:
-        data_matrix: Floating-point values with one feature per row and
-            one sample per column, as a NumPy array or a table with
-            ``columns`` and ``to_numpy()`` such as a pandas DataFrame. A
-            table's column labels must be unique. The input is unchanged.
-        global_na: Iterable of integer or floating-point markers. Defaults
-            to NaN, both signs of infinity, and zero. An empty iterable
-            disables replacement. Existing NaNs are always missing.
-        sample_classes: One-dimensional NumPy array of nonmissing,
-            hashable class labels in column order. By default all
-            samples belong to class ``"A"``.
+        data_matrix: Floating-point values with one feature per row and one
+            sample per column, as a NumPy array or a table with ``columns`` and
+            ``to_numpy()`` such as a pandas DataFrame. A table's column labels
+            must be unique. The input is unchanged.
+        global_na: Iterable of integer or floating-point markers. Defaults to
+            NaN, both signs of infinity, and zero. An empty iterable disables
+            replacement. Existing NaNs are always missing.
+        sample_classes: One-dimensional NumPy array of nonmissing, hashable
+            class labels in column order. By default all samples belong to class
+            ``"A"``.
 
     Returns:
         The pooled counts and p-value with the counts of each class.
@@ -168,10 +189,9 @@ def test_left_censorship(
         TypeError: If the input does not hold floating-point values,
             ``global_na`` is not an iterable of numeric scalars, or
             ``sample_classes`` is not a NumPy array of hashable labels.
-        ValueError: If the input is not two-dimensional, a table repeats
-            a sample label, a marker array is not one-dimensional, or
-            ``sample_classes`` does not
-            provide one nonmissing label per column.
+        ValueError: If the input is not two-dimensional, a table repeats a
+            sample label, a marker array is not one-dimensional, or
+            ``sample_classes`` does not provide one nonmissing label per column.
     """
     values, _ = _validation.sample_matrix(data_matrix, floating_only=True)
     class_indices = _validation.sample_groups(sample_classes, values.shape[1])

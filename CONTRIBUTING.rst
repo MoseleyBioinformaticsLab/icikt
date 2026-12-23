@@ -96,11 +96,16 @@ docstrings. Keep public keyword names stable when renaming local variables.
 Describe array shapes, the meaning of each axis, missing-value handling,
 and return values in public docstrings.
 
+Explain in each package module's docstring what the module does, what it
+contains and how the package uses it. Document every Python function in the
+package, including private and nested ones, with the ``Args``, ``Returns`` or
+``Yields``, and ``Raises`` sections that apply. Do not add other sections.
+
 Ruff targets Python 3.10 and selects all stable rules compatible with
 Google-style docstrings. The exceptions in ``pyproject.toml`` let Black
 control trailing commas. The package root can re-export individual names. Tests allow pytest
 assertions, fixture arguments, and long data literals. Sphinx configuration
-can use its standard setting names and omit a module docstring.
+can use its standard setting names.
 
 When upgrading Ruff, review new rules and update the ``dev`` dependency
 and ``required-version`` together.

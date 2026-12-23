@@ -34,7 +34,13 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Compute point and tail probabilities for fair coin flips."""
+"""Compute point and tail probabilities for fair coin flips.
+
+``_censoring`` uses ``upper_tail()`` for the p-value of the left-censoring
+test. ``_pearson`` uses ``probability()`` for a constant of Student's t
+distribution. Both stay accurate for large counts, where the binomial
+coefficients would overflow.
+"""
 
 cimport cython
 from libc.math cimport exp, fabs, ldexp, log1p, pi, sqrt

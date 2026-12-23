@@ -34,7 +34,14 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Defaults for the Python and command-line interfaces."""
+"""Define the settings shared by the Python and command-line interfaces.
+
+Function signatures and command-line options read their defaults from here so
+that both interfaces run the same analysis. The remaining constants limit batch
+sizes, worker counts and cached rankings, or choose the faster of two algorithms
+that give the same results. This module contains no functions and imports
+nothing from the package.
+"""
 
 import math
 from typing import Final

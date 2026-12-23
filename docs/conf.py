@@ -1,3 +1,11 @@
+"""Configure the Sphinx documentation of icikt.
+
+The version comes from the installed package, and autodoc reads the API
+reference from its docstrings. The ``command-options`` directive lists the
+options of a command from the parser itself, so the command-line reference
+cannot disagree with ``--help``.
+"""
+
 from __future__ import annotations
 
 import argparse
@@ -49,12 +57,23 @@ html_theme = "sphinx_rtd_theme"
 
 
 class CommandOptions(docutils.SphinxDirective):
-    """List the arguments of one icikt command from its parser."""
+    """List the arguments of one icikt command from its parser.
+
+    Attributes:
+        required_arguments: The directive takes the name of the command.
+    """
 
     required_arguments = 1
 
     def run(self) -> list[nodes.Node]:
-        """Describe every argument with its choices and default."""
+        """Describe every argument with its choices and default.
+
+        Returns:
+            One option description per argument, except ``--help``.
+
+        Raises:
+            KeyError: If icikt has no command with the given name.
+        """
         command = self.arguments[0]
         subparsers = next(
             action
@@ -92,5 +111,9 @@ class CommandOptions(docutils.SphinxDirective):
 
 
 def setup(app: application.Sphinx) -> None:
-    """Register the directive that documents the command line."""
+    """Register the directive that documents the command line.
+
+    Args:
+        app: Application that builds the documentation.
+    """
     app.add_directive("command-options", CommandOptions)

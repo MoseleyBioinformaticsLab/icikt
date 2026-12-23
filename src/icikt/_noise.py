@@ -34,7 +34,13 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Generate replicate columns for simulations of left censoring."""
+"""Generate replicate columns for simulations of left censoring.
+
+``add_uniform_noise()`` adds normally distributed noise to a vector of values,
+following the function of the same name in the R package ICIKendallTau. Users
+can apply a detection limit to the replicates to simulate censored data. The
+``_sampling`` extension draws the noise from a NumPy random generator.
+"""
 
 from __future__ import annotations
 
@@ -66,7 +72,19 @@ _Values: TypeAlias = (
 
 
 def _vector(value: _Values, name: str) -> NDArray[np.float64]:
-    """Read numeric scalars and vectors in input order."""
+    """Read numeric scalars and vectors in input order.
+
+    Args:
+        value: Numeric scalar, NumPy array or labeled vector.
+        name: Name of the argument in error messages.
+
+    Returns:
+        A one-dimensional float64 array, which can share memory with the input.
+
+    Raises:
+        TypeError: If the value is not a numeric scalar or vector.
+        ValueError: If the value has more than one dimension.
+    """
     if isinstance(value, _validation.LabeledVector):
         value = value.to_numpy()
     if not isinstance(value, np.ndarray) and not np.isscalar(value):
@@ -80,7 +98,19 @@ def _vector(value: _Values, name: str) -> NDArray[np.float64]:
 
 
 def _nonnegative(value: _Integer, name: str) -> int:
-    """Validate a replicate count or random seed without rounding."""
+    """Validate a replicate count or random seed without rounding.
+
+    Args:
+        value: Count or seed to check.
+        name: Name of the argument in error messages.
+
+    Returns:
+        The value as a Python integer.
+
+    Raises:
+        TypeError: If the value is not an integer.
+        ValueError: If the value is negative.
+    """
     if isinstance(value, (bool, np.timedelta64)) or not isinstance(
         value, (int, np.integer)
     ):

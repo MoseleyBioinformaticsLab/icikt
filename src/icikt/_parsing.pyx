@@ -34,7 +34,12 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Convert delimited text fields to floating-point observations."""
+"""Convert delimited text fields to floating-point observations.
+
+The command line splits each row of the input file into fields and passes
+them to ``append_fields()``, which appends the numbers to one growing buffer.
+Its errors name the row and column of the invalid field.
+"""
 
 cimport cython
 from cpython cimport array

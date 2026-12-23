@@ -34,7 +34,17 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Pearson correlation and inference for individual pairs and batches."""
+"""Calculate Pearson correlations and p-values from Student's t distribution.
+
+``cor_fast()`` passes most matrices to the function from ``prepare_batch()``,
+which compares many pairs in one call to the ``_moments`` extension.
+``pearson()`` compares one pair at a time for vectors, very sparse matrices and
+dtypes that need conversion.
+
+Shifting and scaling before the conversion to double keeps small differences
+between large integers and between extended precision values. The Spearman
+module also uses the t distribution and its cached density at zero.
+"""
 
 from __future__ import annotations
 
@@ -68,11 +78,20 @@ def prepare_batch(
 ) -> functools.partial[None] | None:
     """Reuse one workspace across batches of aligned floating-point samples.
 
-    A pair cannot retain more features than the most complete sample.
-    For tall matrices, bound the workspace by that count. When very
-    few observations remain, filtering the masks first avoids reading
-    both full samples for each pair. Other dtypes retain the scalar
-    path for precision-aware conversion.
+    A pair cannot retain more features than the most complete sample. For tall
+    matrices, bound the workspace by that count. When very few observations
+    remain, filtering the masks first avoids reading both full samples for each
+    pair. Other dtypes retain the scalar path for precision-aware conversion.
+
+    Args:
+        columns: Matrix with one sample per row, or a tuple of two vectors.
+        missing: Boolean mask of NaNs with one sample per row for pairwise
+            deletion, or None if the samples are complete.
+        alternative: Alternative hypothesis.
+
+    Returns:
+        A function that stores the statistics of one batch of pairs, or None if
+        each pair should use :func:`pearson`.
     """
     if (
         isinstance(columns, tuple)
@@ -112,6 +131,17 @@ def pearson(
     Fewer than three observations, constant samples and nonfinite values
     leave both statistics undefined. Near perfect correlation, the squared
     distance between unit vectors preserves the small difference from one.
+
+    Args:
+        x: Numeric values of the first sample.
+        y: Values of the second sample in the same feature order.
+        alternative: Alternative hypothesis.
+
+    Returns:
+        The correlation and its p-value.
+
+    Raises:
+        ValueError: If the samples have different lengths.
     """
     if x.size < 3:
         return math.nan, math.nan
@@ -128,6 +158,13 @@ def _as_double(values: _Vector) -> NDArray[np.float64]:
     signed range fits and differences survive conversion to double. For
     floats, scale by a power of two before removing a common offset to
     keep the mean and sum of squares in range.
+
+    Args:
+        values: Nonempty numeric vector. It is unchanged.
+
+    Returns:
+        A float64 vector with the same Pearson correlations. This is ``values``
+        itself if it already holds aligned native float64 values.
     """
     if values.dtype == np.float64 and values.flags.aligned:
         return values
@@ -151,7 +188,16 @@ def _as_double(values: _Vector) -> NDArray[np.float64]:
 def pvalue(
     rho: float, size: int, alternative: _validation.Alternative
 ) -> float:
-    """Return the Student t probability with size - 2 degrees of freedom."""
+    """Return the Student t probability with size - 2 degrees of freedom.
+
+    Args:
+        rho: Correlation between -1 and 1.
+        size: Number of observations, at least three.
+        alternative: Alternative hypothesis.
+
+    Returns:
+        The p-value.
+    """
     r = abs(rho)
     if r == 1.0:
         two_sided = 0.0
@@ -167,7 +213,14 @@ def pvalue(
 
 @functools.lru_cache(maxsize=128)
 def _density_at_zero(df: int) -> float:
-    """Return 1 / beta(1/2, df/2) using the half-integer gamma identity."""
+    """Return 1 / beta(1/2, df/2) using the half-integer gamma identity.
+
+    Args:
+        df: Positive degrees of freedom.
+
+    Returns:
+        The density of the correlation at zero under the null hypothesis.
+    """
     half = df // 2
     mass = _binomial.probability(half, 2 * half)
     return half * mass if df % 2 == 0 else 1.0 / (math.pi * mass)

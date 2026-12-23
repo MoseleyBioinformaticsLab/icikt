@@ -34,7 +34,12 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Run the icikt command-line interface with python -m icikt."""
+"""Run the icikt command-line interface with python -m icikt.
+
+This calls the same :func:`icikt.cli.main` as the installed ``icikt`` command,
+so both accept the same arguments and return the same exit status. Importing
+this module does not run a command.
+"""
 
 from icikt import cli
 

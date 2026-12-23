@@ -34,7 +34,18 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Ordinary correlations with complete-case or pairwise deletion."""
+"""Calculate ordinary correlations with complete-case or pairwise deletion.
+
+``kt_fast()`` calculates Kendall correlations and ``cor_fast()`` calculates
+Pearson or Spearman correlations. Unlike the ICI Kendall functions, they treat
+only NaN as missing and never rank missing values. The ``use`` policy decides
+whether missing values are dropped for all samples, dropped for each pair, or
+make the results NaN.
+
+Both functions share ``_compare()``, which applies the policy and passes the
+selected pairs to the batch functions from ``_kendall``, ``_pearson`` or
+``_spearman``. All comparisons run in the calling process.
+"""
 
 from __future__ import annotations
 
@@ -320,7 +331,18 @@ def cor_fast(
 
 @dataclasses.dataclass(slots=True)
 class _Comparisons:
-    """Keep the selection alongside the final matrix or table columns."""
+    """Keep the selection alongside the final matrix or table columns.
+
+    Attributes:
+        samples: Sample labels, or positions for unlabeled input.
+        pairs: Selected pairs, including self-comparisons.
+        coefficient: Correlations as a square matrix or a table column.
+        pvalue: P-values in the same layout.
+        n_values: Observation counts in the same layout.
+        mask: Boolean matrix of the compared pairs, or None if every entry of
+            the output holds a comparison.
+        run_time: Comparison time in seconds.
+    """
 
     samples: tuple[Hashable, ...]
     pairs: _selection.PairSelection
@@ -331,7 +353,12 @@ class _Comparisons:
     run_time: float = 0.0
 
     def compared(self) -> NDArray[np.bool_]:
-        """Only a partially selected matrix has skipped cells."""
+        """Mark which entries of the output hold a comparison.
+
+        Returns:
+            A boolean array in the layout of the statistics. Only a matrix with
+            a partial selection has False entries.
+        """
         if self.mask is None:
             return np.ones(self.coefficient.shape, dtype=bool)
         return self.mask
@@ -343,6 +370,13 @@ def _reuse_kendall_orders(missing: NDArray[np.bool_]) -> bool:
     For tall matrices averaging fewer than two observations per row,
     sorting the compact pairs usually costs less than keeping two
     full-length index vectors per sample.
+
+    Args:
+        missing: Boolean mask with one sample per row and one feature per
+            column.
+
+    Returns:
+        True if ranking every sample once is likely to be faster.
     """
     features = missing.shape[1]
     return (
@@ -362,7 +396,30 @@ def _compare(
     include_only: _Selection,
     return_matrix: bool,
 ) -> _Comparisons:
-    """Apply the missing-value policy before ranking or centering each pair."""
+    """Apply the missing-value policy before ranking or centering each pair.
+
+    Args:
+        x: Sample matrix, or the first vector if ``y`` is given.
+        y: Second vector, or None.
+        use: Missing-value policy or an unambiguous prefix of one.
+        method: Correlation to calculate.
+        alternative: Alternative hypothesis.
+        continuity: Whether to correct Kendall and approximate Spearman p-values
+            for continuity.
+        include_only: Samples or pairs to compare, or None for all pairs.
+        return_matrix: Whether to fill square matrices instead of table columns.
+
+    Returns:
+        The statistics, selected pairs and comparison time.
+
+    Raises:
+        TypeError: If the data, selection or ``continuity`` has an unsupported
+            type.
+        ValueError: If an option or shape is invalid, vector labels disagree, or
+            a table repeats a sample label.
+        IndexError: If a selected column index is out of bounds.
+        KeyError: If a selected label is absent from the table.
+    """
     policy = _validation.missing_policy(use)
     _validation.validate_choice(
         alternative, _validation.Alternative, name="alternative"
@@ -487,6 +544,15 @@ def _compare(
     if batch is None:
 
         def compare(i: int, j: int) -> tuple[float, float, int]:
+            """Compare one pair without prepared samples.
+
+            Args:
+                i: Index of the first sample.
+                j: Index of the second sample.
+
+            Returns:
+                The correlation, its p-value and the number of observations.
+            """
             a, b = columns[i], columns[j]
             if pairwise:
                 a, b = _masking.complete_pair(a, b, missing[i], missing[j])

@@ -34,7 +34,14 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Load the two example matrices distributed with icikt."""
+"""Load the example matrices distributed with icikt.
+
+``load_example()`` reads the ``missing_dataset`` and ``yeast_missing`` data of
+the R package ICIKendallTau from files installed with icikt, without a download.
+It returns an :class:`~icikt.ExampleDataset`, which labels the features, samples
+and sample classes. The analysis functions accept it like a data frame, so the
+examples do not require pandas.
+"""
 
 from __future__ import annotations
 
@@ -72,7 +79,11 @@ class ExampleDataset:
     sample_classes: NDArray[np.str_]
 
     def to_numpy(self) -> NDArray[np.float64]:
-        """Return the underlying matrix without copying it."""
+        """Return the underlying matrix without copying it.
+
+        Returns:
+            The ``data`` array, with features in rows and samples in columns.
+        """
         return self.data
 
 

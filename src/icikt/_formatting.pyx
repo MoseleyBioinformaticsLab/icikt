@@ -34,7 +34,12 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Format result columns as delimited text with 19 significant digits."""
+"""Format result columns as delimited text with 19 significant digits.
+
+The command line uses ``format_rows()`` to write matrices and long tables.
+The numbers match Python's ``"%.18e"`` format, so reading them back gives the
+same float64 values.
+"""
 
 cimport numpy as cnp
 from cpython.mem cimport PyMem_Free, PyMem_Malloc

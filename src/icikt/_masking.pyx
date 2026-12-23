@@ -34,7 +34,15 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Handle missing values, medians and censoring in sample matrices."""
+"""Handle missing values, medians and censoring in sample matrices.
+
+``default_mask()`` and ``custom_mask()`` mark the missing entries for every
+analysis. ``complete_rows()`` and ``complete_pair()`` drop them for ordinary
+correlations, and ``MissingCounter`` counts them for pairwise completeness.
+``column_medians()`` and ``censor_counts()`` serve the left-censoring test, and
+the medians also order features by rank. None of these functions changes its
+input.
+"""
 
 cimport cython
 cimport numpy as cnp
