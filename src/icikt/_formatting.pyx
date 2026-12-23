@@ -34,11 +34,12 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Format result columns as delimited text with 19 significant digits.
+"""Format numeric result columns for CSV output.
 
-The command line uses ``format_rows()`` to write matrices and long tables.
-The numbers match Python's ``"%.18e"`` format, so reading them back gives the
-same float64 values.
+The command line uses ``format_rows()`` for correlation and completeness
+matrices and long tables. Finite floats use Python's ``"%.18e"`` format
+with 19 significant digits, enough to round-trip float64 values. Integer
+counts use decimal notation and boolean flags use 0 or 1.
 """
 
 cimport numpy as cnp
@@ -117,8 +118,8 @@ cdef inline uint64_t _round_digits(double value, int* exponent) noexcept nogil:
         exponent: Destination for the decimal exponent of the first digit.
 
     Returns:
-        An integer from 10**18 up to but excluding 10**19, or zero if the
-        decimal exponent lies outside -9 through 18.
+        A 19-digit integer, or zero to request Python's formatter if
+        the estimated or corrected decimal exponent is outside -9 to 18.
 
     Notes:
         Write the value as m * 2**e with an integer m below 2**53. For
@@ -267,8 +268,8 @@ def format_rows(
     Args:
         labels: Text written verbatim before the first number of each row,
             including its delimiter if nonempty.
-        columns: One-dimensional float64, intp or boolean arrays, in
-            output order. Strided and read-only arrays are accepted.
+        columns: One-dimensional, aligned, native float64, intp or boolean
+            arrays in output order. Strided and read-only arrays are valid.
         start: Position of the first row in every column.
         end: Line terminator.
 
@@ -277,15 +278,17 @@ def format_rows(
         format. Integers are decimal and booleans are 0 or 1.
 
     Raises:
-        TypeError: If a label is not text or a column has another dtype.
+        TypeError: If a label is not text or a column is unaligned,
+            nonnative or has an unsupported dtype.
         ValueError: If there are no columns, start is negative, or a
-            column has too few values.
+            column has the wrong dimension or too few values.
         MemoryError: If the text buffer cannot be allocated.
 
     Notes:
-        Decimal exponents from -9 through 18 use exact integer arithmetic.
-        Smaller and larger magnitudes use Python's formatter, which takes
-        about ten times as long. Memory is proportional to the output.
+        The integer conversion handles decimal exponents from -9 to 18
+        when the initial estimate also falls in that range. Other finite
+        nonzero values use Python's formatter. Buffer space grows with
+        the number of fields and the encoded text length.
 
     Examples:
         >>> from icikt import _formatting
