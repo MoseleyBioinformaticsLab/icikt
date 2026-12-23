@@ -158,6 +158,17 @@ def test_default_floating_mask(dtype) -> None:
         assert values.tobytes() == before
 
 
+def test_default_mask_matches_markers() -> None:
+    """Hardcoded default markers must agree with the shared constant."""
+    data = np.array(
+        [[np.nan, np.inf, -np.inf, 0, 1, *_defaults.MISSING_MARKERS]]
+    )
+    np.testing.assert_array_equal(
+        _masking.default_mask(data),
+        _masking.custom_mask(data, _defaults.MISSING_MARKERS),
+    )
+
+
 def test_default_mask_all_float16_values() -> None:
     """Include every NaN payload, both signed zeros and all subnormals."""
     data = np.arange(2**16, dtype=np.uint16).view(np.float16).reshape(256, 256)
