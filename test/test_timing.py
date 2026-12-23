@@ -201,12 +201,16 @@ def test_sampled_comparisons_match_full_run() -> None:
     data[0] = np.arange(37) + 10
     data.flags.writeable = False
     selection = [3, 11, 29]
-    options = dict(include_only=selection, global_na=[-1], perspective="local")
+    options = {
+        "include_only": selection,
+        "global_na": [-1],
+        "perspective": "local",
+    }
     full = icikt.ici_kendalltau(data, **options)
     selected = _selection.select_pairs(37, selection, include_diagonal=False)
     sample = selected.sample(5)
     np.testing.assert_array_equal(sample, selected.sample(5))
-    assert len(set(zip(*sample))) == 5
+    assert len(set(zip(*sample, strict=True))) == 5
     assert full.compared[tuple(sample)].all()
     expected = np.column_stack(
         [

@@ -861,9 +861,11 @@ def test_spearman_batches(monkeypatch, alternative, *, continuity) -> None:
     ).T[::-1]
     data.flags.writeable = False
     monkeypatch.setattr(_defaults, "PAIR_BATCH_SIZE", 8)
-    options = dict(
-        method="spearman", alternative=alternative, continuity=continuity
-    )
+    options = {
+        "method": "spearman",
+        "alternative": alternative,
+        "continuity": continuity,
+    }
     with mock.patch.object(
         _moments, "spearman_batch", wraps=_moments.spearman_batch
     ) as batch:

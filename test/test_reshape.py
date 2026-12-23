@@ -120,7 +120,10 @@ def test_random_cells(dtype: str, *, is_square: bool) -> None:
     labels = ["a", 1, "1", (1,), "b"]
     for count in (0, 1, 7, 25):
         cells = rng.permutation(25)[:count]
-        pairs = [(labels[i], labels[j]) for i, j in zip(*divmod(cells, 5))]
+        pairs = [
+            (labels[i], labels[j])
+            for i, j in zip(*divmod(cells, 5), strict=True)
+        ]
         if dtype == "unaligned":
             values = np.zeros(8 * count + 1, dtype=np.uint8)[1:].view("f8")
             values[:] = rng.normal(size=count)
@@ -129,9 +132,9 @@ def test_random_cells(dtype: str, *, is_square: bool) -> None:
         if values.dtype.kind == "f":
             values[::3] = np.nan
         values.flags.writeable = False
-        expected = dict(zip(pairs, values))
+        expected = dict(zip(pairs, values, strict=True))
         if is_square:
-            for (first, second), value in zip(pairs, values):
+            for (first, second), value in zip(pairs, values, strict=True):
                 expected.setdefault((second, first), value)
         result = icikt.long_to_cor_matrix(
             {

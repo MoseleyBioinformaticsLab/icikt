@@ -1383,10 +1383,10 @@ def test_long_output(
     fields, *records = csv.reader(io.StringIO(printed.out, newline=""))
     assert fields == ["s1", "s2", *columns.split()]
     labels = names if option else ["0", "1", "2", "3"]
-    first, second, *values = zip(*records)
+    first, second, *values = zip(*records, strict=True)
     assert first == tuple(labels[i] for i in expected.s1)
     assert second == tuple(labels[i] for i in expected.s2)
-    for name, column in zip(columns.split(), values):
+    for name, column in zip(columns.split(), values, strict=True):
         statistic = getattr(expected, name)
         np.testing.assert_array_equal(np.array(column, float), statistic)
         if statistic.dtype.kind != "f":

@@ -139,8 +139,6 @@ ignore = [
   "ANN001",   # missing-type-function-argument
   "ANN202",   # missing-return-type-private-function
   "ARG001",   # unused-function-argument
-  "B905",     # zip-without-explicit-strict
-  "C408",     # unnecessary-collection-call
   "D100",     # undocumented-public-module
   "D103",     # undocumented-public-function
   "E501",     # line-too-long
