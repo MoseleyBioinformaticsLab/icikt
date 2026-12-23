@@ -52,7 +52,7 @@ def _format(values: np.ndarray) -> list[str]:
 
 
 def _expected(values: np.ndarray) -> list[str]:
-    return ["%.18e" % value for value in values.tolist()]
+    return [f"{value:.18e}" for value in values.tolist()]
 
 
 def test_special_values() -> None:

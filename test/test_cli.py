@@ -120,7 +120,7 @@ def _identity_result(size: int) -> icikt.ICIKendallTauResult:
 
 
 def test_import_cli() -> None:
-    """Importing either entry point must not parse arguments or produce output."""
+    """Importing either entry point must not parse arguments or print."""
     result = _run_cli(
         (sys.executable, "-c", "import icikt.cli, icikt.__main__"), "--version"
     )
@@ -944,7 +944,7 @@ def test_left_censor_stdout(
     trials: int,
     p_value: float,
 ) -> None:
-    """NaN always contributes a trial. The value paired with -99 is the median."""
+    """NaN always counts as a trial. The value paired with -99 is the median."""
     data = tmp_path / "data.csv"
     data.write_text("nan,1\n0,2\n-99,3\n2,4\n3,5\n", encoding="utf-8")
     result = _run_cli(entry, "left-censor", str(data), *options)
@@ -1026,7 +1026,7 @@ def test_sample_class_order(entry, tmp_path: pathlib.Path, labels: str) -> None:
 
 
 def test_text_sample_classes(entry, tmp_path, monkeypatch) -> None:
-    """Preserve CSV quoting, Unicode, and interleaved labels in both commands."""
+    """Keep CSV quoting, Unicode, and interleaved labels in both commands."""
     data = np.array([[1, 0, 8, 7], [2, 3, 2, 3], [3, 4, 3, 4]], dtype=float)
     path = tmp_path / "data.tsv"
     np.savetxt(path, data, delimiter="\t")

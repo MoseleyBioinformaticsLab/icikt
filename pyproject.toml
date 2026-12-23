@@ -141,7 +141,6 @@ ignore = [
   "ARG001",   # unused-function-argument
   "D100",     # undocumented-public-module
   "D103",     # undocumented-public-function
-  "E501",     # line-too-long
   "FBT003",   # boolean-positional-value-in-call
   "INP001",   # implicit-namespace-package
   "PLR0917",  # too-many-positional-arguments
@@ -149,7 +148,6 @@ ignore = [
   "RUF001",   # ambiguous-unicode-character-string
   "S101",     # assert
   "S603",     # subprocess-without-shell-equals-true
-  "UP031",    # printf-string-formatting
 ]
 "docs/**" = [
   "A001",     # builtin-variable-shadowing
