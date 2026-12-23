@@ -1484,12 +1484,13 @@ def test_pool_cleanup(*, interrupt: bool) -> None:
 def test_stopped_script(tmp_path: pathlib.Path, event: str) -> None:
     """Stop the workers and free the shared input with the main process.
 
-    On POSIX, Ctrl+C reaches the workers too, as in a terminal. A
-    terminated process cannot clean up, so its workers must notice. On
-    POSIX the output pipes stay open until every worker has exited. On
-    Windows the workers can outlive the pipes for a moment. The run is
-    not measured, because a stopped process can leave incomplete
-    coverage data.
+    On POSIX, Ctrl+C reaches the workers too, as in a terminal. The
+    script restores the default handler, because a test runner started in
+    the background ignores Ctrl+C. A terminated process cannot clean up,
+    so its workers must notice. On POSIX the output pipes stay open until
+    every worker has exited. On Windows the workers can outlive the pipes
+    for a moment. The run is not measured, because a stopped process can
+    leave incomplete coverage data.
     """
     script = """
 import _thread
@@ -1504,7 +1505,6 @@ import numpy as np
 
 import icikt
 
-# A test runner started in the background ignores Ctrl+C.
 signal.signal(signal.SIGINT, signal.default_int_handler)
 create = shared_memory.SharedMemory
 
