@@ -305,7 +305,7 @@ def format_rows(
         const char* text
         const char* source
         const char* tail
-        str label
+        str label, rows
 
     if not width or start < 0:
         raise ValueError("expected numeric columns and a nonnegative row")
@@ -360,7 +360,8 @@ def format_rows(
                     )
             memcpy(output, tail, tail_size)
             output += tail_size
-        return PyUnicode_DecodeUTF8(buffer, output - buffer, NULL)
+        rows = PyUnicode_DecodeUTF8(buffer, output - buffer, NULL)
     finally:
         PyMem_Free(fields)
         PyMem_Free(buffer)
+    return rows

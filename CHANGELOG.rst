@@ -874,7 +874,9 @@ Changed
   covered, including code that runs in the command and in workers.
   Workers record coverage once instead of through two nested collectors.
   Coverage.py could print their state to the output of a command under
-  test and fail it.
+  test and fail it. The tests also reach every Cython line. The number
+  formatter now returns after freeing its buffers, since tracing missed
+  that cleanup before.
 - The release workflow now builds the package once and uploads the same
   files to TestPyPI and PyPI. Previously each index received its own
   build, so the files on PyPI had not been tested. Before testing, the
