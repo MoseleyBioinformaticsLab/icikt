@@ -1,67 +1,95 @@
 icikt
 =====
 
+.. image:: https://img.shields.io/pypi/v/icikt.svg
+   :target: https://pypi.org/project/icikt
+   :alt: Current library version
+
+.. image:: https://img.shields.io/pypi/pyversions/icikt.svg
+   :target: https://pypi.org/project/icikt
+   :alt: Supported Python versions
+
+.. image:: https://codecov.io/gh/MoseleyBioinformaticsLab/icikt/branch/main/graph/badge.svg
+   :target: https://codecov.io/gh/MoseleyBioinformaticsLab/icikt
+   :alt: CodeCov
+
+.. image:: https://img.shields.io/badge/DOI-10.3390%2Fmetabo16040245-blue.svg
+   :target: https://doi.org/10.3390/metabo16040245
+   :alt: Metabolites publication
+
+|
+
+``icikt`` calculates correlations between samples with missing values. In
+many experiments, a value is missing because it was too low to detect.
+Information-content-informed (ICI) Kendall tau uses this information. It
+ranks missing values below all observed values instead of dropping or
+imputing them.
+
+The package provides two interfaces:
+
+* A Python library for NumPy arrays and labeled tables such as pandas
+  DataFrames.
+* A command-line tool (``icikt``) for CSV and TSV files.
+
+Both also calculate ordinary Kendall, Pearson and Spearman correlations
+and help you check why values are missing.
+
 .. contents:: Contents
    :local:
    :backlinks: none
 
-Description
---------------
-The ``icikt`` package handles missing data before calculating a correlation
-between datasets for variables. The missing values are treated as information from a 
-left-centered distribution perspective and are included in the calculation of concordant
-and discordant pairs used in calculating the correlation value.
 
-Full API documentation, user guide, and tutorial can be found on Github_Pages_
+Links
+-----
+
+* icikt @ GitHub_
+* icikt @ PyPI_
+* Documentation @ Pages_
+* Questions & bug reports @ Issues_
+* `Migrating from 1.x to 2.0`_
+
+
+When to use it
+--------------
+
+ICI Kendall tau suits data such as metabolomics or transcriptomics
+measurements with a lower detection limit. Before using it, check that
+your data meet these assumptions:
+
+* **Values are missing mainly because they were low.** If values are
+  missing at random, ranking them lowest distorts the correlations.
+  ``test_left_censorship()`` looks for evidence that missing values come
+  from low features. The Tutorial_ explains how to interpret it.
+* **Rows are features and columns are samples.** Each sample needs the same
+  features in the same order.
+* **Missing values are marked.** By default, zero, NaN and infinities count
+  as missing in a matrix. If zero is a real measurement, pass
+  ``global_na=[np.nan]``.
+
+Only the order of the values within each sample matters. Normalizing or
+log-transforming a sample does not change its correlations if the missing
+values stay marked.
+
 
 Installation
---------------
-The ``icikt`` package runs under Python 3.10+. Use pip_ to install.
-Starting with Python 3.4, pip_ is included by default.
+------------
 
-
-Install on Linux, Mac OS X
-~~~~~~~~~~~~~~~~~~~~~~~~~~
+``icikt`` supports Python 3.10 through 3.15.
 
 .. code:: bash
 
    python3 -m pip install icikt
 
+On Windows, substitute ``py -3 -m pip install icikt``. Add ``--upgrade`` to
+update an existing installation.
 
-Install on Windows
-~~~~~~~~~~~~~~~~~~
-
-.. code:: bash
-
-   py -3 -m pip install icikt
-
-
-Upgrade on Linux, Mac OS X
-~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. code:: bash
-
-   python3 -m pip install icikt --upgrade
-
-
-Upgrade on Windows
-~~~~~~~~~~~~~~~~~~
-
-.. code:: bash
-
-   py -3 -m pip install icikt --upgrade
-
-
-
-Get the source code
-~~~~~~~~~~~~~~~~~~~
-Code is available on GitHub: https://github.com/MoseleyBioinformaticsLab/icikt
-
-To clone the repo, first make sure you have git_ installed:
+To install the development version from source, run
 
 .. code:: bash
 
    git clone https://github.com/MoseleyBioinformaticsLab/icikt.git
+   cd icikt
+   python3 -m pip install .
 
 
 Dependencies
@@ -95,126 +123,146 @@ also runs with the minimum supported version of NumPy.
        | ``Cython>=3.0.10,<4``
        | ``numpy>=2.0,<3.0``
 
-Wheels include the compiled extensions. When building from source, pip_
+Wheels include the compiled extensions. When building from source, pip
 installs the build dependencies in an isolated environment. You also need
 a C compiler and the development headers for your Python version.
 
 The `contributing guide`_ covers the ``dev`` and ``docs`` extras.
 
 
-Basic usage
------------
+Quickstart
+----------
 
-To try the examples offline, use ``data = icikt.load_example("missing_dataset")``
-or ``data = icikt.load_example("yeast_missing")``. Both tables work directly
-with the matrix functions. Use ``data.to_numpy()`` for the underlying array.
+Two samples
+~~~~~~~~~~~
 
-To use the ``icikt`` package, input a 2d array with n columns each representing
-an array of data for a variable. ``ici_kendalltau`` returns n x n arrays of
-output correlations (``cor``), raw tau-b values (``raw``), p-values
-(``pvalue``), maximum tau values (``tau_max``), completeness
-(``completeness``), and the compared pairs (``compared``). Completeness
-is the fraction of retained features observed in both samples.
-Each row of ``keep`` shows which features in one sample matched none of
-the missing markers. ``run_time`` gives the comparison time in seconds.
-A table such as a pandas DataFrame also works. Its column labels
-then appear in ``samples`` and select samples in ``include_only``. The same
-analysis can be run from the command-line interface given the file path for
-the data along with several optional parameters (more in docs/tutorial).
+Compare two samples with ``ici_kt()``. These share a missing value in the
+last feature, and the second sample lacks one more.
 
-Use ``icikt.pairwise_completeness(data)`` to get missing counts and
-completeness without computing correlations. It uses all features as
-the denominator, even when both samples lack the same feature.
+>>> import numpy as np
+>>> import icikt
+>>> x = np.array([9.1, 7.4, 5.2, 3.8, 2.5, np.nan])
+>>> y = np.array([8.7, 7.9, 6.0, 3.1, np.nan, np.nan])
+>>> pair = icikt.ici_kt(x, y)
+>>> print(f"{pair.tau:.3f} {pair.pvalue:.3f} {pair.completeness:.3f}")
+1.000 0.017 0.800
 
-Pass ``return_matrix=False`` to either function for a long table.
-For example, ``table.s1[i]``, ``table.s2[i]``, and ``table.completeness[i]``
-give the two sample identifiers and their completeness in row ``i``.
-Skipped pairs have no row. With ``ici_kendalltau()``, the default
-relative diagonal adds a row for each sample with ``compared=False``.
-Use ``diag_good=False`` to return only the requested comparisons.
+By default, features missing from both samples are dropped. Pass
+``perspective="global"`` to keep them.
 
-To order features by decreasing median rank and samples by decreasing
-missing fraction, use ``group = icikt.rank_order_data(data)["A"]``.
-Pass ``sample_classes`` as a NumPy array to get a result for each class.
-Each ``group.original`` omits features missing throughout that class.
-Its rows align with ``group.n_na`` and ``group.median_rank``. For the
-feature labels in ``group.ordered``, use
-``[group.features[i] for i in group.row_order]``.
+Sample matrices
+~~~~~~~~~~~~~~~
 
-To simulate three replicates of a vector of feature values, use
-``icikt.add_uniform_noise(values, n_rep=3, sd=0.1, rng=42)``. Each
-column is one replicate. Despite the name, this draws **normal noise**
-as in R's ICIKendallTau. Pass ``use_zero=True`` for the noise alone.
-Reuse the same integer seed to repeat the simulation or pass a NumPy
-generator to continue its stream.
+Compare all pairs of samples with ``ici_kendalltau()``. This example
+dataset has 1,000 features and 20 samples.
 
-``icikt.calculate_matrix_medians(data)`` returns one median per column.
-Pass ``use="row"`` for feature medians and ``na_rm=True`` to omit NaNs.
-By default, a NaN makes the median of its column or row NaN.
-Zeros and infinities count as observations.
+>>> data = icikt.load_example("missing_dataset")
+>>> result = icikt.ici_kendalltau(data)
+>>> result.samples[:3]
+('V1', 'V2', 'V3')
+>>> result.cor[:3, :3].round(3)
+array([[0.996, 0.888, 0.9  ],
+       [0.888, 0.993, 0.895],
+       [0.9  , 0.895, 0.999]])
 
-For ordinary Kendall tau-b, ``icikt.kt_fast(data, use="pairwise.complete.obs")``
-uses the rows observed in both samples of each pair. Only NaN counts as
-missing. The result includes ``tau``, ``pvalue``, and ``n_values``.
-With two vectors, ``icikt.kt_fast(x, y).tau[0, 1]`` gives their correlation.
+The diagonal gives the relative number of observed values in each sample.
+Matrices keep features missing from both samples by default. Pass
+``perspective="local"`` to drop them.
 
-Use ``icikt.cor_fast(x, y).rho[0, 1]`` for Pearson correlation or pass
-``method="spearman"`` for rank correlation. For example, to compare one
-sample with every column of a labeled table using the observations
-available for each pair, including the sample itself, run
+These fields hold one value for each pair of samples:
 
-.. code:: python
+.. list-table::
+   :header-rows: 1
 
-    table = icikt.cor_fast(
-        data, method="spearman", use="pairwise.complete.obs",
-        include_only="sample_A", return_matrix=False,
-    )
+   * - Field
+     - Contents
+   * - ``cor``
+     - Correlations, divided by the largest maximum tau of all pairs
+   * - ``raw``
+     - Kendall's tau-b before scaling
+   * - ``pvalue``
+     - P-values, not adjusted for the number of pairs
+   * - ``tau_max``
+     - Largest tau-b possible given the ties
+   * - ``completeness``
+     - Fraction of features observed in both samples
+   * - ``compared``
+     - Whether the pair was compared
 
-Each row gives ``s1``, ``s2``, ``rho``, ``pvalue``, and ``n_values``.
-Spearman ranks are calculated after dropping missing observations.
-By default, both ``cor_fast()`` and ``kt_fast()`` return NaN for all
-selected statistics if any input is NaN.
+``samples`` holds the sample names, ``keep`` marks the observed values of
+each sample and ``run_time`` gives the comparison time in seconds. For one
+row per pair instead of matrices, pass ``return_matrix=False``.
 
-Use ``icikt.cor_matrix_to_long(result)`` to list every cell of a
-correlation matrix, including both directions of each pair.
-``icikt.long_to_cor_matrix(table)`` accepts either long format and
-returns ``rows``, ``columns``, and ``cor``. It mirrors one-sided pairs
-by default. Pass ``is_square=False`` to keep the two axes independent.
+For large datasets, add ``workers=4`` to use four processes. In a script,
+put the call under ``if __name__ == "__main__":``.
 
-Run these analyses with ``icikt`` or ``python -m icikt``. The examples
-use a headerless TSV file. Add ``--header`` for sample names in the
-first row and ``--feature-names`` for feature names in the first column.
+Command line
+~~~~~~~~~~~~
+
+Suppose ``genes.csv`` contains
+
+.. code:: text
+
+   gene,s1,s2,s3
+   g1,9.1,8.7,2.0
+   g2,7.4,7.9,3.1
+   g3,5.2,6.0,NA
+   g4,3.8,3.1,6.6
+   g5,2.5,NA,7.9
+   g6,NA,NA,9.3
+
+Compare all samples and save the results.
 
 .. code:: bash
 
-        icikt ici-kendalltau data.tsv --data-format=tsv --replace=None
-        icikt correlate data.tsv --data-format=tsv --method=spearman --use=pairwise
-        icikt pairwise-completeness data.tsv --data-format=tsv
-        icikt rank-order data.tsv --data-format=tsv --output=rank-
-        icikt left-censor data.tsv --data-format=tsv
+   icikt ici-kendalltau genes.csv --header --feature-names --output=run-
 
-Add ``--long`` to any of the first three commands for a CSV table with
+This writes the correlations to ``run-outArray.csv``, the unscaled values to
+``run-corrArray.csv``, the p-values to ``run-pValArray.csv`` and the maximum
+tau values to ``run-tMaxArray.csv``. Add ``--long`` for a single table with
 one row per pair.
 
-Running through python script :
+Leave out ``--header`` and ``--feature-names`` if the file contains only
+numbers. Run ``icikt --help`` for all commands.
 
-.. code:: python
 
-        import icikt
+Other analyses
+--------------
 
-        data = icikt.load_example("missing_dataset").to_numpy()
+.. list-table::
+   :header-rows: 1
 
-        # comparing two samples
-        pair = icikt.ici_kt(data[:, 0], data[:, 1])
-        print(pair.tau, pair.pvalue, pair.tau_max, pair.completeness)
+   * - Task
+     - Python
+     - Command
+   * - Test for left censoring
+     - ``test_left_censorship()``
+     - ``left-censor``
+   * - Order features and samples to inspect missing values
+     - ``rank_order_data()``
+     - ``rank-order``
+   * - Measure how many features each pair of samples shares
+     - ``pairwise_completeness()``
+     - ``pairwise-completeness``
+   * - Calculate Pearson or Spearman correlations
+     - ``cor_fast()``
+     - ``correlate``
+   * - Calculate ordinary Kendall correlations
+     - ``kt_fast()``
+     - ``correlate --method=kendall``
+   * - Convert between correlation matrices and long tables
+     - ``cor_matrix_to_long()``, ``long_to_cor_matrix()``
+     - ``--long``
+   * - Simulate noisy replicates
+     - ``add_uniform_noise()``
+     -
+   * - Calculate medians
+     - ``calculate_matrix_medians()``
+     -
 
-        # comparing all pairs of samples
-        result = icikt.ici_kendalltau(data)
-        print(result.cor)
+See the Tutorial_ for complete examples and the documentation on Pages_
+for the API reference.
 
-By default, ``ici_kendalltau()`` runs in the calling process. To use
-multiple workers in a script, place the call under
-``if __name__ == "__main__":`` and pass, for example, ``workers=4``.
 
 Citation
 --------
@@ -223,52 +271,23 @@ If you use the ``icikt`` package in your work, please cite the related publicati
 
 * R.M. Flight, P.S. Bhatt, H.N.B. Moseley. "Information-Content-Informed Kendall-Tau Correlation Methodology: Interpreting Missing Values in Metabolomics as Potentially Useful Information." *Metabolites* (2026) 16:4, doi: `10.3390/metabo16040245`_
 
+
 License
 -------
 
-A modified Clear BSD License
+Copyright (c) 2021, Praneeth S. Bhatt, Robert M. Flight, Hunter N.B. Moseley.
+
+This package is distributed under `a modified Clear BSD License
+<https://github.com/MoseleyBioinformaticsLab/icikt/blob/main/LICENSE>`_. The
+example datasets have `their own sources and terms
+<https://github.com/MoseleyBioinformaticsLab/icikt/blob/main/LICENSE-data>`_.
 
 
-Copyright (c) 2021, Praneeth S. Bhatt, Robert M. Flight, Hunter N.B. Moseley
-All rights reserved.
-
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted (subject to the limitations in the disclaimer
-below) provided that the following conditions are met:
-
-
-* Redistributions of source code must retain the above copyright notice, this
-  list of conditions and the following disclaimer.
-  
-* Redistributions in binary form must reproduce the above copyright notice,
-  this list of conditions and the following disclaimer in the documentation
-  and/or other materials provided with the distribution.
-  
-* Neither the name of the copyright holder nor the names of its contributors may be used
-  to endorse or promote products derived from this software without specific
-  prior written permission.
-  
-* If the source code is used in a published work, then proper citation of the source
-  code must be included with the published work.
-  
-  
-NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED BY THIS
-LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
-THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
-LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
-CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
-GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
-HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
-LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
-OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
-DAMAGE.
-
-
-.. _Github_Pages: https://moseleybioinformaticslab.github.io/icikt/
+.. _GitHub: https://github.com/MoseleyBioinformaticsLab/icikt
+.. _PyPI: https://pypi.org/project/icikt
+.. _Pages: https://moseleybioinformaticslab.github.io/icikt/
+.. _Tutorial: https://moseleybioinformaticslab.github.io/icikt/tutorial.html
+.. _Migrating from 1.x to 2.0: https://moseleybioinformaticslab.github.io/icikt/migration.html
+.. _Issues: https://github.com/MoseleyBioinformaticsLab/icikt/issues
 .. _contributing guide: https://github.com/MoseleyBioinformaticsLab/icikt/blob/main/CONTRIBUTING.rst
-.. _pip: https://pip.pypa.io/
-.. _git: https://git-scm.com/book/en/v2/Getting-Started-Installing-Git/
 .. _10.3390/metabo16040245: https://doi.org/10.3390/metabo16040245

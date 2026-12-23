@@ -353,6 +353,108 @@ system-wide RAM and swap usage after each batch of comparisons. Call
 ``icikt.log_memory()`` for an extra reading, for example before loading
 a large dataset.
 
+Other analyses in Python
+------------------------
+
+These examples use one of the datasets included with icikt. Each function
+accepts a NumPy array or a table with sample names.
+
+.. doctest::
+
+   >>> import numpy as np
+   >>> import icikt
+   >>> data = icikt.load_example("missing_dataset")
+
+One row per pair
+^^^^^^^^^^^^^^^^
+
+Pass ``return_matrix=False`` for a long table in place of matrices. It has
+one row for each requested pair.
+
+.. doctest::
+
+   >>> table = icikt.ici_kendalltau(
+   ...     data, include_only="V1", diag_good=False, return_matrix=False
+   ... )
+   >>> len(table.cor)
+   20
+   >>> print(table.s1[0], table.s2[0], f"{table.raw[0]:.3f}")
+   V1 V2 0.888
+
+With the default ``diag_good=True``, the table ends with one row for the
+relative completeness of each sample, marked by a false ``compared``.
+
+Ordinary correlations
+^^^^^^^^^^^^^^^^^^^^^
+
+Use ``cor_fast()`` for Pearson or Spearman correlations and ``kt_fast()``
+for ordinary Kendall tau-b. Only NaN counts as missing, and by default any
+NaN in the input makes every result NaN. To use the features observed in
+both samples of each pair, pass ``use="pairwise.complete.obs"``.
+
+.. doctest::
+
+   >>> spearman = icikt.cor_fast(
+   ...     data, method="spearman", use="pairwise.complete.obs"
+   ... )
+   >>> print(f"{spearman.rho[0, 1]:.3f} {spearman.n_values[0, 1]}")
+   0.988 987
+   >>> kendall = icikt.kt_fast(data, use="pairwise.complete.obs")
+   >>> print(f"{kendall.tau[0, 1]:.3f}")
+   0.906
+
+Both functions also take two vectors, as in ``icikt.cor_fast(x, y)``.
+Their correlation is then in ``rho[0, 1]`` or ``tau[0, 1]``.
+
+``cor_matrix_to_long()`` lists every cell of a correlation matrix, with
+both directions of each pair. ``long_to_cor_matrix()`` converts either long
+format back.
+
+.. doctest::
+
+   >>> cells = icikt.cor_matrix_to_long(spearman)
+   >>> len(cells.cor)
+   400
+   >>> icikt.long_to_cor_matrix(cells).cor.shape
+   (20, 20)
+
+Pairwise completeness
+^^^^^^^^^^^^^^^^^^^^^
+
+``pairwise_completeness()`` counts missing features without calculating
+correlations. It always uses all features as the total, even those missing
+from both samples.
+
+.. doctest::
+
+   >>> shared = icikt.pairwise_completeness(data)
+   >>> print(shared.missingness[0, 1], shared.completeness[0, 1])
+   13 0.987
+
+Simulated replicates and medians
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``add_uniform_noise()`` simulates replicates of one vector of values.
+Despite its name, which comes from R, the noise is normally distributed.
+Pass a seed to repeat a simulation and ``use_zero=True`` for the noise
+alone.
+
+.. doctest::
+
+   >>> values = np.linspace(5, 15, 1000)
+   >>> replicates = icikt.add_uniform_noise(values, n_rep=3, sd=0.1, rng=42)
+   >>> replicates.shape
+   (1000, 3)
+
+``calculate_matrix_medians()`` returns one median per sample, or one per
+feature with ``use="row"``. Zeros and infinities count as observed. Pass
+``na_rm=True`` to ignore NaNs. Otherwise they make the median NaN.
+
+.. doctest::
+
+   >>> icikt.calculate_matrix_medians(replicates).round(1)
+   array([10., 10., 10.])
+
 Analyzing data with missing values
 ----------------------------------
 

@@ -726,6 +726,12 @@ Added
   features and 200 samples, one worker was the fastest at 26 ms. One pair
   per task added about 0.3 ms per pair, which the automatic chunk size
   avoids. The defaults are unchanged.
+- Rewrote the README around the assumptions of the method, installation and
+  short examples for vectors, matrices and the command line. Listed the
+  matrix result fields and the remaining functions with their commands.
+  Moved the detailed examples to the tutorial, where they run as doctests,
+  and the full license to its own documentation page. The license is
+  unchanged.
 - Added generated tables of contents to the README, tutorial and API
   reference.
 - Added a tutorial on analyzing data with missing values. It applies known

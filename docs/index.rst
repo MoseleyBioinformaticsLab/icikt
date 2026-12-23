@@ -14,6 +14,7 @@ Documentation index:
    api
    tutorial
    migration
+   license
 
 
 
