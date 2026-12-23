@@ -38,8 +38,10 @@ import bz2
 from concurrent import futures
 from concurrent.futures.process import BrokenProcessPool
 import csv
+import functools
 import gzip
 import inspect
+import io
 import json
 import lzma
 import pathlib
@@ -466,6 +468,7 @@ def test_matrix_defaults(sample_csv: pathlib.Path) -> None:
         "continuity",
         "workers",
         "chunk_size",
+        "return_matrix",
         "check_timing",
     ):
         assert options[name] == parameters[name].default
@@ -1206,6 +1209,7 @@ def test_worker_failure(tmp_path, capsys) -> None:
         ("correlate", ["--method=kendall"], "n_values.csv"),
         ("pairwise-completeness", [], "compared.csv"),
         ("pairwise-completeness", ["--header"], "compared.csv"),
+        ("pairwise-completeness", ["--long"], "pairs.csv"),
     ],
 )
 def test_matrix_output_collision(
@@ -1269,6 +1273,119 @@ def test_labeled_matrices(tmp_path, command, options) -> None:
         assert [row[0] for row in labeled] == names
         values = [line.split(",") for line in plain.decode().splitlines()]
         assert [row[1:] for row in labeled] == values
+
+
+@pytest.mark.parametrize("option", [None, "--header"])
+@pytest.mark.parametrize(
+    "command, options, analyze, columns",
+    [
+        (
+            "ici-kendalltau",
+            [],
+            icikt.ici_kendalltau,
+            "cor raw pvalue tau_max completeness compared",
+        ),
+        (
+            "ici-kendalltau",
+            ["--diag=False", "--include"],
+            functools.partial(icikt.ici_kendalltau, diag_good=False),
+            "cor raw pvalue tau_max completeness compared",
+        ),
+        (
+            "correlate",
+            ["--use=pairwise", "--include"],
+            functools.partial(icikt.cor_fast, use="pairwise"),
+            "rho pvalue n_values compared",
+        ),
+        (
+            "correlate",
+            ["--method=kendall"],
+            icikt.kt_fast,
+            "tau pvalue n_values",
+        ),
+        (
+            "pairwise-completeness",
+            ["--include"],
+            icikt.pairwise_completeness,
+            "missingness completeness compared",
+        ),
+    ],
+    ids=["ici", "ici-selected", "pearson", "kendall", "completeness"],
+)
+def test_long_output(
+    tmp_path, capsys, command, options, analyze, columns, option
+) -> None:
+    """Print and save the rows and exact values of the Python table."""
+    names = ["01", 'α, "β"', "NA", "line\r\nbreak"]
+    rows = [[1, 4, 7, 0], [2, 3, 7, 1], [3, 1, 7, ""], [4, 2, 7, 2]]
+    path = tmp_path / "data.csv"
+    header = [names] if option else []
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        csv.writer(stream).writerows([*header, *rows])
+    data = np.array([[x if x != "" else np.nan for x in row] for row in rows])
+    keywords = {}
+    if "--include" in options:
+        options = [*options[:-1], f"--include={names[3] if option else 3}"]
+        keywords["include_only"] = 3
+    expected = analyze(data, return_matrix=False, **keywords)
+
+    args = [command, str(path), "--long", *options, *([option] * bool(option))]
+    cli.main(args)
+    printed = capsys.readouterr()
+    assert printed.err == ""
+    cli.main([*args, "--output", str(tmp_path / "run-")])
+    assert capsys.readouterr() == ("", "")
+    assert [p.name for p in tmp_path.glob("run-*")] == ["run-pairs.csv"]
+    saved = (tmp_path / "run-pairs.csv").read_bytes()
+    assert saved.decode() == printed.out
+
+    fields, *records = csv.reader(io.StringIO(printed.out, newline=""))
+    assert fields == ["s1", "s2", *columns.split()]
+    labels = names if option else ["0", "1", "2", "3"]
+    first, second, *values = zip(*records)
+    assert first == tuple(labels[i] for i in expected.s1)
+    assert second == tuple(labels[i] for i in expected.s2)
+    for name, column in zip(columns.split(), values):
+        statistic = getattr(expected, name)
+        np.testing.assert_array_equal(np.array(column, float), statistic)
+        if statistic.dtype.kind != "f":
+            assert all(value.isdigit() for value in column)
+
+
+def test_long_output_progress(tmp_path, capsys) -> None:
+    """Keep progress messages out of the printed table."""
+    path = tmp_path / "data.csv"
+    path.write_text("1,3\n2,2\n3,1\n", encoding="utf-8")
+    args = ["correlate", str(path), "--long"]
+    cli.main(args)
+    expected = capsys.readouterr().out
+    icikt.show_progress()
+    try:
+        cli.main(args)
+    finally:
+        icikt.show_progress(progress=False)
+    output = capsys.readouterr()
+    assert output.out == expected
+    assert "Completed 3 of 3 pairs" in output.err
+
+
+def test_long_output_encoding(entry, tmp_path, monkeypatch) -> None:
+    """Redirect names as UTF-8 even when the default encoding lacks them."""
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    path = tmp_path / "data.csv"
+    path.write_text("α,b\n1,3\n2,2\n3,1\n", encoding="utf-8")
+    result = _run_cli(
+        entry,
+        "pairwise-completeness",
+        str(path),
+        "--header",
+        "--long",
+        encoding="utf-8",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    _, *rows = csv.reader(result.stdout.splitlines())
+    assert [row[:2] for row in rows] == [["α", "b"], ["α", "α"], ["b", "b"]]
 
 
 def test_labeled_matrix_input(entry, tmp_path) -> None:

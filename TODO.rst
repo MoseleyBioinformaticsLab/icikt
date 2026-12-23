@@ -18,17 +18,7 @@ Change
   strides before switching implementations. Recheck complexity and
   agreement with the reference tests after each change.
 
-2. Command line and compatibility
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-Add
-~~~
-
-- Provide machine-readable long output with stable labels, precision,
-  and missing-value encoding. Define its filenames and keep progress
-  on stderr.
-
-3. Benchmarks and documentation
+2. Benchmarks and documentation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Add
@@ -86,7 +76,7 @@ Change
   relevant guide sections from the changelog. Restate unreleased entries
   that refer to 1.x names in terms of the 2.0 API.
 
-4. Release verification and publication
+3. Release verification and publication
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change

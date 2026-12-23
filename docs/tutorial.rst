@@ -180,6 +180,40 @@ fractions. A zero in ``check-compared.csv`` marks a skipped pair, whose
 other entries are also zero. Omit ``--output`` to print the three
 matrices in this order.
 
+Add ``--long`` to ``ici-kendalltau``, ``correlate`` or
+``pairwise-completeness`` for one CSV table with a row per selected pair.
+This example saves ``run-pairs.csv``. Omit ``--output`` to print the
+table, for example to pipe it to another program.
+
+.. code:: bash
+
+    icikt ici-kendalltau data.csv --header --long --output=run-
+
+The columns ``s1`` and ``s2`` identify the samples by name, or by
+zero-based position without ``--header``. The remaining columns depend
+on the command.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Command
+     - Statistics
+   * - ``ici-kendalltau``
+     - ``cor``, ``raw``, ``pvalue``, ``tau_max``, ``completeness``,
+       ``compared``
+   * - ``correlate``
+     - ``rho``, ``pvalue``, ``n_values``, ``compared``
+   * - ``correlate --method=kendall``
+     - ``tau``, ``pvalue``, ``n_values``
+   * - ``pairwise-completeness``
+     - ``missingness``, ``completeness``, ``compared``
+
+Each pair appears once with the earlier sample first. Rows pairing a
+sample with itself come last, and skipped pairs have no row. Undefined
+statistics are ``nan``. With the default ``--diag=True``,
+``ici-kendalltau`` adds a row for each sample's relative completeness,
+marked by a zero in ``compared``.
+
 For ``rank-order`` and ``left-censor``, use ``--samples`` to supply one
 class label per sample in input column order. Use a single row or
 column in a headerless UTF-8 CSV file, even for a TSV data matrix.

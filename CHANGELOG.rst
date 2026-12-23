@@ -676,6 +676,16 @@ Added
   remain unlabeled. To read a named matrix back into icikt, pass
   ``--header --feature-names``. Tested that each named matrix contains
   the same numeric fields as its headerless counterpart.
+- Added ``--long`` to ``ici-kendalltau``, ``correlate`` and
+  ``pairwise-completeness`` for one CSV row per selected pair. The
+  columns and row order match the Python tables returned with
+  ``return_matrix=False``. The ``s1`` and ``s2`` columns hold sample names
+  with ``--header`` and zero-based positions otherwise. ``--output`` saves
+  the table as ``pairs.csv`` with the given prefix, refuses to overwrite
+  an existing file and removes a partial one. Without it, the table
+  goes to standard output in UTF-8 with the same precision and ``nan``
+  encoding. Progress messages stay on standard error. The default
+  matrix output is unchanged.
 
 Changed
 ~~~~~~~

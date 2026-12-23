@@ -204,6 +204,20 @@ def _add_selection_argument(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_long_argument(parser: argparse.ArgumentParser) -> None:
+    """Offer one row per pair in place of square matrices."""
+    parser.add_argument(
+        "--long",
+        action="store_true",
+        default=not _defaults.RETURN_MATRIX,
+        help=(
+            "Report each selected pair once in a single CSV table instead "
+            "of square matrices. With --output, write pairs.csv with the "
+            "given prefix."
+        ),
+    )
+
+
 def _build_parser() -> argparse.ArgumentParser:
     """Build the command hierarchy without reading the process arguments."""
     parser = _Parser(
@@ -277,6 +291,7 @@ def _build_parser() -> argparse.ArgumentParser:
             f"{_defaults.TASKS_PER_WORKER} tasks per worker per batch."
         ),
     )
+    _add_long_argument(matrix)
     output = matrix.add_mutually_exclusive_group()
     output.add_argument(
         "--output",
@@ -333,6 +348,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "Has no effect on Pearson.",
     )
     _add_selection_argument(ordinary)
+    _add_long_argument(ordinary)
     ordinary.add_argument(
         "--output",
         metavar="PREFIX",
@@ -357,6 +373,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     _add_input_arguments(completeness)
     _add_selection_argument(completeness)
+    _add_long_argument(completeness)
     completeness.add_argument(
         "--output",
         metavar="PREFIX",
@@ -408,7 +425,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _cmd_ici_kendalltau(args: argparse.Namespace, data: _Matrix) -> None:
-    """Print a timing estimate or write the four correlation matrices."""
+    """Report a timing estimate, a long table, or four matrices."""
     result = icikt.ici_kendalltau(
         data,
         global_na=args.replace,
@@ -421,10 +438,14 @@ def _cmd_ici_kendalltau(args: argparse.Namespace, data: _Matrix) -> None:
         continuity=args.continuity,
         workers=args.nprocess,
         chunk_size=args.chunk,
+        return_matrix=not args.long,
         check_timing=args.check_timing,
     )
     if isinstance(result, icikt.ICIKendallTauTiming):
         sys.stdout.write(json.dumps(dataclasses.asdict(result)) + "\n")
+        return
+    if isinstance(result, icikt.ICIKendallTauTable):
+        _write_pairs(args.output, result)
         return
 
     matrices = {
@@ -450,7 +471,11 @@ def _cmd_correlate(args: argparse.Namespace, data: _Matrix) -> None:
             use=args.use,
             alternative=args.alternative,
             continuity=args.continuity,
+            return_matrix=not args.long,
         )
+        if isinstance(kendall, icikt.KendallTauTable):
+            _write_pairs(args.output, kendall)
+            return
         samples = kendall.samples
         matrices = {
             "tau.csv": kendall.tau,
@@ -465,7 +490,11 @@ def _cmd_correlate(args: argparse.Namespace, data: _Matrix) -> None:
             alternative=args.alternative,
             continuity=args.continuity,
             include_only=args.include,
+            return_matrix=not args.long,
         )
+        if isinstance(result, icikt.CorrelationTestTable):
+            _write_pairs(args.output, result)
+            return
         samples = result.samples
         matrices = {
             "rho.csv": result.rho,
@@ -479,8 +508,14 @@ def _cmd_correlate(args: argparse.Namespace, data: _Matrix) -> None:
 def _cmd_pairwise_completeness(args: argparse.Namespace, data: _Matrix) -> None:
     """Report missing counts, completeness fractions, and selected pairs."""
     result = icikt.pairwise_completeness(
-        data, global_na=args.replace, include_only=args.include
+        data,
+        global_na=args.replace,
+        include_only=args.include,
+        return_matrix=not args.long,
     )
+    if isinstance(result, icikt.PairwiseCompletenessTable):
+        _write_pairs(args.output, result)
+        return
     _write_matrices(
         args.output,
         {
@@ -507,6 +542,11 @@ def _new_csv(
         raise RuntimeError(f"Could not write {path}. {exc}") from exc
 
 
+def _number_format(values: NDArray[np.generic]) -> str:
+    """Keep all digits of statistics and write counts and flags as integers."""
+    return "%.18e" if values.dtype.kind == "f" else "%d"
+
+
 def _write_matrices(
     prefix: str | None,
     matrices: Mapping[str, NDArray[np.generic]],
@@ -519,7 +559,7 @@ def _write_matrices(
 
     with contextlib.ExitStack() as cleanup:
         for suffix, matrix in matrices.items():
-            fmt = "%.18e" if matrix.dtype.kind == "f" else "%d"
+            fmt = _number_format(matrix)
             with _new_csv(pathlib.Path(prefix + suffix), cleanup) as stream:
                 if samples is None:
                     np.savetxt(stream, matrix, delimiter=",", fmt=fmt)
@@ -528,6 +568,38 @@ def _write_matrices(
                 writer.writerow(("", *samples))
                 for name, row in zip(samples, matrix, strict=True):
                     writer.writerow((name, *(fmt % x for x in row.tolist())))
+        cleanup.pop_all()
+
+
+def _write_pairs(
+    prefix: str | None,
+    table: (
+        icikt.ICIKendallTauTable
+        | icikt.KendallTauTable
+        | icikt.CorrelationTestTable
+        | icikt.PairwiseCompletenessTable
+    ),
+) -> None:
+    """Stream sample labels and per-pair statistics to one CSV table."""
+    columns = {
+        field.name: getattr(table, field.name)
+        for field in dataclasses.fields(table)
+        if field.name not in ("samples", "s1", "s2", "keep", "run_time")
+    }
+    with contextlib.ExitStack() as cleanup:
+        output = (
+            contextlib.nullcontext(_utf8_stdout())
+            if prefix is None
+            else _new_csv(pathlib.Path(f"{prefix}pairs.csv"), cleanup)
+        )
+        with output as stream:
+            writer = csv.writer(stream)
+            writer.writerow(("s1", "s2", *columns))
+            fields = (
+                map(_number_format(values).__mod__, memoryview(values))
+                for values in columns.values()
+            )
+            writer.writerows(zip(table.s1, table.s2, *fields, strict=True))
         cleanup.pop_all()
 
 
@@ -688,7 +760,7 @@ def _sample_classes(
     return np.asarray(labels, dtype=np.str_)
 
 
-def _class_stdout() -> TextIO | codecs.StreamWriter:
+def _utf8_stdout() -> TextIO | codecs.StreamWriter:
     """Encode redirected results as UTF-8 without changing sys.stdout."""
     if sys.stdout is sys.__stdout__ and not sys.stdout.isatty():
         return codecs.getwriter("utf-8")(sys.stdout.buffer)
@@ -718,7 +790,7 @@ def _cmd_rank_order(args: argparse.Namespace, data: _Matrix) -> None:
         ),
     )
     if args.output is None:
-        output = _class_stdout()
+        output = _utf8_stdout()
         writer = csv.writer(output)
         for label, group in groups.items():
             writer.writerow(("class", label))
@@ -747,7 +819,7 @@ def _cmd_left_censor(args: argparse.Namespace, data: _Matrix) -> None:
             args.samples, data.shape[1], args.sample_type
         ),
     )
-    _class_stdout().write(f"{result}\n")
+    _utf8_stdout().write(f"{result}\n")
 
 
 def main(argv: list[str] | None = None) -> None:

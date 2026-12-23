@@ -189,6 +189,9 @@ first row and ``--feature-names`` for feature names in the first column.
         icikt rank-order data.tsv --data-format=tsv --output=rank-
         icikt left-censor data.tsv --data-format=tsv
 
+Add ``--long`` to any of the first three commands for a CSV table with
+one row per pair.
+
 Running through python script :
 
 .. code:: python
