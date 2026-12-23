@@ -675,7 +675,8 @@ def test_kendall_selection(tmp_path, capsys) -> None:
         "--method=kendall",
         "--include=0",
     )
-    assert "--include" in stderr and "kendall" in stderr
+    assert "--include" in stderr
+    assert "kendall" in stderr
 
 
 def test_pairwise_completeness_stdout(entry, tmp_path) -> None:
@@ -762,7 +763,8 @@ def test_incompatible_inference(tmp_path, capsys, options) -> None:
         "--continuity",
         *options,
     )
-    assert "exact" in stderr and "continuity" in stderr
+    assert "exact" in stderr
+    assert "continuity" in stderr
 
 
 def test_exact_ties(entry, tmp_path) -> None:
@@ -1133,7 +1135,8 @@ def test_class_file_locations(tmp_path, capsys, contents, expected) -> None:
         "--output",
         str(tmp_path / "run-"),
     )
-    assert str(samples) in stderr and expected in stderr
+    assert str(samples) in stderr
+    assert expected in stderr
     assert not list(tmp_path.glob("run-*"))
 
 
@@ -1151,7 +1154,8 @@ def test_nonnumeric_class(tmp_path, capsys) -> None:
         str(samples),
         "--sample-type=numeric",
     )
-    assert "row 1, column 4" in stderr and "two" in stderr
+    assert "row 1, column 4" in stderr
+    assert "two" in stderr
 
 
 @pytest.mark.parametrize(

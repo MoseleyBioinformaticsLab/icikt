@@ -147,7 +147,6 @@ ignore = [
   "PLR0917",  # too-many-positional-arguments
   "PLW1510",  # subprocess-run-without-check
   "PT006",    # pytest-parametrize-names-wrong-type
-  "PT018",    # pytest-composite-assertion
   "RUF001",   # ambiguous-unicode-character-string
   "S101",     # assert
   "S603",     # subprocess-without-shell-equals-true

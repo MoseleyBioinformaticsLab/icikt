@@ -177,7 +177,8 @@ def test_matrix_writes_match_table(monkeypatch, method) -> None:
         matrix = icikt.cor_fast(data, **options)
         table = icikt.cor_fast(data, return_matrix=False, **options)
         fields = ("rho", "pvalue", "n_values", "compared")
-        assert matrix.compared[1, 2] and np.isnan(matrix.rho[1, 2])
+        assert matrix.compared[1, 2]
+        assert np.isnan(matrix.rho[1, 2])
         assert not matrix.compared[0, 4]
     for field in fields:
         values = getattr(matrix, field)

@@ -179,7 +179,8 @@ def test_timing_selection_and_options() -> None:
     assert result.parallel_seconds == result.serial_seconds
     np.testing.assert_array_equal(batch.call_args.args[0], [[0, 1], [2, 2]])
     options = batch.call_args.kwargs
-    assert options["local"] and options["continuity"]
+    assert options["local"]
+    assert options["continuity"]
     assert options["method"] == "asymptotic"
     assert options["alternative"] == "greater"
     pd.testing.assert_frame_equal(data, original)
