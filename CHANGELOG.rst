@@ -20,6 +20,8 @@ The `migration guide <https://moseleybioinformaticslab.github.io/icikt/migration
 - `Fix rejected input
   <https://moseleybioinformaticslab.github.io/icikt/migration.html#fix-rejected-input>`__
 
+In detail:
+
 - Renamed the ``iciktArray`` and ``leftCensor`` commands to
   ``ici-kendalltau`` and ``left-censor``. The old names are no longer accepted.
   Keep the existing options and use their full names. Scripts that

@@ -1,12 +1,12 @@
 The icikt Tutorial
-====================
+==================
 
 .. contents:: Contents
    :local:
    :backlinks: none
 
-Importing icikt package
------------------------
+Importing icikt
+---------------
 
 If the ``icikt`` package is installed, it can be imported::
 
@@ -28,44 +28,51 @@ file formats, all commands and their options.
 
 
 Using icikt in a Python script
---------------------------------
-Import numpy and icikt:
+------------------------------
+
+Import NumPy and icikt:
 
 .. code:: python
 
-        import numpy as np
-        import icikt
+    import numpy as np
+    import icikt
 
-Generate a numpy array from your data file:
+Load your data file into a NumPy array:
 
 .. code:: python
 
-        data = np.genfromtxt('path/to/file.tsv', delimiter='\t')
+    data = np.genfromtxt("path/to/file.tsv", delimiter="\t")
 
 Call ``ici_kendalltau()`` on your data. The default runs in the calling
 process, including in notebooks. The result holds one matrix per statistic.
 
 .. code:: python
 
-        result = icikt.ici_kendalltau(data)
-        print(result.cor, result.raw, result.pvalue, result.tau_max,
-              result.completeness, sep='\n\n')
+    result = icikt.ici_kendalltau(data)
+    print(
+        result.cor,
+        result.raw,
+        result.pvalue,
+        result.tau_max,
+        result.completeness,
+        sep="\n\n",
+    )
 
-        # saving outputs to files
-        np.savetxt('outArray.csv', result.cor, delimiter=',')
-        np.savetxt('corrArray.csv', result.raw, delimiter=',')
-        np.savetxt('pValArray.csv', result.pvalue, delimiter=',')
-        np.savetxt('tMaxArray.csv', result.tau_max, delimiter=',')
-        np.savetxt('completeness.csv', result.completeness, delimiter=',')
+    # Save the matrices
+    np.savetxt("outArray.csv", result.cor, delimiter=",")
+    np.savetxt("corrArray.csv", result.raw, delimiter=",")
+    np.savetxt("pValArray.csv", result.pvalue, delimiter=",")
+    np.savetxt("tMaxArray.csv", result.tau_max, delimiter=",")
+    np.savetxt("completeness.csv", result.completeness, delimiter=",")
 
 To estimate comparison time before a large run, pass ``check_timing=True``
 with the same selection and inference options you plan to use.
 
 .. code:: python
 
-        timing = icikt.ici_kendalltau(data, workers=4, check_timing=True)
-        print(timing.sampled_pairs, timing.total_pairs, timing.sample_seconds)
-        print(timing.serial_seconds, timing.parallel_seconds)
+    timing = icikt.ici_kendalltau(data, workers=4, check_timing=True)
+    print(timing.sampled_pairs, timing.total_pairs, timing.sample_seconds)
+    print(timing.serial_seconds, timing.parallel_seconds)
 
 The check times up to five selected pairs on one worker. It skips input
 preparation and output assembly in the estimates. The parallel estimate
@@ -81,16 +88,15 @@ inside the main guard so each worker skips the file read.
 
 .. code:: python
 
-        if __name__ == "__main__":
-            data = np.genfromtxt('path/to/file.tsv', delimiter='\t')
-            result = icikt.ici_kendalltau(data, workers=4)
+    if __name__ == "__main__":
+        data = np.genfromtxt("path/to/file.tsv", delimiter="\t")
+        result = icikt.ici_kendalltau(data, workers=4)
 
 Pass ``workers="all"`` to use up to the available CPU count, with a limit
-of 61 workers on Windows. Each process needs memory for its own
-rankings and working arrays. Leave
-``chunk_size="auto"`` to distribute pairs across workers, or set a
-positive integer to limit the pairs per task. If all pairs fit in one
-chunk, the call runs locally.
+of 61 workers on Windows. Each process needs memory for its own rankings
+and working arrays. Leave ``chunk_size="auto"`` to distribute pairs across
+workers, or set a positive integer to limit the pairs per task. If all
+pairs fit in one chunk, the call runs locally.
 
 Logging and progress
 --------------------
@@ -102,14 +108,14 @@ a file. You can turn on either destination or both.
 
 .. code:: python
 
-        log_path = icikt.enable_logging("analysis.log")
-        icikt.show_progress()
-        try:
-            icikt.log_message("Comparing samples with the local perspective")
-            result = icikt.ici_kendalltau(data, perspective="local")
-        finally:
-            icikt.show_progress(progress=False)
-            icikt.disable_logging()
+    log_path = icikt.enable_logging("analysis.log")
+    icikt.show_progress()
+    try:
+        icikt.log_message("Comparing samples with the local perspective")
+        result = icikt.ici_kendalltau(data, perspective="local")
+    finally:
+        icikt.show_progress(progress=False)
+        icikt.disable_logging()
 
 These settings apply to subsequent calls in the same process. With
 multiple workers, keep the logging setup inside the main guard so

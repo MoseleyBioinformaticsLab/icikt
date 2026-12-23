@@ -103,9 +103,9 @@ package, including private and nested ones, with the ``Args``, ``Returns`` or
 
 Ruff targets Python 3.10 and selects all stable rules compatible with
 Google-style docstrings. The exceptions in ``pyproject.toml`` let Black
-control trailing commas. The package root can re-export individual names. Tests allow pytest
-assertions, fixture arguments, and long data literals. Sphinx configuration
-can use its standard setting names.
+control trailing commas. The package root can re-export individual names.
+Tests allow pytest assertions, fixture arguments, and long data literals.
+Sphinx configuration can use its standard setting names.
 
 When upgrading Ruff, review new rules and update the ``dev`` dependency
 and ``required-version`` together.

@@ -271,7 +271,8 @@ for the API reference.
 Citation
 --------
 
-If you use the ``icikt`` package in your work, please cite the related publication:
+If you use the ``icikt`` package in your work, please cite the related
+publication:
 
 * R.M. Flight, P.S. Bhatt, H.N.B. Moseley. "Information-Content-Informed Kendall-Tau Correlation Methodology: Interpreting Missing Values in Metabolomics as Potentially Useful Information." *Metabolites* (2026) 16(4):245, doi: `10.3390/metabo16040245`_
 
