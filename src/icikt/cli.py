@@ -1106,7 +1106,8 @@ def main(argv: list[str] | None = None) -> None:
                     "--method=kendall compares all pairs. Omit --include."
                 )
         elif (
-            getattr(args, "sample_type", "auto") != "auto"
+            getattr(args, "sample_type", _defaults.SAMPLE_TYPE)
+            != _defaults.SAMPLE_TYPE
             and args.samples is None
         ):
             parser.error("--sample-type requires --samples.")
