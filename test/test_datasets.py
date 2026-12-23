@@ -80,5 +80,5 @@ def test_independent_examples(name, tmp_path, monkeypatch) -> None:
 
 
 def test_unknown_example() -> None:
-    with pytest.raises(ValueError, match="missing_dataset.*yeast_missing"):
+    with pytest.raises(ValueError, match=r"missing_dataset.*yeast_missing"):
         icikt.load_example("unknown")

@@ -1807,7 +1807,7 @@ def test_noninteger_pair_indices(indices: list[object]) -> None:
 
 @pytest.mark.parametrize("index", [-4, 3])
 def test_pair_index_out_of_bounds(index: int) -> None:
-    with pytest.raises(IndexError, match="include_only.*3 columns"):
+    with pytest.raises(IndexError, match=r"include_only.*3 columns"):
         icikt.ici_kendalltau(np.ones((3, 3)), include_only=([index], [1]))
 
 
@@ -1822,7 +1822,7 @@ def test_self_pair_with_relative_diagonal(
     """Refuse to compute a self-comparison that the diagonal would replace."""
     data = np.array([[1, 3, 1], [2, 2, 3], [3, 1, 2]], dtype=float)
     markers = iter([0.0])
-    with pytest.raises(ValueError, match="itself.*diag_good=False"):
+    with pytest.raises(ValueError, match=r"itself.*diag_good=False"):
         icikt.ici_kendalltau(data, global_na=markers, include_only=selection)
     assert list(markers) == [0.0]
 
@@ -1935,7 +1935,7 @@ def test_explicit_pair_key_limits(size: int) -> None:
             batch, [[0, 1, last - 1, last], [last] * 4]
         )
         assert batch.dtype == np.intp
-        with pytest.raises(ValueError, match="itself.*diag_good=False"):
+        with pytest.raises(ValueError, match=r"itself.*diag_good=False"):
             _selection.select_pairs(size, selection, include_diagonal=False)
     single = _selection.select_pairs(
         size, ([-size], [-1]), include_diagonal=False

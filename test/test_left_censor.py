@@ -209,7 +209,7 @@ def test_invalid_class_shape(shape: tuple[int, ...]) -> None:
     data = np.zeros((3, 4))
     markers = iter([0.0])
     with pytest.raises(
-        ValueError, match="sample_classes.*one label per column"
+        ValueError, match=r"sample_classes.*one label per column"
     ) as error:
         icikt.test_left_censorship(
             data, global_na=markers, sample_classes=np.ones(shape)
@@ -221,7 +221,7 @@ def test_invalid_class_shape(shape: tuple[int, ...]) -> None:
 
 def test_class_list() -> None:
     """Reject class labels that are not stored in a NumPy array."""
-    with pytest.raises(TypeError, match="sample_classes.*NumPy array"):
+    with pytest.raises(TypeError, match=r"sample_classes.*NumPy array"):
         icikt.test_left_censorship(np.ones((3, 2)), sample_classes=["a", "b"])
 
 
