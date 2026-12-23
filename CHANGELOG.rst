@@ -7,6 +7,19 @@ Unreleased
 Breaking changes
 ~~~~~~~~~~~~~~~~
 
+The `migration guide <https://moseleybioinformaticslab.github.io/icikt/migration.html>`__ covers these changes by task:
+
+- `Will my results change?
+  <https://moseleybioinformaticslab.github.io/icikt/migration.html#will-my-results-change>`__
+- `Update Python code
+  <https://moseleybioinformaticslab.github.io/icikt/migration.html#update-python-code>`__
+- `Check missing values
+  <https://moseleybioinformaticslab.github.io/icikt/migration.html#check-missing-values>`__
+- `Update commands
+  <https://moseleybioinformaticslab.github.io/icikt/migration.html#update-commands>`__
+- `Fix rejected input
+  <https://moseleybioinformaticslab.github.io/icikt/migration.html#fix-rejected-input>`__
+
 - Renamed the ``iciktArray`` and ``leftCensor`` commands to
   ``ici-kendalltau`` and ``left-censor``. The old names are no longer accepted.
   Keep the existing options and use their full names. Scripts that
@@ -719,6 +732,11 @@ Added
   explains scaling, completeness, p-values and the default diagonal, and
   warns that a small p-value does not show that every missing value is
   censored. The examples run as doctests.
+- Added a guide for migrating from 1.x to 2.0. It lists the analyses whose
+  results change, shows Python calls and commands for both versions, and
+  explains how to compare saved results. Ran its examples with 1.7.1 and
+  2.0. Apart from the grouped censoring counts, which 1.x computed with
+  shifted labels, their statistics agreed to within 1e-10.
 
 Changed
 ~~~~~~~

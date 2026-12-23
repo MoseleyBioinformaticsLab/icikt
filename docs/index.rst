@@ -13,6 +13,7 @@ Documentation index:
    guide
    api
    tutorial
+   migration
 
 
 
