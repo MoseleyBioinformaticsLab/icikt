@@ -646,6 +646,23 @@ Added
   100 missing entries in ``missing_dataset`` encoded as quoted text,
   both installed launchers reproduced all 11 matrices from the ICI
   Kendall, Pearson and pairwise completeness calls.
+- Added ``--header`` for sample names and ``--feature-names`` for feature
+  names to all five CLI commands. Either axis can be labeled separately.
+  The reader preserves names as text, including leading zeros and
+  missing-value tokens. Blank names and duplicate sample names report
+  their original file coordinates. A lightweight table passes labels
+  and the numeric buffer to the Python API without copying the values.
+- With ``--header``, ``--include`` selects an exact sample name. Without
+  it, sample positions still start at zero and exclude the feature
+  column. Rank tables retain names through class grouping, filtering
+  and sorting. Tested both launchers with quoted TSV names and checked
+  named selections against the corresponding positional selections.
+- Verified both installed launchers against the Python API using the
+  original header of ``missing_dataset.csv``. All 14 matrices matched
+  across ICI Kendall, Spearman, ordinary Kendall and pairwise
+  completeness. With a compressed TSV of ``yeast_missing``, both
+  launchers reproduced the censoring result and every retained gene
+  name, sample name, feature statistic and ordered value in both classes.
 
 Changed
 ~~~~~~~

@@ -305,6 +305,145 @@ def test_matrix_error_location(tmp_path, capsys, contents, expected) -> None:
     assert not list(tmp_path.glob("run-*"))
 
 
+@pytest.mark.parametrize(
+    "command, options",
+    [
+        ("ici-kendalltau", []),
+        ("correlate", ["--use=pairwise"]),
+        ("pairwise-completeness", []),
+    ],
+)
+def test_named_selection(command, options, tmp_path, capsys) -> None:
+    """Select the last sample by name or position without counting features."""
+    path = tmp_path / "data.csv"
+    rows = ["1,2,4", "2,3,-9", "3,1,2", "4,4,1"]
+    args = [command, str(path), "--replace=-9", *options]
+    path.write_text("\n".join(rows), encoding="utf-8")
+    cli.main([*args, "--include=2"])
+    expected = capsys.readouterr()
+    assert expected.out
+    assert expected.err == ""
+
+    features = "".join(f"gene{i},{row}\n" for i, row in enumerate(rows))
+    path.write_text(features, encoding="utf-8")
+    cli.main([*args, "--feature-names", "--include=-1"])
+    assert capsys.readouterr() == expected
+
+    path.write_text(",1,NA,01\n" + features, encoding="utf-8-sig")
+    cli.main([*args, "--feature-names", "--header", "--include=01"])
+    assert capsys.readouterr() == expected
+
+
+def test_rank_labels(entry, tmp_path) -> None:
+    """Keep quoted names aligned through filtering and both rank sorts."""
+    path = tmp_path / "data.tsv"
+    path.write_text(
+        'gene\t"α\t1"\tNA\n'
+        "01\t4\t0\n"
+        '"a, ""b"""\t4\tnan\n'
+        "skipped\tNA\tNA\n"
+        " #2 \t2\t1\n"
+        "NA\t1\t2\n",
+        encoding="utf-8",
+    )
+    result = _run_cli(
+        entry,
+        "rank-order",
+        str(path),
+        "--data-format=tsv",
+        "--header",
+        "--feature-names",
+        "--output",
+        str(tmp_path / "run-"),
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == result.stderr == ""
+    with (tmp_path / "run-ordered-1.csv").open(
+        encoding="utf-8", newline=""
+    ) as stream:
+        header, *rows = csv.reader(stream)
+    assert header == ["feature", "n_na", "median_rank", "NA", "α\t1"]
+    assert [row[0] for row in rows] == ['a, "b"', " #2 ", "NA", "01"]
+    assert rows[1][3:] == ["1.0", "2.0"]
+
+
+@pytest.mark.parametrize(
+    "option, contents, sample, feature",
+    [
+        ("--header", "sample\n42\n", "sample", "0"),
+        ("--feature-names", "gene,42\n", "0", "gene"),
+    ],
+)
+def test_one_labeled_axis(
+    tmp_path, capsys, option, contents, sample, feature
+) -> None:
+    """Use original positions for the unnamed axis of a one-cell matrix."""
+    path = tmp_path / "data.csv"
+    path.write_text(contents, encoding="utf-8")
+    cli.main(["rank-order", str(path), option])
+    _, header, row = csv.reader(capsys.readouterr().out.splitlines())
+    assert header[3:] == [sample]
+    assert row[0] == feature
+    assert row[3:] == ["42.0"]
+
+
+def test_named_samples_with_classes(tmp_path, capsys) -> None:
+    """Match class assignments to input columns even with a feature column."""
+    path = tmp_path / "data.csv"
+    path.write_text(
+        ",d,c,b,a\nx,1,0,8,7\nx,2,3,2,3\ny,3,4,3,4\n", encoding="utf-8"
+    )
+    classes = tmp_path / "classes.csv"
+    classes.write_text("wt,snf2,wt,snf2\n", encoding="utf-8")
+    cli.main(
+        [
+            "left-censor",
+            str(path),
+            "--header",
+            "--feature-names",
+            "--samples",
+            str(classes),
+        ]
+    )
+    data = np.array([[1, 0, 8, 7], [2, 3, 2, 3], [3, 4, 3, 4]], dtype=float)
+    expected = icikt.test_left_censorship(
+        data, sample_classes=np.array(["wt", "snf2"] * 2)
+    )
+    assert capsys.readouterr() == (f"{expected}\n", "")
+
+
+@pytest.mark.parametrize(
+    "contents, expected",
+    [
+        ("feature\nx", "sample column in row 1"),
+        (",a,b\n", "at least one matrix row"),
+        (",a, \nx,1,2", "Empty sample name at row 1, column 3"),
+        (",a,b,a\nx,1,2,3", "row 1, column 4. First seen in column 2"),
+        (",a,b\n ,1,2", "Empty feature name at row 2, column 1"),
+        (",a,b\nx,1", "3 columns in row 2, got 2"),
+        (",a,b\nx,1,2\ny,2,bad", "row 3, column 3, got 'bad'"),
+        (",a,b\nx,1,2", "Unknown --include sample '0' in row 1"),
+    ],
+)
+def test_matrix_label_errors(tmp_path, capsys, contents, expected) -> None:
+    """Report file coordinates including the header and feature column."""
+    path = tmp_path / "labels.csv"
+    path.write_text(contents, encoding="utf-8")
+    stderr = _main_error(
+        capsys,
+        "pairwise-completeness",
+        str(path),
+        "--header",
+        "--feature-names",
+        "--include=0",
+        "--output",
+        str(tmp_path / "run-"),
+    )
+    assert str(path) in stderr
+    assert expected in stderr
+    assert not list(tmp_path.glob("run-*"))
+
+
 def test_matrix_defaults(sample_csv: pathlib.Path) -> None:
     """Omitting CLI options must select the same analysis as a Python call."""
     parameters = inspect.signature(icikt.ici_kendalltau).parameters

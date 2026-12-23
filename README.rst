@@ -177,8 +177,9 @@ correlation matrix, including both directions of each pair.
 returns ``rows``, ``columns``, and ``cor``. It mirrors one-sided pairs
 by default. Pass ``is_square=False`` to keep the two axes independent.
 
-Run these analyses with ``icikt`` or ``python -m icikt`` on a headerless
-TSV file.
+Run these analyses with ``icikt`` or ``python -m icikt``. The examples
+use a headerless TSV file. Add ``--header`` for sample names in the
+first row and ``--feature-names`` for feature names in the first column.
 
 .. code:: bash
 

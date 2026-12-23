@@ -50,7 +50,7 @@ import lzma
 import math
 import pathlib
 import sys
-from typing import get_args, NoReturn, TextIO
+from typing import get_args, NoReturn, TextIO, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -64,6 +64,32 @@ _EXIT_STATUS = (
     "Exit status is 0 on success and 1 for usage, input, analysis, "
     "or output errors."
 )
+
+
+@dataclasses.dataclass(slots=True, eq=False)
+class _LabeledMatrix:
+    """Present the input buffer and both axes to the labeled table API."""
+
+    values: NDArray[np.float64]
+    sample_names: tuple[str, ...]
+    index: list[str] | range
+
+    @property
+    def columns(self) -> tuple[str, ...] | range:
+        """Fall back to zero-based sample positions without a header."""
+        return self.sample_names or range(self.shape[1])
+
+    @property
+    def shape(self) -> tuple[int, ...]:
+        """Return the dimensions of the numeric observations."""
+        return self.values.shape
+
+    def to_numpy(self) -> NDArray[np.float64]:
+        """Return the input buffer without copying the observations."""
+        return self.values
+
+
+_Matrix: TypeAlias = NDArray[np.float64] | _LabeledMatrix
 
 
 class _Parser(argparse.ArgumentParser):
@@ -80,13 +106,26 @@ def _add_input_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "data",
         metavar="FILE",
-        help="Headerless UTF-8 matrix of feature rows and sample columns.",
+        help="UTF-8 matrix of feature rows and sample columns.",
     )
     parser.add_argument(
         "--data-format",
         choices=("csv", "tsv"),
         default=_defaults.DATA_FORMAT,
         help="Input file format.",
+    )
+    parser.add_argument(
+        "--header",
+        action="store_true",
+        help="Read unique sample names from the first row.",
+    )
+    parser.add_argument(
+        "--feature-names",
+        action="store_true",
+        help=(
+            "Read feature names from the first column. With --header, "
+            "ignore the top-left field."
+        ),
     )
     parser.add_argument(
         "--na-value",
@@ -153,9 +192,10 @@ def _add_selection_argument(parser: argparse.ArgumentParser) -> None:
     """Allow comparisons involving a single sample column."""
     parser.add_argument(
         "--include",
-        metavar="INDEX",
+        metavar="SAMPLE",
         help=(
-            "Compare only pairs involving this zero-based column. "
+            "Compare only pairs involving this sample. With --header, "
+            "use an exact sample name. Otherwise use a zero-based index. "
             "Negative indices count from the end."
         ),
     )
@@ -357,9 +397,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _cmd_ici_kendalltau(
-    args: argparse.Namespace, data: NDArray[np.float64]
-) -> None:
+def _cmd_ici_kendalltau(args: argparse.Namespace, data: _Matrix) -> None:
     """Print a timing estimate or write the four correlation matrices."""
     result = icikt.ici_kendalltau(
         data,
@@ -388,10 +426,11 @@ def _cmd_ici_kendalltau(
     _write_matrices(args.output, matrices)
 
 
-def _cmd_correlate(args: argparse.Namespace, data: NDArray[np.float64]) -> None:
+def _cmd_correlate(args: argparse.Namespace, data: _Matrix) -> None:
     """Apply optional markers before the ordinary correlation test."""
     if args.replace:
-        data[_missing.missing_value_mask(data, args.replace)] = np.nan
+        values = data.values if isinstance(data, _LabeledMatrix) else data
+        values[_missing.missing_value_mask(values, args.replace)] = np.nan
 
     if args.method == "kendall":
         kendall = icikt.kt_fast(
@@ -423,9 +462,7 @@ def _cmd_correlate(args: argparse.Namespace, data: NDArray[np.float64]) -> None:
     _write_matrices(args.output, matrices)
 
 
-def _cmd_pairwise_completeness(
-    args: argparse.Namespace, data: NDArray[np.float64]
-) -> None:
+def _cmd_pairwise_completeness(args: argparse.Namespace, data: _Matrix) -> None:
     """Report missing counts, completeness fractions, and selected pairs."""
     result = icikt.pairwise_completeness(
         data, global_na=args.replace, include_only=args.include
@@ -472,23 +509,56 @@ def _delimited_rows(path: str, data_format: str) -> Iterator[list[str]]:
             ) from exc
 
 
+def _sample_names(row: list[str], offset: int) -> tuple[str, ...]:
+    """Validate exact sample names and report their original file columns."""
+    positions = {}
+    for j, name in enumerate(row[offset:], start=offset + 1):
+        if not name.strip():
+            raise ValueError(f"Empty sample name at row 1, column {j}.")
+        if name in positions:
+            raise ValueError(
+                f"Duplicate sample name {name!r} at row 1, column {j}. "
+                f"First seen in column {positions[name]}."
+            )
+        positions[name] = j
+    return tuple(positions)
+
+
 def _read_matrix(
-    path: str, data_format: str, na_values: list[str]
-) -> NDArray[np.float64]:
-    """Parse a rectangular matrix into one contiguous buffer of doubles."""
+    path: str,
+    data_format: str,
+    na_values: list[str],
+    *,
+    header: bool = False,
+    feature_names: bool = False,
+) -> _Matrix:
+    """Read optional axis labels separately from the numeric buffer."""
     missing = {"", *na_values}
     values = array.array("d")
+    samples: tuple[str, ...] = ()
+    features: list[str] = []
+    offset = int(feature_names)
     width = 0
     for i, row in enumerate(_delimited_rows(path, data_format), start=1):
         if not row:
             raise ValueError(f"Empty matrix row {i}.")
         if i == 1:
             width = len(row)
+            if width <= offset:
+                raise ValueError("Expected a sample column in row 1.")
+            if header:
+                samples = _sample_names(row, offset)
+                continue
         elif len(row) != width:
             raise ValueError(
                 f"Expected {width} columns in row {i}, got {len(row)}."
             )
-        for j, field in enumerate(row, start=1):
+        if feature_names:
+            name = row.pop(0)
+            if not name.strip():
+                raise ValueError(f"Empty feature name at row {i}, column 1.")
+            features.append(name)
+        for j, field in enumerate(row, start=offset + 1):
             token = field.strip()
             if token in missing:
                 values.append(math.nan)
@@ -507,9 +577,25 @@ def _read_matrix(
                     f"Overflow at row {i}, column {j}. Got {field!r}."
                 )
             values.append(number)
-    if not width:
-        raise ValueError("Expected at least one matrix row.")
-    return np.frombuffer(values, dtype=np.float64).reshape(-1, width)
+    if not values:
+        raise ValueError("Expected at least one matrix row of observations.")
+    data = np.frombuffer(values, dtype=np.float64).reshape(-1, width - offset)
+    if header or feature_names:
+        return _LabeledMatrix(
+            data, samples, features if feature_names else range(data.shape[0])
+        )
+    return data
+
+
+def _included_sample(data: _Matrix, value: str) -> str | int:
+    """Use literal header names or resolve a positional sample index."""
+    if isinstance(data, _LabeledMatrix) and data.sample_names:
+        if value not in data.sample_names:
+            raise ValueError(f"Unknown --include sample {value!r} in row 1.")
+        return value
+    return _validation.column_index(
+        value, data.shape[1], name="--include", parse_text=True
+    )
 
 
 def _sample_classes(
@@ -580,9 +666,7 @@ def _write_rank_table(
         )
 
 
-def _cmd_rank_order(
-    args: argparse.Namespace, data: NDArray[np.float64]
-) -> None:
+def _cmd_rank_order(args: argparse.Namespace, data: _Matrix) -> None:
     """Write a labeled table for each class in first-appearance order."""
     groups = icikt.rank_order_data(
         data,
@@ -614,9 +698,7 @@ def _cmd_rank_order(
         cleanup.pop_all()
 
 
-def _cmd_left_censor(
-    args: argparse.Namespace, data: NDArray[np.float64]
-) -> None:
+def _cmd_left_censor(args: argparse.Namespace, data: _Matrix) -> None:
     """Read optional sample classes and print the censoring test result."""
     result = icikt.test_left_censorship(
         data,
@@ -674,11 +756,15 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(str(exc))
 
     try:
-        data = _read_matrix(args.data, args.data_format, args.na_value)
+        data = _read_matrix(
+            args.data,
+            args.data_format,
+            args.na_value,
+            header=args.header,
+            feature_names=args.feature_names,
+        )
         if getattr(args, "include", None) is not None:
-            args.include = _validation.column_index(
-                args.include, data.shape[1], name="--include", parse_text=True
-            )
+            args.include = _included_sample(data, args.include)
         args.run(args, data)
     except Exception as exc:
         source = args.data

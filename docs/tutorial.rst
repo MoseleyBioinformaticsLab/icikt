@@ -16,10 +16,37 @@ If the ``icikt`` package is installed, it can be imported::
 Using the command line
 ----------------------
 
-Use ``icikt`` or ``python -m icikt`` with a headerless UTF-8 CSV or TSV
-file. Each row represents a feature and each column a sample. Run
+Use ``icikt`` or ``python -m icikt`` with a UTF-8 CSV or TSV file.
+Each row represents a feature and each column a sample. Run
 ``icikt --help`` to list commands or ``icikt ici-kendalltau --help``
 to see the options and defaults for a command.
+
+By default every field is a measurement. Add ``--header`` if the first
+row contains sample names and ``--feature-names`` if the first column
+contains feature names. Use either option alone or both together.
+With both, the top-left field is ignored and may be empty.
+
+.. code:: text
+
+    gene,01,1,control
+    geneA,4,3,NA
+    geneB,2,5,8
+    geneC,7,1,6
+
+For this file, compare sample ``01`` with each sample, including itself.
+
+.. code:: bash
+
+    icikt pairwise-completeness genes.csv --header --feature-names --include=01
+
+With ``--header``, ``--include`` matches an exact sample name. Without a
+header it takes a zero-based sample position, excluding the feature
+column. Negative positions count from the end. Correlation and
+completeness matrices contain numeric results in input sample order.
+
+Names must be nonblank and sample names must be unique. Leading zeros,
+case and spaces are significant. Missing markers apply only to
+measurements, so ``NA`` can be a name.
 
 Every row must have the same number of fields. Empty fields and
 ``NA`` read as NaN. Use ``--na-value`` once per additional token.
@@ -161,10 +188,11 @@ each class. Features missing throughout a class drop out of its table.
 
 ``rank-classes.csv`` maps each class to its table, starting with
 ``rank-ordered-1.csv`` for the first class in the input. The first three
-columns give the original feature position, missing count (``n_na``),
+columns identify the feature and give its missing count (``n_na``)
 and median rank. The remaining columns contain the observed values
-or ``nan``, with original sample positions as headers. Positions start
-at zero. A class with no observed values retains its header.
+or ``nan``. Feature identifiers and sample headers use the supplied
+names or the original zero-based positions for each unnamed axis.
+A class with no observed values retains its header.
 
 Choose a fresh prefix for each rank export. The command refuses to
 overwrite existing files. Omit ``--output`` to print each class label
