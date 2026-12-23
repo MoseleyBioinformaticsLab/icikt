@@ -1125,7 +1125,7 @@ def main(argv: list[str] | None = None) -> None:
         if getattr(args, "include", None) is not None:
             args.include = _included_sample(data, args.include)
         args.run(args, data)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         source = args.data
         if getattr(args, "samples", None) is not None:
             source += f" with --samples {args.samples}"
