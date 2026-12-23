@@ -154,8 +154,8 @@ def sample_batches(
 
     Yields:
         Independent two-row intp arrays of left and right sample indices.
-        Off-diagonal pairs follow upper triangle order, then self-pairs
-        follow sample order.
+        Off-diagonal pairs traverse the upper triangle row by row.
+        Self-comparisons follow in sample order.
 
     Raises:
         ValueError: If the batch limit is nonpositive or the requested
@@ -259,8 +259,8 @@ cdef object _wide_pairs(left, right, bint include_diagonal):
         include_diagonal: Whether self-comparisons are allowed.
 
     Returns:
-        Two rows of distinct indices in comparison order, or None
-        for a disallowed self-comparison.
+        A two-row array with one distinct unordered pair per column,
+        or None for a disallowed self-comparison.
 
     Raises:
         MemoryError: If sorting or gathering pairs exhausts memory.
@@ -666,12 +666,13 @@ def store_ici(
 
     Args:
         pairs: Two rows of sample indices in comparison order.
-        statistics: One tuple of tau, p-value, maximum tau and completeness
-            for each column of pairs.
+        statistics: One tuple of tau-b, p-value, upper bound on tau-b
+            and completeness per column of pairs.
         raw: Writable square matrix or long column for unscaled tau.
         pvalue: Matching output for the p-value of each comparison.
         tau_max: Matching output for the upper bound on tau.
-        completeness: Matching output for the fraction of complete features.
+        completeness: Fraction of retained features observed in both
+            samples, in the same layout.
         compared: Matching boolean output marking all computed pairs.
         maximum: Largest defined bound in earlier batches, initially NaN.
         offset: First destination row for a table. Ignored for matrices.
@@ -750,7 +751,8 @@ cdef class CorrelationOutput:
     Args:
         size: Number of input samples.
         length: Number of pairs in this batch.
-        coefficients: Float64 sample matrix or contiguous table slice.
+        coefficients: Square float64 matrix of sample correlations or
+            a contiguous slice of the coefficient column.
         pvalues: Matching float64 output for probabilities.
         counts: Matching native integer output for observation counts.
         compared: Optional boolean matrix marking selected pairs.
@@ -771,7 +773,7 @@ cdef class CorrelationOutput:
             length: Number of entries in each table slice.
             coefficients: Destination for coefficients.
             pvalues: Destination for probabilities.
-            counts: Destination for retained sample sizes.
+            counts: Destination for retained feature counts per sample pair.
             compared: Selection mask for a partial matrix, else None.
 
         Raises:
@@ -851,7 +853,8 @@ def scalar_batch(
     Args:
         first: First sample index of each comparison.
         second: Corresponding second sample indices.
-        coefficients: Float64 sample matrix or contiguous table slice.
+        coefficients: Square float64 matrix of sample correlations or
+            a contiguous slice of the coefficient column.
         pvalues: Matching float64 output for probabilities.
         counts: Matching native integer output for observation counts.
         size: Number of input samples.

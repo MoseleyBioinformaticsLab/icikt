@@ -154,10 +154,11 @@ def pairwise_completeness(
 ) -> _results.PairwiseCompletenessResult | _results.PairwiseCompletenessTable:
     """Count missing features and measure completeness for pairs of samples.
 
-    A feature counts as missing once if either or both samples match a
-    missing marker. Completeness is the fraction of all features unmarked
-    in both samples. A selected diagonal entry measures the fraction
-    unmarked in that sample. No correlations are computed.
+    For each selected pair, count each feature once if its value in
+    either or both samples matches a marker. Completeness is the number
+    of features unmarked in both samples divided by the total number of
+    features. On the diagonal this is the fraction unmarked in one
+    sample. With no features the count is zero and the fraction is NaN.
 
     With the default markers, completeness agrees with the global
     perspective of :func:`ici_kendalltau` wherever tau is defined. The
@@ -170,9 +171,10 @@ def pairwise_completeness(
             or labeled table, with features in rows and samples in columns.
             A table must have unique column labels. The input is unchanged.
         global_na: Missing markers, by default NaN, both signs of infinity,
-            and zero. Only marked entries count as missing. If NaN is
-            omitted, NaNs count as observed here even though Kendall
-            comparisons still treat them as missing.
+            and zero. Either infinity marks both signs. Only marked entries
+            count as missing. If NaN is omitted, NaNs count as observed
+            here even though ICI Kendall comparisons still treat them
+            as missing. An empty iterable leaves every entry unmarked.
         include_only: Select samples or explicit pairs as in
             :func:`ici_kendalltau` with ``diag_good=False``. By default,
             compare every pair including each sample with itself.
@@ -251,11 +253,13 @@ def pairwise_completeness(
 
 
 def as_float64(data: _validation.RealArray) -> NDArray[np.float64]:
-    """Return float64 values that keep every distinction between values.
+    """Convert to float64 while preserving order and ties for Kendall tests.
 
-    Floating-point values of at most double precision and integers of magnitude
-    at most ``2**53`` convert exactly. Larger integers and extended precision
-    values become dense ranks instead, which keeps their order. NaN stays NaN.
+    Convert directly for float16, float32, float64 and integer arrays
+    whose values all have magnitude at most ``2**53``. For wider floats
+    or an integer array outside that range, replace all non-NaN values
+    with zero-based dense ranks across the entire array. This preserves
+    comparisons but can change the spacing of values. NaN stays NaN.
 
     Args:
         data: Integer or floating-point array of any shape. It is unchanged.

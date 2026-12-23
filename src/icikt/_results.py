@@ -459,7 +459,8 @@ class PairwiseCompletenessResult:
 
     Attributes:
         samples: Column labels of a table or zero-based positions of an array.
-        missingness: Number of features marked missing in at least one sample.
+        missingness: Count of features marked in either or both samples
+            of the pair. Each feature counts at most once.
         completeness: Fraction of all features unmarked in both samples.
             NaN for selected pairs when the input has no features.
         compared: Boolean matrix that is true for each selected pair.
@@ -476,15 +477,17 @@ class PairwiseCompletenessTable:
     """Long-form results from :func:`pairwise_completeness`.
 
     Each selected pair appears once in input column order, with the
-    earlier sample first. Self-comparisons come last. Skipped pairs are
-    absent. Counts and fractions are one-dimensional arrays aligned
-    with ``s1`` and ``s2``.
+    earlier sample first. Pairs of distinct samples are sorted by first
+    column position, then second. Self-comparisons come last. Skipped
+    pairs are absent. Counts and fractions are one-dimensional arrays
+    aligned with ``s1`` and ``s2``.
 
     Attributes:
         samples: All column labels or zero-based positions in input order.
         s1: First sample identifier in each row.
         s2: Second sample identifier in each row.
-        missingness: Number of features marked missing in at least one sample.
+        missingness: Count of features marked in either or both samples
+            of the pair. Each feature counts at most once.
         completeness: Fraction of all features unmarked in both samples.
             NaN when the input has no features.
         compared: Boolean array, true for every row.

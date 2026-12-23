@@ -36,14 +36,15 @@
 #
 """Validate inputs and analysis options shared by the API and CLI.
 
-The checks run before any computation, and their messages name the argument and
-the rejected value. Functions that accept ``parse_text`` also read the text
-given on the command line, so both interfaces apply the same rules.
+The analysis functions use these checks for array shapes, dtypes, labels and
+option values. Functions with ``parse_text=True`` also convert command-line
+strings before applying the numeric or boolean checks.
 
 ``LabeledMatrix`` and ``LabeledVector`` describe the tables and vectors that the
-package accepts besides NumPy arrays. Any object with the right attributes
-works, so icikt supports pandas and polars data without importing them. The
-``Literal`` types list the choices for each option.
+package accepts besides NumPy arrays. Tables supply ``columns`` and vectors
+supply ``index``. Both must provide a ``to_numpy()`` method that returns an
+array of the required shape and dtype. These protocols let icikt accept
+labeled data without importing pandas or polars.
 """
 
 import collections
@@ -259,7 +260,8 @@ def sample_matrix(
         for an array.
 
     Raises:
-        TypeError: If the values are not numeric or have a rejected dtype.
+        TypeError: If the array dtype is unsupported or a column label is
+            unhashable.
         ValueError: If the values are not two-dimensional or a label is
             repeated.
     """

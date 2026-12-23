@@ -40,10 +40,11 @@
 into a ``PairSelection``. Users can name single samples, lists of samples or
 explicit pairs, by position for arrays and by label for tables.
 
-A ``PairSelection`` produces the pairs in batches without listing all of them
-first. It also draws random pairs for timing estimates, counts how often each
-sample is used, and labels the rows of long tables. The ``_pairs`` extension
-generates the indices.
+A ``PairSelection`` stores explicit pairs after removing duplicates. For a
+sample selection it generates pairs in batches on demand. It also draws
+random pairs for timing estimates, counts how often each sample is used,
+and labels the rows of long tables. The ``_pairs`` extension generates the
+indices.
 """
 
 from __future__ import annotations
@@ -111,7 +112,7 @@ def _pair_columns(table: NDArray[Any]) -> tuple[NDArray[Any], NDArray[Any]]:
         table: Array with one pair of samples per row.
 
     Returns:
-        The first and the second sample of each pair.
+        Two arrays containing the first and second columns, respectively.
 
     Raises:
         ValueError: If the array does not have two dimensions and two columns.
@@ -211,8 +212,10 @@ class PairSelection:
             limit: Maximum number of pairs per batch.
 
         Returns:
-            An iterator over two-row index arrays with one pair per column. The
-            smaller index comes first.
+            An iterator over two-row index arrays with one pair per column.
+            Pairs of distinct samples have the smaller index first and
+            are sorted by first index, then second. Self-comparisons
+            follow in sample order.
         """
         if self.explicit is None:
             return _extension.sample_batches(
@@ -227,9 +230,11 @@ class PairSelection:
     def sample(self, limit: int) -> NDArray[np.intp]:
         """Draw distinct pairs reproducibly without enumerating the triangle.
 
-        Put selected columns first. Each of those rows then contributes
-        every later column and optionally itself. Cumulative row lengths
-        locate sampled offsets in O(size) space even for all pairs.
+        For explicit pairs, draw column positions from the stored array.
+        For a sample selection, temporarily order the selected samples
+        first. Each selected sample contributes a pair with every later
+        sample and optionally itself. Cumulative counts locate the sampled
+        pairs in O(size) space. Return indices in the original numbering.
 
         Args:
             limit: Maximum number of pairs to draw.
@@ -274,8 +279,9 @@ class PairSelection:
     def uses(self) -> NDArray[np.intp]:
         """Count each sample's selected pairs, including its diagonal once.
 
-        Selected columns meet every other sample. Each unselected column
-        meets only the selected ones. Only explicit pairs require a scan.
+        For a sample selection, each listed sample pairs with every other
+        sample. An unlisted sample pairs only with listed ones. Only an
+        explicit pair selection requires scanning the pairs.
 
         Returns:
             The number of selected pairs for each sample.

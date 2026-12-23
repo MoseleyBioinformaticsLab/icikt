@@ -36,12 +36,12 @@
 #
 """Handle missing values, medians and censoring in sample matrices.
 
-``default_mask()`` and ``custom_mask()`` mark the missing entries for every
-analysis. ``complete_rows()`` and ``complete_pair()`` drop them for ordinary
-correlations, and ``MissingCounter`` counts them for pairwise completeness.
-``column_medians()`` and ``censor_counts()`` serve the left-censoring test, and
-the medians also order features by rank. None of these functions changes its
-input.
+``default_mask()`` and ``custom_mask()`` identify entries matching numeric
+markers. ``MissingCounter`` counts features marked in either sample of a pair.
+Ordinary correlations use NaN masks with ``complete_rows()`` for listwise
+deletion and ``complete_pair()`` for pairwise deletion. ``column_medians()``
+and ``censor_counts()`` serve the left-censoring test. Rank ordering also
+uses ``column_medians()`` to summarize feature ranks.
 """
 
 cimport cython
@@ -686,7 +686,8 @@ cdef class MissingCounter:
             IndexError: If a sample position is outside the mask.
 
         Notes:
-            Count a shared gap only once, including on the diagonal.
+            Count a feature marked in both samples only once, including
+            on the diagonal.
             With no features the count is zero and the fraction is NaN.
             The scan releases the GIL. Copying packed words into local
             variables supports unaligned rows and a final partial word.
