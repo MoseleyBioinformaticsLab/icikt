@@ -64,7 +64,7 @@ import math
 import pathlib
 import sys
 import types
-from typing import get_args, NoReturn, TextIO, TypeAlias
+from typing import Final, get_args, NoReturn, TextIO, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -84,7 +84,7 @@ except ImportError as exc:
     )
     raise ImportError(msg) from exc
 
-_EXIT_STATUS = (
+_EXIT_STATUS: Final = (
     "Exit status is 0 on success and 1 for usage, input, analysis, "
     "or output errors."
 )
@@ -133,6 +133,575 @@ class _LabeledMatrix:
 
 
 _Matrix: TypeAlias = NDArray[np.float64] | _LabeledMatrix
+
+
+def _delimited_rows(path: str, data_format: str) -> Iterator[list[str]]:
+    """Read quoted UTF-8 records from a plain or compressed file.
+
+    Args:
+        path: Input file. The suffixes ``.gz``, ``.bz2``, ``.xz`` and ``.lzma``
+            select decompression.
+        data_format: ``"csv"`` or ``"tsv"``.
+
+    Yields:
+        The fields of each record.
+
+    Raises:
+        OSError: If the file cannot be read.
+        ValueError: If a record is malformed or the text is not UTF-8.
+    """
+    opener = {
+        ".gz": gzip.open,
+        ".bz2": bz2.open,
+        ".xz": lzma.open,
+        ".lzma": lzma.open,
+    }.get(pathlib.Path(path).suffix, open)
+    delimiter = "\t" if data_format == "tsv" else ","
+    with opener(path, "rt", encoding="utf-8-sig", newline="") as stream:
+        reader = csv.reader(stream, delimiter=delimiter, strict=True)
+        try:
+            yield from reader
+        except csv.Error as exc:
+            raise ValueError(
+                f"Invalid {data_format.upper()} at line {reader.line_num}. "
+                f"{exc}"
+            ) from exc
+
+
+def _sample_names(row: list[str], offset: int) -> tuple[str, ...]:
+    """Validate exact sample names and report their original file columns.
+
+    Args:
+        row: Fields of the header row.
+        offset: Number of fields before the first sample.
+
+    Returns:
+        The sample names in column order.
+
+    Raises:
+        ValueError: If a name is empty or repeated.
+    """
+    positions = {}
+    for j, name in enumerate(row[offset:], start=offset + 1):
+        if not name.strip():
+            raise ValueError(f"Empty sample name at row 1, column {j}.")
+        if name in positions:
+            raise ValueError(
+                f"Duplicate sample name {name!r} at row 1, column {j}. "
+                f"First seen in column {positions[name]}."
+            )
+        positions[name] = j
+    return tuple(positions)
+
+
+def _read_matrix(
+    path: str,
+    data_format: str,
+    na_values: list[str],
+    *,
+    header: bool = False,
+    feature_names: bool = False,
+) -> _Matrix:
+    """Read optional axis labels separately from the numeric buffer.
+
+    Args:
+        path: Input file, optionally compressed.
+        data_format: ``"csv"`` or ``"tsv"``.
+        na_values: Fields to read as NaN, in addition to empty ones.
+        header: Whether the first row holds sample names.
+        feature_names: Whether the first column holds feature names.
+
+    Returns:
+        A float64 array with features in rows, wrapped with its labels if the
+        file contains any.
+
+    Raises:
+        OSError: If the file cannot be read.
+        ValueError: If the file is malformed or has no observations, rows differ
+            in length, a name is empty, a sample name is repeated, or a field is
+            not a number.
+    """
+    missing = {"", *na_values}
+    values = array.array("d")
+    samples: tuple[str, ...] = ()
+    features: list[str] = []
+    offset = int(feature_names)
+    width = 0
+    for i, row in enumerate(_delimited_rows(path, data_format), start=1):
+        if not row:
+            raise ValueError(f"Empty matrix row {i}.")
+        if i == 1:
+            width = len(row)
+            if width <= offset:
+                raise ValueError("Expected a sample column in row 1.")
+            if header:
+                samples = _sample_names(row, offset)
+                continue
+        elif len(row) != width:
+            raise ValueError(
+                f"Expected {width} columns in row {i}, got {len(row)}."
+            )
+        if feature_names:
+            name = row.pop(0)
+            if not name.strip():
+                raise ValueError(f"Empty feature name at row {i}, column 1.")
+            features.append(name)
+        _parser.append_fields(row, missing, values, i, offset + 1)
+    if not values:
+        raise ValueError("Expected at least one matrix row of observations.")
+    data = np.frombuffer(values, dtype=np.float64).reshape(-1, width - offset)
+    if header or feature_names:
+        return _LabeledMatrix(
+            data, samples, features if feature_names else range(data.shape[0])
+        )
+    return data
+
+
+def _included_sample(data: _Matrix, value: str) -> str | int:
+    """Use literal header names or resolve a positional sample index.
+
+    Args:
+        data: Input matrix, labeled if the file names its samples or features.
+        value: Text given to ``--include``.
+
+    Returns:
+        The sample name for input with a header, otherwise the column position.
+
+    Raises:
+        ValueError: If the name is unknown or the index is not an integer.
+        IndexError: If the index is out of bounds.
+    """
+    if isinstance(data, _LabeledMatrix) and data.sample_names:
+        if value not in data.sample_names:
+            raise ValueError(f"Unknown --include sample {value!r} in row 1.")
+        return value
+    return _validation.column_index(
+        value, data.shape[1], name="--include", parse_text=True
+    )
+
+
+def _sample_classes(
+    path: str | None, size: int, sample_type: str
+) -> NDArray[np.float64] | NDArray[np.str_] | None:
+    """Read a single class vector, inferring one type for the whole file.
+
+    Args:
+        path: CSV file with one row or one column of labels, or None.
+        size: Number of samples.
+        sample_type: ``"auto"``, ``"text"`` or ``"numeric"``.
+
+    Returns:
+        One label per sample, or None without a file.
+
+    Raises:
+        OSError: If the file cannot be read.
+        ValueError: If the file does not hold exactly one valid label per
+            sample.
+    """
+    if path is None:
+        return None
+    labels = []
+    numbers = []
+    for i, row in enumerate(_delimited_rows(path, "csv"), start=1):
+        if i == 2 and len(labels) > 1:
+            raise ValueError("Unexpected row 2 after a row of class labels.")
+        if i > 1 and len(row) > 1:
+            raise ValueError(
+                f"Unexpected column 2 in row {i}. Use one row or one column."
+            )
+        for j, label in enumerate(row or [""], start=1):
+            if len(labels) == size:
+                raise ValueError(
+                    f"Extra label at row {i}, column {j}. Expected {size}."
+                )
+            if not label.strip():
+                raise ValueError(f"Empty class label at row {i}, column {j}.")
+            labels.append(label)
+            if sample_type == "text":
+                continue
+            try:
+                number = float(label)
+            except ValueError as exc:
+                if sample_type == "numeric":
+                    raise ValueError(
+                        f"Expected a numeric class at row {i}, column {j}, "
+                        f"got {label!r}."
+                    ) from exc
+                continue
+            if math.isnan(number):
+                raise ValueError(f"Missing class label at row {i}, column {j}.")
+            numbers.append(number)
+
+    if len(labels) < size:
+        raise ValueError(
+            f"Expected {size} class labels, got {len(labels)}. "
+            f"Missing label for sample column {len(labels) + 1}."
+        )
+    if len(numbers) == len(labels):
+        return np.asarray(numbers, dtype=np.float64)
+    return np.asarray(labels, dtype=np.str_)
+
+
+def _utf8_stdout() -> TextIO | codecs.StreamWriter:
+    """Encode redirected results as UTF-8 without changing sys.stdout.
+
+    Returns:
+        A UTF-8 writer for redirected output, or ``sys.stdout`` itself for a
+        terminal or a replaced stream.
+    """
+    if sys.stdout is sys.__stdout__ and not sys.stdout.isatty():
+        return codecs.getwriter("utf-8")(sys.stdout.buffer)
+    return sys.stdout
+
+
+@contextlib.contextmanager
+def _new_csv(
+    path: pathlib.Path, cleanup: contextlib.ExitStack
+) -> Iterator[TextIO]:
+    """Reserve a new output and remove it if any part of the export fails.
+
+    Args:
+        path: File to create.
+        cleanup: Stack that removes the file unless the caller discards it.
+
+    Yields:
+        A UTF-8 text stream that keeps line endings unchanged.
+
+    Raises:
+        OSError: If the file exists or cannot be created.
+        RuntimeError: If writing to the file fails.
+    """
+    try:
+        with path.open("x", encoding="utf-8", newline="") as stream:
+            cleanup.callback(path.unlink, missing_ok=True)
+            yield stream
+    except OSError as exc:
+        if exc.filename is not None:
+            raise
+        raise RuntimeError(f"Could not write {path}. {exc}") from exc
+
+
+def _csv_labels(labels: Iterable[Hashable]) -> list[str]:
+    """Quote each label as a leading CSV field with its delimiter.
+
+    Args:
+        labels: Sample labels.
+
+    Returns:
+        One quoted field per label, followed by a comma.
+    """
+    rows: list[str] = []
+    writer = csv.writer(types.SimpleNamespace(write=rows.append))
+    writer.writerows((label, "") for label in labels)
+    return [row.removesuffix("\r\n") for row in rows]
+
+
+def _write_rows(
+    stream: TextIO | codecs.StreamWriter,
+    labels: Iterable[str],
+    columns: list[NDArray[np.generic]],
+    end: str,
+) -> None:
+    """Format rows in bounded batches, keeping all digits of statistics.
+
+    Args:
+        stream: Destination for the text.
+        labels: Text at the start of each row, including its delimiter.
+        columns: One-dimensional arrays of equal length, one per output column.
+        end: Line ending.
+    """
+    labels = iter(labels)
+    step = max(1, _defaults.OUTPUT_BATCH_FIELDS // len(columns))
+    for start in range(0, len(columns[0]), step):
+        batch = list(itertools.islice(labels, step))
+        stream.write(_formatter.format_rows(batch, columns, start, end))
+
+
+def _write_matrices(
+    prefix: str | None,
+    matrices: Mapping[str, NDArray[np.generic]],
+    samples: tuple[Hashable, ...] | None,
+) -> None:
+    """Print matrices or save one CSV per statistic, naming both axes.
+
+    Args:
+        prefix: Start of each output path, or None to print the matrices.
+        matrices: Matrices by the end of their file name.
+        samples: Sample names for both axes, or None to write only the values.
+
+    Raises:
+        OSError: If a file exists or cannot be created.
+        RuntimeError: If writing a file fails.
+    """
+    if prefix is None:
+        sys.stdout.write("\n\n".join(map(str, matrices.values())) + "\n")
+        return
+
+    with contextlib.ExitStack() as cleanup:
+        for suffix, matrix in matrices.items():
+            columns = list(matrix.T)
+            with _new_csv(pathlib.Path(prefix + suffix), cleanup) as stream:
+                if samples is None:
+                    _write_rows(stream, [""] * len(matrix), columns, "\n")
+                    continue
+                csv.writer(stream).writerow(("", *samples))
+                _write_rows(stream, _csv_labels(samples), columns, "\r\n")
+        cleanup.pop_all()
+
+
+def _write_pairs(
+    prefix: str | None,
+    table: (
+        icikt.ICIKendallTauTable
+        | icikt.KendallTauTable
+        | icikt.CorrelationTestTable
+        | icikt.PairwiseCompletenessTable
+    ),
+) -> None:
+    """Stream sample labels and per-pair statistics to one CSV table.
+
+    Args:
+        prefix: Start of the output path, or None to print the table.
+        table: Result with one row per pair.
+
+    Raises:
+        OSError: If the file exists or cannot be created.
+        RuntimeError: If writing the file fails.
+    """
+    columns = {
+        field.name: getattr(table, field.name)
+        for field in dataclasses.fields(table)
+        if field.name not in ("samples", "s1", "s2", "keep", "run_time")
+    }
+    with contextlib.ExitStack() as cleanup:
+        output = (
+            contextlib.nullcontext(_utf8_stdout())
+            if prefix is None
+            else _new_csv(pathlib.Path(f"{prefix}pairs.csv"), cleanup)
+        )
+        with output as stream:
+            csv.writer(stream).writerow(("s1", "s2", *columns))
+            names = dict(
+                zip(table.samples, _csv_labels(table.samples), strict=True)
+            )
+            labels = (
+                names[first] + names[second]
+                for first, second in zip(table.s1, table.s2, strict=True)
+            )
+            _write_rows(stream, labels, list(columns.values()), "\r\n")
+        cleanup.pop_all()
+
+
+def _write_rank_table(
+    stream: TextIO | codecs.StreamWriter, group: icikt.RankOrderResult
+) -> None:
+    """Align input labels and feature statistics with the ordered values.
+
+    Args:
+        stream: Destination for the CSV text.
+        group: Ordered matrix of one class.
+    """
+    writer = csv.writer(stream)
+    samples = (group.samples[i] for i in group.column_order)
+    writer.writerow(("feature", "n_na", "median_rank", *samples))
+    for i, row in zip(group.row_order, group.ordered, strict=True):
+        writer.writerow(
+            (group.features[i], group.n_na[i], group.median_rank[i], *row)
+        )
+
+
+def _cmd_ici_kendalltau(args: argparse.Namespace, data: _Matrix) -> None:
+    """Report a timing estimate, a long table, or four matrices.
+
+    Args:
+        args: Validated arguments of the ``ici-kendalltau`` command.
+        data: Input matrix, labeled if the file names its samples or features.
+
+    Raises:
+        ValueError: If the exact test is requested and a compared pair has ties.
+        OSError: If an output file exists or cannot be created.
+        RuntimeError: If a worker exits unexpectedly or writing a file fails.
+    """
+    result = icikt.ici_kendalltau(
+        data,
+        global_na=args.replace,
+        perspective=args.mode,
+        scale_max=args.scale,
+        diag_good=args.diag,
+        include_only=args.include,
+        method=args.method,
+        alternative=args.alternative,
+        continuity=args.continuity,
+        workers=args.nprocess,
+        chunk_size=args.chunk,
+        return_matrix=not args.long,
+        check_timing=args.check_timing,
+    )
+    if isinstance(result, icikt.ICIKendallTauTiming):
+        sys.stdout.write(json.dumps(dataclasses.asdict(result)) + "\n")
+        return
+    if isinstance(result, icikt.ICIKendallTauTable):
+        _write_pairs(args.output, result)
+        return
+
+    matrices = {
+        "outArray.csv": result.cor,
+        "corrArray.csv": result.raw,
+        "pValArray.csv": result.pvalue,
+        "tMaxArray.csv": result.tau_max,
+    }
+    _write_matrices(
+        args.output, matrices, result.samples if args.header else None
+    )
+
+
+def _cmd_correlate(args: argparse.Namespace, data: _Matrix) -> None:
+    """Apply optional markers before the ordinary correlation test.
+
+    Args:
+        args: Validated arguments of the ``correlate`` command.
+        data: Input matrix, labeled if the file names its samples or features.
+            Entries that match a marker are replaced with NaN in place.
+
+    Raises:
+        OSError: If an output file exists or cannot be created.
+        RuntimeError: If writing a file fails.
+    """
+    if args.replace:
+        values = data.values if isinstance(data, _LabeledMatrix) else data
+        values[_missing.missing_value_mask(values, args.replace)] = np.nan
+
+    if args.method == "kendall":
+        kendall = icikt.kt_fast(
+            data,
+            use=args.use,
+            alternative=args.alternative,
+            continuity=args.continuity,
+            return_matrix=not args.long,
+        )
+        if isinstance(kendall, icikt.KendallTauTable):
+            _write_pairs(args.output, kendall)
+            return
+        samples = kendall.samples
+        matrices = {
+            "tau.csv": kendall.tau,
+            "pvalue.csv": kendall.pvalue,
+            "n_values.csv": kendall.n_values,
+        }
+    else:
+        result = icikt.cor_fast(
+            data,
+            method=args.method,
+            use=args.use,
+            alternative=args.alternative,
+            continuity=args.continuity,
+            include_only=args.include,
+            return_matrix=not args.long,
+        )
+        if isinstance(result, icikt.CorrelationTestTable):
+            _write_pairs(args.output, result)
+            return
+        samples = result.samples
+        matrices = {
+            "rho.csv": result.rho,
+            "pvalue.csv": result.pvalue,
+            "n_values.csv": result.n_values,
+            "compared.csv": result.compared,
+        }
+    _write_matrices(args.output, matrices, samples if args.header else None)
+
+
+def _cmd_pairwise_completeness(args: argparse.Namespace, data: _Matrix) -> None:
+    """Report missing counts, completeness fractions, and selected pairs.
+
+    Args:
+        args: Validated arguments of the ``pairwise-completeness`` command.
+        data: Input matrix, labeled if the file names its samples or features.
+
+    Raises:
+        OSError: If an output file exists or cannot be created.
+        RuntimeError: If writing a file fails.
+    """
+    result = icikt.pairwise_completeness(
+        data,
+        global_na=args.replace,
+        include_only=args.include,
+        return_matrix=not args.long,
+    )
+    if isinstance(result, icikt.PairwiseCompletenessTable):
+        _write_pairs(args.output, result)
+        return
+    _write_matrices(
+        args.output,
+        {
+            "missingness.csv": result.missingness,
+            "completeness.csv": result.completeness,
+            "compared.csv": result.compared,
+        },
+        result.samples if args.header else None,
+    )
+
+
+def _cmd_rank_order(args: argparse.Namespace, data: _Matrix) -> None:
+    """Write a labeled table for each class in first-appearance order.
+
+    Args:
+        args: Validated arguments of the ``rank-order`` command.
+        data: Input matrix, labeled if the file names its samples or features.
+
+    Raises:
+        ValueError: If the sample classes are invalid.
+        OSError: If the class file cannot be read, or an output file exists or
+            cannot be created.
+        RuntimeError: If writing a file fails.
+    """
+    groups = icikt.rank_order_data(
+        data,
+        global_na=args.replace,
+        sample_classes=_sample_classes(
+            args.samples, data.shape[1], args.sample_type
+        ),
+    )
+    if args.output is None:
+        output = _utf8_stdout()
+        writer = csv.writer(output)
+        for label, group in groups.items():
+            writer.writerow(("class", label))
+            _write_rank_table(output, group)
+        return
+
+    index = pathlib.Path(f"{args.output}classes.csv")
+    with contextlib.ExitStack() as cleanup:
+        with _new_csv(index, cleanup) as stream:
+            writer = csv.writer(stream)
+            writer.writerow(("class", "file"))
+            for number, (label, group) in enumerate(groups.items(), start=1):
+                path = pathlib.Path(f"{args.output}ordered-{number}.csv")
+                with _new_csv(path, cleanup) as table:
+                    _write_rank_table(table, group)
+                writer.writerow((label, path.name))
+        cleanup.pop_all()
+
+
+def _cmd_left_censor(args: argparse.Namespace, data: _Matrix) -> None:
+    """Read optional sample classes and print the censoring test result.
+
+    Args:
+        args: Validated arguments of the ``left-censor`` command.
+        data: Input matrix, labeled if the file names its samples or features.
+
+    Raises:
+        ValueError: If the sample classes are invalid.
+        OSError: If the class file cannot be read.
+    """
+    result = icikt.test_left_censorship(
+        data,
+        global_na=args.replace,
+        sample_classes=_sample_classes(
+            args.samples, data.shape[1], args.sample_type
+        ),
+    )
+    _utf8_stdout().write(f"{result}\n")
 
 
 class _Parser(argparse.ArgumentParser):
@@ -497,575 +1066,6 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_sample_classes(censor)
     censor.set_defaults(run=_cmd_left_censor)
     return parser
-
-
-def _cmd_ici_kendalltau(args: argparse.Namespace, data: _Matrix) -> None:
-    """Report a timing estimate, a long table, or four matrices.
-
-    Args:
-        args: Validated arguments of the ``ici-kendalltau`` command.
-        data: Input matrix, labeled if the file names its samples or features.
-
-    Raises:
-        ValueError: If the exact test is requested and a compared pair has ties.
-        OSError: If an output file exists or cannot be created.
-        RuntimeError: If a worker exits unexpectedly or writing a file fails.
-    """
-    result = icikt.ici_kendalltau(
-        data,
-        global_na=args.replace,
-        perspective=args.mode,
-        scale_max=args.scale,
-        diag_good=args.diag,
-        include_only=args.include,
-        method=args.method,
-        alternative=args.alternative,
-        continuity=args.continuity,
-        workers=args.nprocess,
-        chunk_size=args.chunk,
-        return_matrix=not args.long,
-        check_timing=args.check_timing,
-    )
-    if isinstance(result, icikt.ICIKendallTauTiming):
-        sys.stdout.write(json.dumps(dataclasses.asdict(result)) + "\n")
-        return
-    if isinstance(result, icikt.ICIKendallTauTable):
-        _write_pairs(args.output, result)
-        return
-
-    matrices = {
-        "outArray.csv": result.cor,
-        "corrArray.csv": result.raw,
-        "pValArray.csv": result.pvalue,
-        "tMaxArray.csv": result.tau_max,
-    }
-    _write_matrices(
-        args.output, matrices, result.samples if args.header else None
-    )
-
-
-def _cmd_correlate(args: argparse.Namespace, data: _Matrix) -> None:
-    """Apply optional markers before the ordinary correlation test.
-
-    Args:
-        args: Validated arguments of the ``correlate`` command.
-        data: Input matrix, labeled if the file names its samples or features.
-            Entries that match a marker are replaced with NaN in place.
-
-    Raises:
-        OSError: If an output file exists or cannot be created.
-        RuntimeError: If writing a file fails.
-    """
-    if args.replace:
-        values = data.values if isinstance(data, _LabeledMatrix) else data
-        values[_missing.missing_value_mask(values, args.replace)] = np.nan
-
-    if args.method == "kendall":
-        kendall = icikt.kt_fast(
-            data,
-            use=args.use,
-            alternative=args.alternative,
-            continuity=args.continuity,
-            return_matrix=not args.long,
-        )
-        if isinstance(kendall, icikt.KendallTauTable):
-            _write_pairs(args.output, kendall)
-            return
-        samples = kendall.samples
-        matrices = {
-            "tau.csv": kendall.tau,
-            "pvalue.csv": kendall.pvalue,
-            "n_values.csv": kendall.n_values,
-        }
-    else:
-        result = icikt.cor_fast(
-            data,
-            method=args.method,
-            use=args.use,
-            alternative=args.alternative,
-            continuity=args.continuity,
-            include_only=args.include,
-            return_matrix=not args.long,
-        )
-        if isinstance(result, icikt.CorrelationTestTable):
-            _write_pairs(args.output, result)
-            return
-        samples = result.samples
-        matrices = {
-            "rho.csv": result.rho,
-            "pvalue.csv": result.pvalue,
-            "n_values.csv": result.n_values,
-            "compared.csv": result.compared,
-        }
-    _write_matrices(args.output, matrices, samples if args.header else None)
-
-
-def _cmd_pairwise_completeness(args: argparse.Namespace, data: _Matrix) -> None:
-    """Report missing counts, completeness fractions, and selected pairs.
-
-    Args:
-        args: Validated arguments of the ``pairwise-completeness`` command.
-        data: Input matrix, labeled if the file names its samples or features.
-
-    Raises:
-        OSError: If an output file exists or cannot be created.
-        RuntimeError: If writing a file fails.
-    """
-    result = icikt.pairwise_completeness(
-        data,
-        global_na=args.replace,
-        include_only=args.include,
-        return_matrix=not args.long,
-    )
-    if isinstance(result, icikt.PairwiseCompletenessTable):
-        _write_pairs(args.output, result)
-        return
-    _write_matrices(
-        args.output,
-        {
-            "missingness.csv": result.missingness,
-            "completeness.csv": result.completeness,
-            "compared.csv": result.compared,
-        },
-        result.samples if args.header else None,
-    )
-
-
-@contextlib.contextmanager
-def _new_csv(
-    path: pathlib.Path, cleanup: contextlib.ExitStack
-) -> Iterator[TextIO]:
-    """Reserve a new output and remove it if any part of the export fails.
-
-    Args:
-        path: File to create.
-        cleanup: Stack that removes the file unless the caller discards it.
-
-    Yields:
-        A UTF-8 text stream that keeps line endings unchanged.
-
-    Raises:
-        OSError: If the file exists or cannot be created.
-        RuntimeError: If writing to the file fails.
-    """
-    try:
-        with path.open("x", encoding="utf-8", newline="") as stream:
-            cleanup.callback(path.unlink, missing_ok=True)
-            yield stream
-    except OSError as exc:
-        if exc.filename is not None:
-            raise
-        raise RuntimeError(f"Could not write {path}. {exc}") from exc
-
-
-def _csv_labels(labels: Iterable[Hashable]) -> list[str]:
-    """Quote each label as a leading CSV field with its delimiter.
-
-    Args:
-        labels: Sample labels.
-
-    Returns:
-        One quoted field per label, followed by a comma.
-    """
-    rows: list[str] = []
-    writer = csv.writer(types.SimpleNamespace(write=rows.append))
-    writer.writerows((label, "") for label in labels)
-    return [row.removesuffix("\r\n") for row in rows]
-
-
-def _write_rows(
-    stream: TextIO | codecs.StreamWriter,
-    labels: Iterable[str],
-    columns: list[NDArray[np.generic]],
-    end: str,
-) -> None:
-    """Format rows in bounded batches, keeping all digits of statistics.
-
-    Args:
-        stream: Destination for the text.
-        labels: Text at the start of each row, including its delimiter.
-        columns: One-dimensional arrays of equal length, one per output column.
-        end: Line ending.
-    """
-    labels = iter(labels)
-    step = max(1, _defaults.OUTPUT_BATCH_FIELDS // len(columns))
-    for start in range(0, len(columns[0]), step):
-        batch = list(itertools.islice(labels, step))
-        stream.write(_formatter.format_rows(batch, columns, start, end))
-
-
-def _write_matrices(
-    prefix: str | None,
-    matrices: Mapping[str, NDArray[np.generic]],
-    samples: tuple[Hashable, ...] | None,
-) -> None:
-    """Print matrices or save one CSV per statistic, naming both axes.
-
-    Args:
-        prefix: Start of each output path, or None to print the matrices.
-        matrices: Matrices by the end of their file name.
-        samples: Sample names for both axes, or None to write only the values.
-
-    Raises:
-        OSError: If a file exists or cannot be created.
-        RuntimeError: If writing a file fails.
-    """
-    if prefix is None:
-        sys.stdout.write("\n\n".join(map(str, matrices.values())) + "\n")
-        return
-
-    with contextlib.ExitStack() as cleanup:
-        for suffix, matrix in matrices.items():
-            columns = list(matrix.T)
-            with _new_csv(pathlib.Path(prefix + suffix), cleanup) as stream:
-                if samples is None:
-                    _write_rows(stream, [""] * len(matrix), columns, "\n")
-                    continue
-                csv.writer(stream).writerow(("", *samples))
-                _write_rows(stream, _csv_labels(samples), columns, "\r\n")
-        cleanup.pop_all()
-
-
-def _write_pairs(
-    prefix: str | None,
-    table: (
-        icikt.ICIKendallTauTable
-        | icikt.KendallTauTable
-        | icikt.CorrelationTestTable
-        | icikt.PairwiseCompletenessTable
-    ),
-) -> None:
-    """Stream sample labels and per-pair statistics to one CSV table.
-
-    Args:
-        prefix: Start of the output path, or None to print the table.
-        table: Result with one row per pair.
-
-    Raises:
-        OSError: If the file exists or cannot be created.
-        RuntimeError: If writing the file fails.
-    """
-    columns = {
-        field.name: getattr(table, field.name)
-        for field in dataclasses.fields(table)
-        if field.name not in ("samples", "s1", "s2", "keep", "run_time")
-    }
-    with contextlib.ExitStack() as cleanup:
-        output = (
-            contextlib.nullcontext(_utf8_stdout())
-            if prefix is None
-            else _new_csv(pathlib.Path(f"{prefix}pairs.csv"), cleanup)
-        )
-        with output as stream:
-            csv.writer(stream).writerow(("s1", "s2", *columns))
-            names = dict(
-                zip(table.samples, _csv_labels(table.samples), strict=True)
-            )
-            labels = (
-                names[first] + names[second]
-                for first, second in zip(table.s1, table.s2, strict=True)
-            )
-            _write_rows(stream, labels, list(columns.values()), "\r\n")
-        cleanup.pop_all()
-
-
-def _delimited_rows(path: str, data_format: str) -> Iterator[list[str]]:
-    """Read quoted UTF-8 records from a plain or compressed file.
-
-    Args:
-        path: Input file. The suffixes ``.gz``, ``.bz2``, ``.xz`` and ``.lzma``
-            select decompression.
-        data_format: ``"csv"`` or ``"tsv"``.
-
-    Yields:
-        The fields of each record.
-
-    Raises:
-        OSError: If the file cannot be read.
-        ValueError: If a record is malformed or the text is not UTF-8.
-    """
-    opener = {
-        ".gz": gzip.open,
-        ".bz2": bz2.open,
-        ".xz": lzma.open,
-        ".lzma": lzma.open,
-    }.get(pathlib.Path(path).suffix, open)
-    delimiter = "\t" if data_format == "tsv" else ","
-    with opener(path, "rt", encoding="utf-8-sig", newline="") as stream:
-        reader = csv.reader(stream, delimiter=delimiter, strict=True)
-        try:
-            yield from reader
-        except csv.Error as exc:
-            raise ValueError(
-                f"Invalid {data_format.upper()} at line {reader.line_num}. "
-                f"{exc}"
-            ) from exc
-
-
-def _sample_names(row: list[str], offset: int) -> tuple[str, ...]:
-    """Validate exact sample names and report their original file columns.
-
-    Args:
-        row: Fields of the header row.
-        offset: Number of fields before the first sample.
-
-    Returns:
-        The sample names in column order.
-
-    Raises:
-        ValueError: If a name is empty or repeated.
-    """
-    positions = {}
-    for j, name in enumerate(row[offset:], start=offset + 1):
-        if not name.strip():
-            raise ValueError(f"Empty sample name at row 1, column {j}.")
-        if name in positions:
-            raise ValueError(
-                f"Duplicate sample name {name!r} at row 1, column {j}. "
-                f"First seen in column {positions[name]}."
-            )
-        positions[name] = j
-    return tuple(positions)
-
-
-def _read_matrix(
-    path: str,
-    data_format: str,
-    na_values: list[str],
-    *,
-    header: bool = False,
-    feature_names: bool = False,
-) -> _Matrix:
-    """Read optional axis labels separately from the numeric buffer.
-
-    Args:
-        path: Input file, optionally compressed.
-        data_format: ``"csv"`` or ``"tsv"``.
-        na_values: Fields to read as NaN, in addition to empty ones.
-        header: Whether the first row holds sample names.
-        feature_names: Whether the first column holds feature names.
-
-    Returns:
-        A float64 array with features in rows, wrapped with its labels if the
-        file contains any.
-
-    Raises:
-        OSError: If the file cannot be read.
-        ValueError: If the file is malformed or has no observations, rows differ
-            in length, a name is empty, a sample name is repeated, or a field is
-            not a number.
-    """
-    missing = {"", *na_values}
-    values = array.array("d")
-    samples: tuple[str, ...] = ()
-    features: list[str] = []
-    offset = int(feature_names)
-    width = 0
-    for i, row in enumerate(_delimited_rows(path, data_format), start=1):
-        if not row:
-            raise ValueError(f"Empty matrix row {i}.")
-        if i == 1:
-            width = len(row)
-            if width <= offset:
-                raise ValueError("Expected a sample column in row 1.")
-            if header:
-                samples = _sample_names(row, offset)
-                continue
-        elif len(row) != width:
-            raise ValueError(
-                f"Expected {width} columns in row {i}, got {len(row)}."
-            )
-        if feature_names:
-            name = row.pop(0)
-            if not name.strip():
-                raise ValueError(f"Empty feature name at row {i}, column 1.")
-            features.append(name)
-        _parser.append_fields(row, missing, values, i, offset + 1)
-    if not values:
-        raise ValueError("Expected at least one matrix row of observations.")
-    data = np.frombuffer(values, dtype=np.float64).reshape(-1, width - offset)
-    if header or feature_names:
-        return _LabeledMatrix(
-            data, samples, features if feature_names else range(data.shape[0])
-        )
-    return data
-
-
-def _included_sample(data: _Matrix, value: str) -> str | int:
-    """Use literal header names or resolve a positional sample index.
-
-    Args:
-        data: Input matrix, labeled if the file names its samples or features.
-        value: Text given to ``--include``.
-
-    Returns:
-        The sample name for input with a header, otherwise the column position.
-
-    Raises:
-        ValueError: If the name is unknown or the index is not an integer.
-        IndexError: If the index is out of bounds.
-    """
-    if isinstance(data, _LabeledMatrix) and data.sample_names:
-        if value not in data.sample_names:
-            raise ValueError(f"Unknown --include sample {value!r} in row 1.")
-        return value
-    return _validation.column_index(
-        value, data.shape[1], name="--include", parse_text=True
-    )
-
-
-def _sample_classes(
-    path: str | None, size: int, sample_type: str
-) -> NDArray[np.float64] | NDArray[np.str_] | None:
-    """Read a single class vector, inferring one type for the whole file.
-
-    Args:
-        path: CSV file with one row or one column of labels, or None.
-        size: Number of samples.
-        sample_type: ``"auto"``, ``"text"`` or ``"numeric"``.
-
-    Returns:
-        One label per sample, or None without a file.
-
-    Raises:
-        OSError: If the file cannot be read.
-        ValueError: If the file does not hold exactly one valid label per
-            sample.
-    """
-    if path is None:
-        return None
-    labels = []
-    numbers = []
-    for i, row in enumerate(_delimited_rows(path, "csv"), start=1):
-        if i == 2 and len(labels) > 1:
-            raise ValueError("Unexpected row 2 after a row of class labels.")
-        if i > 1 and len(row) > 1:
-            raise ValueError(
-                f"Unexpected column 2 in row {i}. Use one row or one column."
-            )
-        for j, label in enumerate(row or [""], start=1):
-            if len(labels) == size:
-                raise ValueError(
-                    f"Extra label at row {i}, column {j}. Expected {size}."
-                )
-            if not label.strip():
-                raise ValueError(f"Empty class label at row {i}, column {j}.")
-            labels.append(label)
-            if sample_type == "text":
-                continue
-            try:
-                number = float(label)
-            except ValueError as exc:
-                if sample_type == "numeric":
-                    raise ValueError(
-                        f"Expected a numeric class at row {i}, column {j}, "
-                        f"got {label!r}."
-                    ) from exc
-                continue
-            if math.isnan(number):
-                raise ValueError(f"Missing class label at row {i}, column {j}.")
-            numbers.append(number)
-
-    if len(labels) < size:
-        raise ValueError(
-            f"Expected {size} class labels, got {len(labels)}. "
-            f"Missing label for sample column {len(labels) + 1}."
-        )
-    if len(numbers) == len(labels):
-        return np.asarray(numbers, dtype=np.float64)
-    return np.asarray(labels, dtype=np.str_)
-
-
-def _utf8_stdout() -> TextIO | codecs.StreamWriter:
-    """Encode redirected results as UTF-8 without changing sys.stdout.
-
-    Returns:
-        A UTF-8 writer for redirected output, or ``sys.stdout`` itself for a
-        terminal or a replaced stream.
-    """
-    if sys.stdout is sys.__stdout__ and not sys.stdout.isatty():
-        return codecs.getwriter("utf-8")(sys.stdout.buffer)
-    return sys.stdout
-
-
-def _write_rank_table(
-    stream: TextIO | codecs.StreamWriter, group: icikt.RankOrderResult
-) -> None:
-    """Align input labels and feature statistics with the ordered values.
-
-    Args:
-        stream: Destination for the CSV text.
-        group: Ordered matrix of one class.
-    """
-    writer = csv.writer(stream)
-    samples = (group.samples[i] for i in group.column_order)
-    writer.writerow(("feature", "n_na", "median_rank", *samples))
-    for i, row in zip(group.row_order, group.ordered, strict=True):
-        writer.writerow(
-            (group.features[i], group.n_na[i], group.median_rank[i], *row)
-        )
-
-
-def _cmd_rank_order(args: argparse.Namespace, data: _Matrix) -> None:
-    """Write a labeled table for each class in first-appearance order.
-
-    Args:
-        args: Validated arguments of the ``rank-order`` command.
-        data: Input matrix, labeled if the file names its samples or features.
-
-    Raises:
-        ValueError: If the sample classes are invalid.
-        OSError: If the class file cannot be read, or an output file exists or
-            cannot be created.
-        RuntimeError: If writing a file fails.
-    """
-    groups = icikt.rank_order_data(
-        data,
-        global_na=args.replace,
-        sample_classes=_sample_classes(
-            args.samples, data.shape[1], args.sample_type
-        ),
-    )
-    if args.output is None:
-        output = _utf8_stdout()
-        writer = csv.writer(output)
-        for label, group in groups.items():
-            writer.writerow(("class", label))
-            _write_rank_table(output, group)
-        return
-
-    index = pathlib.Path(f"{args.output}classes.csv")
-    with contextlib.ExitStack() as cleanup:
-        with _new_csv(index, cleanup) as stream:
-            writer = csv.writer(stream)
-            writer.writerow(("class", "file"))
-            for number, (label, group) in enumerate(groups.items(), start=1):
-                path = pathlib.Path(f"{args.output}ordered-{number}.csv")
-                with _new_csv(path, cleanup) as table:
-                    _write_rank_table(table, group)
-                writer.writerow((label, path.name))
-        cleanup.pop_all()
-
-
-def _cmd_left_censor(args: argparse.Namespace, data: _Matrix) -> None:
-    """Read optional sample classes and print the censoring test result.
-
-    Args:
-        args: Validated arguments of the ``left-censor`` command.
-        data: Input matrix, labeled if the file names its samples or features.
-
-    Raises:
-        ValueError: If the sample classes are invalid.
-        OSError: If the class file cannot be read.
-    """
-    result = icikt.test_left_censorship(
-        data,
-        global_na=args.replace,
-        sample_classes=_sample_classes(
-            args.samples, data.shape[1], args.sample_type
-        ),
-    )
-    _utf8_stdout().write(f"{result}\n")
 
 
 def main(argv: list[str] | None = None) -> None:
