@@ -89,7 +89,7 @@ def prepare_batch(
     return functools.partial(
         _moments.spearman_batch,
         columns,
-        cache=rank_cache(columns, pairs, missing),
+        cache=_rank_cache(columns, pairs, missing),
         missing=missing,
         alternative=alternative,
         continuity=continuity,
@@ -99,7 +99,7 @@ def prepare_batch(
     )
 
 
-def rank_cache(
+def _rank_cache(
     columns: _Vector | tuple[_Vector, _Vector],
     pairs: _selection.PairSelection,
     missing: NDArray[np.bool_] | None,

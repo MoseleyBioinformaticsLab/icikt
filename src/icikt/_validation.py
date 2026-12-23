@@ -180,7 +180,7 @@ def sample_vectors(
     """
     x_values = x.to_numpy() if _is_labeled_vector(x) else x
     y_values = y.to_numpy() if _is_labeled_vector(y) else y
-    validate_vectors(x_values, y_values)
+    _validate_vectors(x_values, y_values)
     if (
         _is_labeled_vector(x)
         and _is_labeled_vector(y)
@@ -213,12 +213,12 @@ def sample_matrix(
             repeated.
     """
     if not isinstance(data, LabeledMatrix):
-        validate_matrix(data, floating_only=floating_only)
+        _validate_matrix(data, floating_only=floating_only)
         return data, None
 
     labels = tuple(data.columns)
     values = data.to_numpy()
-    validate_matrix(values, floating_only=floating_only)
+    _validate_matrix(values, floating_only=floating_only)
     repeated = [
         label
         for label, count in collections.Counter(labels).items()
@@ -232,7 +232,7 @@ def sample_matrix(
     return values, labels
 
 
-def validate_vectors(x: NDArray[Any], y: NDArray[Any]) -> None:
+def _validate_vectors(x: NDArray[Any], y: NDArray[Any]) -> None:
     """Require one real value per feature in each aligned sample.
 
     Args:
@@ -257,7 +257,9 @@ def validate_vectors(x: NDArray[Any], y: NDArray[Any]) -> None:
         )
 
 
-def validate_matrix(data: NDArray[Any], *, floating_only: bool = False) -> None:
+def _validate_matrix(
+    data: NDArray[Any], *, floating_only: bool = False
+) -> None:
     """Require a numeric matrix with features in rows and samples in columns.
 
     Args:
@@ -534,7 +536,7 @@ def boolean_option(
     raise TypeError(f"{name} must be a boolean, got {type(value).__name__}")
 
 
-def positive_count(value: SupportsIndex, *, name: str) -> int:
+def _positive_count(value: SupportsIndex, *, name: str) -> int:
     """Accept integer counts without rounding or treating booleans as counts.
 
     Args:
@@ -583,7 +585,7 @@ def count_or_keyword(
         ValueError: If the count is less than one or the text is not accepted.
     """
     if not isinstance(value, str):
-        return positive_count(value, name=name)
+        return _positive_count(value, name=name)
     if value == keyword:
         return keyword
     message = (
@@ -595,4 +597,4 @@ def count_or_keyword(
         count = int(value)
     except ValueError as exc:
         raise ValueError(message) from exc
-    return positive_count(count, name=name)
+    return _positive_count(count, name=name)
