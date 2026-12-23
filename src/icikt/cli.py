@@ -40,7 +40,7 @@ import argparse
 import array
 import bz2
 import codecs
-from collections.abc import Iterator, Mapping
+from collections.abc import Hashable, Iterator, Mapping
 import contextlib
 import csv
 import dataclasses
@@ -117,7 +117,10 @@ def _add_input_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--header",
         action="store_true",
-        help="Read unique sample names from the first row.",
+        help=(
+            "Read unique sample names from the first row. Square CSV "
+            "matrices use these names on both axes."
+        ),
     )
     parser.add_argument(
         "--feature-names",
@@ -430,7 +433,9 @@ def _cmd_ici_kendalltau(args: argparse.Namespace, data: _Matrix) -> None:
         "pValArray.csv": result.pvalue,
         "tMaxArray.csv": result.tau_max,
     }
-    _write_matrices(args.output, matrices)
+    _write_matrices(
+        args.output, matrices, result.samples if args.header else None
+    )
 
 
 def _cmd_correlate(args: argparse.Namespace, data: _Matrix) -> None:
@@ -446,6 +451,7 @@ def _cmd_correlate(args: argparse.Namespace, data: _Matrix) -> None:
             alternative=args.alternative,
             continuity=args.continuity,
         )
+        samples = kendall.samples
         matrices = {
             "tau.csv": kendall.tau,
             "pvalue.csv": kendall.pvalue,
@@ -460,13 +466,14 @@ def _cmd_correlate(args: argparse.Namespace, data: _Matrix) -> None:
             continuity=args.continuity,
             include_only=args.include,
         )
+        samples = result.samples
         matrices = {
             "rho.csv": result.rho,
             "pvalue.csv": result.pvalue,
             "n_values.csv": result.n_values,
             "compared.csv": result.compared,
         }
-    _write_matrices(args.output, matrices)
+    _write_matrices(args.output, matrices, samples if args.header else None)
 
 
 def _cmd_pairwise_completeness(args: argparse.Namespace, data: _Matrix) -> None:
@@ -481,6 +488,7 @@ def _cmd_pairwise_completeness(args: argparse.Namespace, data: _Matrix) -> None:
             "completeness.csv": result.completeness,
             "compared.csv": result.compared,
         },
+        result.samples if args.header else None,
     )
 
 
@@ -500,9 +508,11 @@ def _new_csv(
 
 
 def _write_matrices(
-    prefix: str | None, matrices: Mapping[str, NDArray[np.generic]]
+    prefix: str | None,
+    matrices: Mapping[str, NDArray[np.generic]],
+    samples: tuple[Hashable, ...] | None,
 ) -> None:
-    """Print matrices in order or save each statistic to its own CSV file."""
+    """Print matrices or save one CSV per statistic, naming both axes."""
     if prefix is None:
         sys.stdout.write("\n\n".join(map(str, matrices.values())) + "\n")
         return
@@ -511,7 +521,13 @@ def _write_matrices(
         for suffix, matrix in matrices.items():
             fmt = "%.18e" if matrix.dtype.kind == "f" else "%d"
             with _new_csv(pathlib.Path(prefix + suffix), cleanup) as stream:
-                np.savetxt(stream, matrix, delimiter=",", fmt=fmt)
+                if samples is None:
+                    np.savetxt(stream, matrix, delimiter=",", fmt=fmt)
+                    continue
+                writer = csv.writer(stream)
+                writer.writerow(("", *samples))
+                for name, row in zip(samples, matrix, strict=True):
+                    writer.writerow((name, *(fmt % x for x in row.tolist())))
         cleanup.pop_all()
 
 

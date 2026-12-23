@@ -667,6 +667,15 @@ Added
   completeness. With a compressed TSV of ``yeast_missing``, both
   launchers reproduced the censoring result and every retained gene
   name, sample name, feature statistic and ordered value in both classes.
+- With ``--header``, ``ici-kendalltau``, ``correlate`` and
+  ``pairwise-completeness`` now save sample names in the first row and
+  column of each CSV matrix, with an empty top-left field. Names keep
+  their input order and text, including leading zeros, commas, quotes
+  and line breaks. Filenames, numeric precision and ``nan`` for undefined
+  values are unchanged. Printed matrices and exports without ``--header``
+  remain unlabeled. To read a named matrix back into icikt, pass
+  ``--header --feature-names``. Tested that each named matrix contains
+  the same numeric fields as its headerless counterpart.
 
 Changed
 ~~~~~~~

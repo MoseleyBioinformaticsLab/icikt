@@ -41,8 +41,20 @@ For this file, compare sample ``01`` with each sample, including itself.
 
 With ``--header``, ``--include`` matches an exact sample name. Without a
 header it takes a zero-based sample position, excluding the feature
-column. Negative positions count from the end. Correlation and
-completeness matrices contain numeric results in input sample order.
+column. Negative positions count from the end.
+
+With ``--header``, correlation and completeness matrices saved with
+``--output`` have sample names in the first row and first column, in
+input order. The top-left field is empty. Without a header, the files
+contain only numbers. When loading a named matrix with pandas, copy
+the column names to the rows to preserve names such as ``01`` and ``NA``.
+
+.. code:: python
+
+    import pandas as pd
+
+    rho = pd.read_csv("run-rho.csv", index_col=0)
+    rho.index = rho.columns
 
 Names must be nonblank and sample names must be unique. Leading zeros,
 case and spaces are significant. Missing markers apply only to

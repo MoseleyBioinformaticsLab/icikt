@@ -1205,6 +1205,7 @@ def test_worker_failure(tmp_path, capsys) -> None:
         ("correlate", [], "pvalue.csv"),
         ("correlate", ["--method=kendall"], "n_values.csv"),
         ("pairwise-completeness", [], "compared.csv"),
+        ("pairwise-completeness", ["--header"], "compared.csv"),
     ],
 )
 def test_matrix_output_collision(
@@ -1220,6 +1221,72 @@ def test_matrix_output_collision(
     assert filename in stderr
     assert data.read_bytes() == original
     assert list(tmp_path.iterdir()) == [data]
+
+
+@pytest.mark.parametrize(
+    "command, options",
+    [
+        ("ici-kendalltau", ["--include=2"]),
+        ("correlate", ["--include=2"]),
+        ("correlate", ["--method=kendall"]),
+        ("pairwise-completeness", ["--include=2"]),
+    ],
+    ids=["ici", "pearson", "kendall", "completeness"],
+)
+def test_labeled_matrices(tmp_path, command, options) -> None:
+    """Name both axes without changing the values of headerless exports."""
+    names = ["01", 'α, "β"', "2", "NA", "line\r\nbreak"]
+    rows = [[1, 4, 2, "", 7], [2, 3, 5, 1, 1], [3, 1, 4, 2, 5], [4, 2, 1, 3, 2]]
+    data = tmp_path / "data.csv"
+    exports = {}
+    for prefix, header, flags in (
+        ("plain-", [], []),
+        ("features-", [], ["--feature-names"]),
+        ("named-", [names], ["--header"]),
+        ("both-", [["", *names]], ["--header", "--feature-names"]),
+    ):
+        table = rows
+        if "--feature-names" in flags:
+            table = [[f"gene{i}", *row] for i, row in enumerate(rows)]
+        with data.open("w", encoding="utf-8", newline="") as stream:
+            csv.writer(stream).writerows([*header, *table])
+        output = str(tmp_path / prefix)
+        cli.main([command, str(data), *flags, *options, "--output", output])
+        exports[prefix] = {
+            path.name.removeprefix(prefix): path.read_bytes()
+            for path in tmp_path.glob(f"{prefix}*")
+        }
+
+    assert exports["features-"] == exports["plain-"]
+    assert exports["both-"] == exports["named-"]
+    assert exports["named-"].keys() == exports["plain-"].keys()
+    for name, plain in exports["plain-"].items():
+        with (tmp_path / f"named-{name}").open(
+            encoding="utf-8", newline=""
+        ) as stream:
+            header, *labeled = csv.reader(stream)
+        assert header == ["", *names]
+        assert [row[0] for row in labeled] == names
+        values = [line.split(",") for line in plain.decode().splitlines()]
+        assert [row[1:] for row in labeled] == values
+
+
+def test_labeled_matrix_input(entry, tmp_path) -> None:
+    """Read an exported matrix back with the same names on both axes."""
+    data = tmp_path / "data.csv"
+    data.write_text("b,01\n3,1\n1,2\n2,2\n", encoding="utf-8")
+    result = _run_cli(
+        entry, "correlate", str(data), "--header", "--output", f"{tmp_path}/"
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == result.stderr == ""
+    matrix = cli._read_matrix(
+        str(tmp_path / "rho.csv"), "csv", [], header=True, feature_names=True
+    )
+    assert matrix.sample_names == ("b", "01")
+    assert matrix.index == ["b", "01"]
+    expected = icikt.cor_fast(np.array([[3.0, 1], [1, 2], [2, 2]])).rho
+    np.testing.assert_array_equal(matrix.values, expected)
 
 
 def test_repeated_output(entry, tmp_path) -> None:
