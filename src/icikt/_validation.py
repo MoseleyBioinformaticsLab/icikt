@@ -68,7 +68,10 @@ Perspective: TypeAlias = Literal["global", "local"]
 Method: TypeAlias = Literal["auto", "asymptotic", "exact"]
 CorrelationMethod: TypeAlias = Literal["pearson", "spearman"]
 Alternative: TypeAlias = Literal["two-sided", "less", "greater"]
-Marker: TypeAlias = int | float | np.integer[Any] | np.floating[Any]
+Boolean: TypeAlias = bool | np.bool_
+Real: TypeAlias = np.integer[Any] | np.floating[Any]
+RealArray: TypeAlias = NDArray[Real]
+Marker: TypeAlias = int | float | Real
 Markers: TypeAlias = Iterable[Marker]
 
 _Keyword = TypeVar("_Keyword", bound=str)

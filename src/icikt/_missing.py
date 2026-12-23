@@ -47,7 +47,7 @@ sample of each selected pair. The ``_masking`` extension does the counting.
 
 from __future__ import annotations
 
-from typing import Any, Final, Literal, overload, TypeAlias
+from typing import Final, Literal, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -67,13 +67,11 @@ except ImportError as exc:
     )
     raise ImportError(msg) from exc
 
-_Real: TypeAlias = np.integer[Any] | np.floating[Any]
-
 _EXACT_INTEGER_LIMIT: Final = 2**53
 
 
 def missing_value_mask(
-    data: NDArray[_Real],
+    data: _validation.RealArray,
     markers: _validation.Markers = _defaults.MISSING_MARKERS,
     *,
     include_nan: bool = False,
@@ -109,7 +107,7 @@ def missing_value_mask(
 
 @overload
 def pairwise_completeness(
-    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    data_matrix: _validation.RealArray | _validation.LabeledMatrix,
     *,
     global_na: _validation.Markers = ...,
     include_only: (
@@ -121,7 +119,7 @@ def pairwise_completeness(
 
 @overload
 def pairwise_completeness(
-    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    data_matrix: _validation.RealArray | _validation.LabeledMatrix,
     *,
     global_na: _validation.Markers = ...,
     include_only: (
@@ -133,26 +131,26 @@ def pairwise_completeness(
 
 @overload
 def pairwise_completeness(
-    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    data_matrix: _validation.RealArray | _validation.LabeledMatrix,
     *,
     global_na: _validation.Markers = ...,
     include_only: (
         _selection.ColumnSelection | _selection.LabelSelection | None
     ) = ...,
-    return_matrix: bool | np.bool_,
+    return_matrix: _validation.Boolean,
 ) -> (
     _results.PairwiseCompletenessResult | _results.PairwiseCompletenessTable
 ): ...
 
 
 def pairwise_completeness(
-    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    data_matrix: _validation.RealArray | _validation.LabeledMatrix,
     *,
     global_na: _validation.Markers = _defaults.MISSING_MARKERS,
     include_only: (
         _selection.ColumnSelection | _selection.LabelSelection | None
     ) = None,
-    return_matrix: bool | np.bool_ = _defaults.RETURN_MATRIX,
+    return_matrix: _validation.Boolean = _defaults.RETURN_MATRIX,
 ) -> _results.PairwiseCompletenessResult | _results.PairwiseCompletenessTable:
     """Count missing features and measure completeness for pairs of samples.
 
@@ -252,7 +250,7 @@ def pairwise_completeness(
     )
 
 
-def as_float64(data: NDArray[_Real]) -> NDArray[np.float64]:
+def as_float64(data: _validation.RealArray) -> NDArray[np.float64]:
     """Return float64 values that keep every distinction between values.
 
     Floating-point values of at most double precision and integers of magnitude
@@ -281,7 +279,7 @@ def as_float64(data: NDArray[_Real]) -> NDArray[np.float64]:
 
 
 def missing_as_nan(
-    data: NDArray[_Real], missing_mask: NDArray[np.bool_]
+    data: _validation.RealArray, missing_mask: NDArray[np.bool_]
 ) -> NDArray[np.float64]:
     """Return float64 values with NaN wherever the mask is true.
 

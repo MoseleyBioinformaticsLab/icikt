@@ -54,7 +54,6 @@ import operator
 from typing import Any, Protocol, TypeAlias
 
 import numpy as np
-from numpy.typing import NDArray
 
 from icikt import _defaults
 from icikt import _pairs
@@ -62,7 +61,6 @@ from icikt import _results
 from icikt import _validation
 
 _Labels: TypeAlias = tuple[Hashable, ...]
-_Real: TypeAlias = np.integer[Any] | np.floating[Any]
 
 
 class _NamedTable(Protocol):
@@ -117,7 +115,7 @@ def _axis(labels: Iterable[Hashable]) -> _Labels:
 
 def cor_matrix_to_long(
     matrix: (
-        NDArray[_Real]
+        _validation.RealArray
         | _validation.LabeledMatrix
         | _results.ICIKendallTauResult
         | _results.KendallTauResult
@@ -186,7 +184,7 @@ def long_to_cor_matrix(
         | _NamedTable
     ),
     *,
-    is_square: bool | np.bool_ = _defaults.IS_SQUARE,
+    is_square: _validation.Boolean = _defaults.IS_SQUARE,
 ) -> _results.CorrelationMatrix:
     """Reconstruct a correlation matrix from labeled pairs.
 

@@ -131,7 +131,7 @@ _run = _RunLog()
 def enable_logging(
     log_file: str | os.PathLike[str] | None = None,
     *,
-    memory: bool | np.bool_ = _defaults.LOG_MEMORY,
+    memory: _validation.Boolean = _defaults.LOG_MEMORY,
 ) -> pathlib.Path:
     """Append analysis progress and custom messages to a UTF-8 file.
 
@@ -174,7 +174,7 @@ def disable_logging() -> None:
         _run.close_file()
 
 
-def show_progress(*, progress: bool | np.bool_ = True) -> None:
+def show_progress(*, progress: _validation.Boolean = True) -> None:
     """Control progress messages on standard error independently of the file.
 
     Args:

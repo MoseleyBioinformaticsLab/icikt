@@ -70,15 +70,14 @@ except ImportError as exc:
     )
     raise ImportError(msg) from exc
 
-_Matrix: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
 _MedianUse: TypeAlias = Literal["col", "row"]
 
 
 def calculate_matrix_medians(
-    data_matrix: _Matrix | _validation.LabeledMatrix,
+    data_matrix: _validation.RealArray | _validation.LabeledMatrix,
     *,
     use: _MedianUse = _defaults.MEDIAN_USE,
-    na_rm: bool | np.bool_ = _defaults.NA_RM,
+    na_rm: _validation.Boolean = _defaults.NA_RM,
 ) -> NDArray[np.floating[Any]]:
     """Calculate the median of each column or row in input order.
 

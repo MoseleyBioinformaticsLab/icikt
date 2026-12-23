@@ -66,7 +66,7 @@ _Values: TypeAlias = (
     _Integer
     | float
     | np.floating[Any]
-    | NDArray[np.integer[Any] | np.floating[Any]]
+    | _validation.RealArray
     | _validation.LabeledVector
 )
 
@@ -125,7 +125,7 @@ def add_uniform_noise(
     *,
     n_rep: _Integer = _defaults.N_REP,
     sd: _Values,
-    use_zero: bool | np.bool_ = _defaults.USE_ZERO,
+    use_zero: _validation.Boolean = _defaults.USE_ZERO,
     rng: np.random.Generator | _Integer | None = None,
 ) -> NDArray[np.float64]:
     """Generate replicates with independent, normally distributed noise.

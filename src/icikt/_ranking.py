@@ -45,7 +45,6 @@ concentrate among low-ranked features, as left censoring predicts. The
 from __future__ import annotations
 
 from collections.abc import Hashable
-from typing import Any, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -57,11 +56,9 @@ from icikt import _moments
 from icikt import _results
 from icikt import _validation
 
-_Matrix: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
-
 
 def _rank_features(
-    values: _Matrix, missing: NDArray[np.bool_]
+    values: _validation.RealArray, missing: NDArray[np.bool_]
 ) -> tuple[NDArray[np.float64], NDArray[np.intp]]:
     """Return median ranks per feature and missing counts per sample.
 
@@ -85,7 +82,7 @@ def _rank_features(
 
 
 def rank_order_data(
-    data_matrix: _Matrix | _validation.LabeledMatrix,
+    data_matrix: _validation.RealArray | _validation.LabeledMatrix,
     *,
     global_na: _validation.Markers = _defaults.MISSING_MARKERS,
     sample_classes: NDArray[np.generic] | None = None,

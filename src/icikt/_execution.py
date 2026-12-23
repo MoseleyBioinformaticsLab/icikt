@@ -60,18 +60,22 @@ from multiprocessing import shared_memory
 import os
 import sys
 import threading
-from typing import Any, Generic, Literal, TypeAlias, TypeVar
+from typing import Generic, Literal, TypeAlias, TypeVar
 
 import numpy as np
 from numpy.typing import NDArray
 
 from icikt import _defaults
+from icikt import _validation
 
-_Real: TypeAlias = np.integer[Any] | np.floating[Any]
 _Result = TypeVar("_Result")
-_Comparison: TypeAlias = Callable[[NDArray[_Real], NDArray[_Real]], _Result]
+_Comparison: TypeAlias = Callable[
+    [_validation.RealArray, _validation.RealArray], _Result
+]
 _Batch: TypeAlias = Callable[[NDArray[np.intp]], list[_Result]]
-_Prepare: TypeAlias = Callable[[NDArray[_Real], int | None], _Batch[_Result]]
+_Prepare: TypeAlias = Callable[
+    [_validation.RealArray, int | None], _Batch[_Result]
+]
 
 
 @dataclasses.dataclass
@@ -88,7 +92,7 @@ class _WorkerInput(Generic[_Result]):
 
     name: str
     shape: tuple[int, ...]
-    dtype: np.dtype[_Real]
+    dtype: np.dtype[_validation.Real]
     prepare: _Prepare[_Result] | None = None
 
     @functools.cached_property
@@ -105,7 +109,7 @@ class _WorkerInput(Generic[_Result]):
         return shared_memory.SharedMemory(name=self.name)
 
     @functools.cached_property
-    def data(self) -> NDArray[_Real]:
+    def data(self) -> _validation.RealArray:
         """Attach on the first task so errors reach the calling process.
 
         Returns:
@@ -155,7 +159,7 @@ def _exit_with_parent() -> None:
 def _configure_worker(
     name: str,
     shape: tuple[int, ...],
-    dtype: np.dtype[_Real],
+    dtype: np.dtype[_validation.Real],
     prepare: _Prepare[_Result] | None,
 ) -> None:
     """Prepare a new worker before its first task.
@@ -179,7 +183,7 @@ def _compare_chunk(
     compare: _Comparison[_Result],
     name: str,
     shape: tuple[int, ...],
-    dtype: np.dtype[_Real],
+    dtype: np.dtype[_validation.Real],
 ) -> list[_Result]:
     """Process a whole task using the worker's read-only attachment.
 
@@ -234,7 +238,7 @@ def pool_size(
 
 @contextlib.contextmanager
 def pair_mapper(
-    data: NDArray[_Real],
+    data: _validation.RealArray,
     count: int,
     *,
     compare: _Comparison[_Result],

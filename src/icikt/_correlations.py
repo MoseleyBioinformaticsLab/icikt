@@ -53,7 +53,7 @@ from __future__ import annotations
 from collections.abc import Callable
 import functools
 from time import perf_counter
-from typing import Any, Literal, overload, TypeAlias
+from typing import Literal, overload, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -67,21 +67,19 @@ from icikt import _results
 from icikt import _selection
 from icikt import _validation
 
-_Real: TypeAlias = np.integer[Any] | np.floating[Any]
-_Boolean: TypeAlias = bool | np.bool_
 _Statistics: TypeAlias = tuple[float, float, float, float]
 _Batch: TypeAlias = Callable[[NDArray[np.intp]], list[_Statistics]]
 
 
 def ici_kt(
-    x: NDArray[_Real] | _validation.LabeledVector,
-    y: NDArray[_Real] | _validation.LabeledVector,
+    x: _validation.RealArray | _validation.LabeledVector,
+    y: _validation.RealArray | _validation.LabeledVector,
     *,
     perspective: _validation.Perspective = _defaults.PAIR_PERSPECTIVE,
     method: _validation.Method = _defaults.METHOD,
     alternative: _validation.Alternative = _defaults.ALTERNATIVE,
-    continuity: _Boolean = _defaults.CONTINUITY,
-    diagnostics: _Boolean = _defaults.DIAGNOSTICS,
+    continuity: _validation.Boolean = _defaults.CONTINUITY,
+    diagnostics: _validation.Boolean = _defaults.DIAGNOSTICS,
 ) -> _results.ICIKtResult:
     """Calculate Kendall's tau-b between two samples with aligned features.
 
@@ -303,7 +301,7 @@ def _ranked_comparison(
 
 
 def _estimate_timing(
-    values: NDArray[_Real],
+    values: _validation.RealArray,
     pairs: _selection.PairSelection,
     *,
     global_na: _validation.Markers,
@@ -407,18 +405,18 @@ def _estimate_timing(
 
 @overload
 def ici_kendalltau(
-    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    data_matrix: _validation.RealArray | _validation.LabeledMatrix,
     *,
     global_na: _validation.Markers = ...,
     perspective: _validation.Perspective = ...,
-    scale_max: _Boolean = ...,
-    diag_good: _Boolean = ...,
+    scale_max: _validation.Boolean = ...,
+    diag_good: _validation.Boolean = ...,
     include_only: (
         _selection.ColumnSelection | _selection.LabelSelection | None
     ) = ...,
     method: _validation.Method = ...,
     alternative: _validation.Alternative = ...,
-    continuity: _Boolean = ...,
+    continuity: _validation.Boolean = ...,
     workers: int | Literal["all"] = ...,
     chunk_size: int | Literal["auto"] = ...,
     check_timing: Literal[False] = ...,
@@ -428,18 +426,18 @@ def ici_kendalltau(
 
 @overload
 def ici_kendalltau(
-    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    data_matrix: _validation.RealArray | _validation.LabeledMatrix,
     *,
     global_na: _validation.Markers = ...,
     perspective: _validation.Perspective = ...,
-    scale_max: _Boolean = ...,
-    diag_good: _Boolean = ...,
+    scale_max: _validation.Boolean = ...,
+    diag_good: _validation.Boolean = ...,
     include_only: (
         _selection.ColumnSelection | _selection.LabelSelection | None
     ) = ...,
     method: _validation.Method = ...,
     alternative: _validation.Alternative = ...,
-    continuity: _Boolean = ...,
+    continuity: _validation.Boolean = ...,
     workers: int | Literal["all"] = ...,
     chunk_size: int | Literal["auto"] = ...,
     check_timing: Literal[False] = ...,
@@ -449,64 +447,64 @@ def ici_kendalltau(
 
 @overload
 def ici_kendalltau(
-    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    data_matrix: _validation.RealArray | _validation.LabeledMatrix,
     *,
     global_na: _validation.Markers = ...,
     perspective: _validation.Perspective = ...,
-    scale_max: _Boolean = ...,
-    diag_good: _Boolean = ...,
+    scale_max: _validation.Boolean = ...,
+    diag_good: _validation.Boolean = ...,
     include_only: (
         _selection.ColumnSelection | _selection.LabelSelection | None
     ) = ...,
     method: _validation.Method = ...,
     alternative: _validation.Alternative = ...,
-    continuity: _Boolean = ...,
+    continuity: _validation.Boolean = ...,
     workers: int | Literal["all"] = ...,
     chunk_size: int | Literal["auto"] = ...,
     check_timing: Literal[False] = ...,
-    return_matrix: _Boolean,
+    return_matrix: _validation.Boolean,
 ) -> _results.ICIKendallTauResult | _results.ICIKendallTauTable: ...
 
 
 @overload
 def ici_kendalltau(
-    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    data_matrix: _validation.RealArray | _validation.LabeledMatrix,
     *,
     global_na: _validation.Markers = ...,
     perspective: _validation.Perspective = ...,
-    scale_max: _Boolean = ...,
-    diag_good: _Boolean = ...,
+    scale_max: _validation.Boolean = ...,
+    diag_good: _validation.Boolean = ...,
     include_only: (
         _selection.ColumnSelection | _selection.LabelSelection | None
     ) = ...,
     method: _validation.Method = ...,
     alternative: _validation.Alternative = ...,
-    continuity: _Boolean = ...,
+    continuity: _validation.Boolean = ...,
     workers: int | Literal["all"] = ...,
     chunk_size: int | Literal["auto"] = ...,
     check_timing: Literal[True],
-    return_matrix: _Boolean = ...,
+    return_matrix: _validation.Boolean = ...,
 ) -> _results.ICIKendallTauTiming: ...
 
 
 @overload
 def ici_kendalltau(
-    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    data_matrix: _validation.RealArray | _validation.LabeledMatrix,
     *,
     global_na: _validation.Markers = ...,
     perspective: _validation.Perspective = ...,
-    scale_max: _Boolean = ...,
-    diag_good: _Boolean = ...,
+    scale_max: _validation.Boolean = ...,
+    diag_good: _validation.Boolean = ...,
     include_only: (
         _selection.ColumnSelection | _selection.LabelSelection | None
     ) = ...,
     method: _validation.Method = ...,
     alternative: _validation.Alternative = ...,
-    continuity: _Boolean = ...,
+    continuity: _validation.Boolean = ...,
     workers: int | Literal["all"] = ...,
     chunk_size: int | Literal["auto"] = ...,
-    check_timing: _Boolean,
-    return_matrix: _Boolean = ...,
+    check_timing: _validation.Boolean,
+    return_matrix: _validation.Boolean = ...,
 ) -> (
     _results.ICIKendallTauResult
     | _results.ICIKendallTauTable
@@ -515,22 +513,22 @@ def ici_kendalltau(
 
 
 def ici_kendalltau(
-    data_matrix: NDArray[_Real] | _validation.LabeledMatrix,
+    data_matrix: _validation.RealArray | _validation.LabeledMatrix,
     *,
     global_na: _validation.Markers = _defaults.MISSING_MARKERS,
     perspective: _validation.Perspective = _defaults.MATRIX_PERSPECTIVE,
-    scale_max: _Boolean = _defaults.SCALE_MAX,
-    diag_good: _Boolean = _defaults.RELATIVE_DIAGONAL,
+    scale_max: _validation.Boolean = _defaults.SCALE_MAX,
+    diag_good: _validation.Boolean = _defaults.RELATIVE_DIAGONAL,
     include_only: (
         _selection.ColumnSelection | _selection.LabelSelection | None
     ) = None,
     method: _validation.Method = _defaults.METHOD,
     alternative: _validation.Alternative = _defaults.ALTERNATIVE,
-    continuity: _Boolean = _defaults.CONTINUITY,
+    continuity: _validation.Boolean = _defaults.CONTINUITY,
     workers: int | Literal["all"] = _defaults.WORKERS,
     chunk_size: int | Literal["auto"] = _defaults.CHUNK_SIZE,
-    check_timing: _Boolean = _defaults.CHECK_TIMING,
-    return_matrix: _Boolean = _defaults.RETURN_MATRIX,
+    check_timing: _validation.Boolean = _defaults.CHECK_TIMING,
+    return_matrix: _validation.Boolean = _defaults.RETURN_MATRIX,
 ) -> (
     _results.ICIKendallTauResult
     | _results.ICIKendallTauTable
