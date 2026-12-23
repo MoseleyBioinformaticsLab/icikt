@@ -3,6 +3,10 @@ The icikt API Reference
 
 .. currentmodule:: icikt
 
+.. contents:: Contents
+   :local:
+   :backlinks: none
+
 Example datasets
 ----------------
 

@@ -1,17 +1,16 @@
 The icikt Tutorial
 ====================
 
-
+.. contents:: Contents
+   :local:
+   :backlinks: none
 
 Importing icikt package
-~~~~~~~~~~~~~~~~~~~~~~~~~
+-----------------------
 
 If the ``icikt`` package is installed, it can be imported::
 
     import icikt
-
-
-
 
 Using the command line
 ----------------------

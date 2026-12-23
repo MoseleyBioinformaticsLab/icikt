@@ -726,6 +726,8 @@ Added
   features and 200 samples, one worker was the fastest at 26 ms. One pair
   per task added about 0.3 ms per pair, which the automatic chunk size
   avoids. The defaults are unchanged.
+- Added generated tables of contents to the README, tutorial and API
+  reference.
 - Added a tutorial on analyzing data with missing values. It applies known
   detection limits, checks the example datasets for left censoring,
   locates missing values by rank, and compares the two perspectives. It

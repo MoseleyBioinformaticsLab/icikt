@@ -1,6 +1,10 @@
 icikt
 =====
 
+.. contents:: Contents
+   :local:
+   :backlinks: none
+
 Description
 --------------
 The ``icikt`` package handles missing data before calculating a correlation
