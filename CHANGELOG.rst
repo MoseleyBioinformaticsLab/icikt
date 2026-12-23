@@ -726,6 +726,13 @@ Added
   features and 200 samples, one worker was the fastest at 26 ms. One pair
   per task added about 0.3 ms per pair, which the automatic chunk size
   avoids. The defaults are unchanged.
+- Added a command-line reference with the input and output files, examples
+  and options of each command. The options come from the parser, so they
+  match ``icikt COMMAND --help``. Moved the command details there from the
+  tutorial. Linked standard library and some NumPy types in the API
+  reference to their documentation. Removed the user guide page, which
+  repeated the README, and a broken module index link. Pull requests now
+  build the documentation and run its examples.
 - Rewrote the README around the assumptions of the method, installation and
   short examples for vectors, matrices and the command line. Listed the
   matrix result fields and the remaining functions with their commands.

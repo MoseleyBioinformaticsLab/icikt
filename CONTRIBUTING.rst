@@ -160,11 +160,13 @@ Documentation
 Update the public docstrings and relevant examples when behavior changes.
 Keep installation and introductory examples in ``README.rst``. Build the
 Sphinx documentation locally and open ``docs/_build/html/index.html`` to
-check the affected pages.
+check the affected pages. The second command runs the examples. The
+command-line reference reads its options from the parser.
 
 .. code:: bash
 
-   python -m sphinx -b html docs docs/_build/html
+   python -m sphinx -W -b html docs docs/_build/html
+   python -m sphinx -b doctest docs docs/_build/doctest
 
 Describe all changes under ``Unreleased`` in ``CHANGELOG.rst``.
 List changes that require users to update code, commands, or environments,

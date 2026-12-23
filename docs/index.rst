@@ -1,26 +1,19 @@
-Welcome to icikt's documentation!
-=================================
-
 .. include:: ../README.rst
 
-Documentation index:
-====================
+Documentation
+-------------
 
 .. toctree::
-   :maxdepth: 3
-   :caption: Contents:
+   :maxdepth: 2
 
-   guide
-   api
    tutorial
+   cli
+   api
    migration
    license
 
-
-
-Indices and tables
-==================
+Indices
+-------
 
 * :ref:`genindex`
-* :ref:`modindex`
 * :ref:`search`

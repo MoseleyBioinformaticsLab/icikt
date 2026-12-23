@@ -10,9 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Build the Sphinx tutorial, CLI reference, and API reference using
-  ``recount3``'s theme, Napoleon, autodoc, and intersphinx.
-  Check links, signatures, and examples against the installed package.
 - Restate unreleased changelog entries that refer to 1.x names in terms
   of the 2.0 API.
 

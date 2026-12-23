@@ -223,7 +223,7 @@ tau values to ``run-tMaxArray.csv``. Add ``--long`` for a single table with
 one row per pair.
 
 Leave out ``--header`` and ``--feature-names`` if the file contains only
-numbers. Run ``icikt --help`` for all commands.
+numbers. The `command-line reference`_ describes all commands and options.
 
 
 Other analyses
@@ -287,6 +287,7 @@ example datasets have `their own sources and terms
 .. _PyPI: https://pypi.org/project/icikt
 .. _Pages: https://moseleybioinformaticslab.github.io/icikt/
 .. _Tutorial: https://moseleybioinformaticslab.github.io/icikt/tutorial.html
+.. _command-line reference: https://moseleybioinformaticslab.github.io/icikt/cli.html
 .. _Migrating from 1.x to 2.0: https://moseleybioinformaticslab.github.io/icikt/migration.html
 .. _Issues: https://github.com/MoseleyBioinformaticsLab/icikt/issues
 .. _contributing guide: https://github.com/MoseleyBioinformaticsLab/icikt/blob/main/CONTRIBUTING.rst
