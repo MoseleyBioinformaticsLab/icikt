@@ -10,11 +10,6 @@ TODO
 Add
 ~~~
 
-- Use the Python tutorial to show how to assess evidence of left
-  censoring, inspect rank patterns, choose a perspective, and interpret
-  scaling, completeness, diagonals, and p-values with the 2.0 API. Show
-  how to apply known feature or sample detection limits by marking
-  values below them as NaN before the analysis.
 - Write a 1.x to 2.0 migration guide once the API and CLI are stable.
   Show before-and-after Python calls and commands. Explain how changes
   to defaults, missing values, result shapes, and output files affect

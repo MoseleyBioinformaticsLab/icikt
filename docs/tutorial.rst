@@ -354,45 +354,226 @@ system-wide RAM and swap usage after each batch of comparisons. Call
 ``icikt.log_memory()`` for an extra reading, for example before loading
 a large dataset.
 
-Testing for left censoring with the example datasets
-----------------------------------------------------
+Analyzing data with missing values
+----------------------------------
 
-Both examples are included with icikt. Robert M. Flight's
-``missing_dataset`` has 1,000 features and 20 samples. For each feature
-with missing values, the test counts its observed values as trials.
-A trial is a success when the value is below its sample's median.
+ICI Kendall tau assumes that values are missing mainly because they fell
+below a detection limit. It ranks them below every observed value in the
+same sample. This walkthrough checks that assumption before comparing
+samples. It uses two datasets included with icikt.
 
-.. doctest::
-
-   >>> import icikt
-   >>> data = icikt.load_example("missing_dataset")
-   >>> result = icikt.test_left_censorship(data)
-   >>> result.successes, result.trials
-   (1520, 1900)
-
-In ``yeast_missing``, each row represents a gene. The first 48 samples
+``missing_dataset`` is simulated, with 1,000 features and 20 samples. In
+``yeast_missing``, each of the 6,887 rows is a gene. The first 48 samples
 come from the SNF2 deletion strain and the next 48 from wild-type yeast.
-The default missing markers include zero. Pass the class labels to
-identify incomplete genes separately in each strain.
+Its zeros mark missing values.
 
 .. doctest::
 
+   >>> import numpy as np
+   >>> import icikt
+   >>> simulated = icikt.load_example("missing_dataset")
    >>> yeast = icikt.load_example("yeast_missing")
    >>> classes = yeast.sample_classes
+
+Mark missing values
+^^^^^^^^^^^^^^^^^^^
+
+By default, zero, NaN and both infinities count as missing. If zero is a
+real measurement, for example after a log transformation, pass
+``global_na=[np.nan, np.inf]`` to each function. This still covers
+negative infinity, the logarithm of zero.
+
+If you know the detection limits, replace the values below them with NaN
+first. A limit for each sample applies to a column. A limit for each
+feature applies to a row.
+
+.. doctest::
+
+   >>> data = np.array([[5.0, 9.0], [2.0, 4.0], [7.0, 1.0]])
+   >>> sample_limits = np.array([3.0, 2.0])
+   >>> np.where(data < sample_limits, np.nan, data)
+   array([[ 5.,  9.],
+          [nan,  4.],
+          [ 7., nan]])
+   >>> feature_limits = np.array([6.0, 1.0, 1.0])
+   >>> np.where(data < feature_limits[:, np.newaxis], np.nan, data)
+   array([[nan,  9.],
+          [ 2.,  4.],
+          [ 7.,  1.]])
+
+Limits that differ between features fit the method less well. In the
+second result, the missing value could be anything up to 6, yet it ranks
+below the observed 2 in the same sample.
+
+Look for left censoring
+^^^^^^^^^^^^^^^^^^^^^^^
+
+If low values go missing, features with missing values should also be low
+where they are observed. ``test_left_censorship()`` takes every observed
+value of these features as a trial. A trial is a success if the value is
+below the median of its sample.
+
+.. doctest::
+
+   >>> result = icikt.test_left_censorship(simulated)
+   >>> result.successes, result.trials
+   (1520, 1900)
+   >>> result.pvalue < 0.001
+   True
+
+About half of the trials would succeed if missingness were unrelated to
+abundance. Here 80% do, so most of the affected features are low.
+
+Pass the class labels if the samples come from different conditions. A
+feature then counts only in the classes where it has missing values.
+
+.. doctest::
+
    >>> result = icikt.test_left_censorship(yeast, sample_classes=classes)
    >>> result.class_counts["snf2"]
    (18336, 18336)
    >>> result.class_counts["wt"]
    (20424, 20424)
+
+Each pair gives trials followed by successes. In both strains, every
+observed count of an incomplete gene is below its sample's median.
+
+Look at the fraction of successes as well as the p-value. Values of one
+feature in similar samples are not independent, so the p-value can be far
+too small. A small p-value also does not show that every missing value
+is censored. The simulated data include highly abundant features with
+values removed at random.
+
+Inspect rank patterns
+^^^^^^^^^^^^^^^^^^^^^
+
+``rank_order_data()`` shows where the missing values are. Within each
+class it sorts features from high to low median rank and samples from
+most to least missing. Count the missing values in each quarter of the
+features, starting with the most abundant.
+
+.. doctest::
+
+   >>> def missing_by_quarter(group):
+   ...     quarters = np.array_split(np.isnan(group.ordered), 4)
+   ...     return [int(quarter.sum()) for quarter in quarters]
    >>> groups = icikt.rank_order_data(yeast, sample_classes=classes)
+   >>> missing_by_quarter(groups["snf2"])
+   [0, 0, 0, 12720]
+   >>> missing_by_quarter(groups["wt"])
+   [0, 0, 0, 14520]
+   >>> missing_by_quarter(icikt.rank_order_data(simulated)["A"])
+   [20, 0, 16, 64]
+
+All missing counts in the yeast tables are in the least abundant
+quarter, as expected for left censoring. In the simulated data most are,
+but 20 of 100 are in the top quarter. ICI Kendall tau would rank those
+values lowest even though they were probably high. If many missing
+values look like this, find out why before using the method.
+
+The ordered matrices are also suitable for a heatmap. Features missing
+from every sample of a class are left out, so the number of rows can
+differ between classes.
+
+.. doctest::
+
    >>> groups["snf2"].ordered.shape
    (6880, 48)
    >>> groups["wt"].ordered.shape
    (6881, 48)
 
-Each pair in ``class_counts`` gives trials followed by successes. The
-ordered matrices have different row counts because each class excludes
-genes missing from all its samples.
+Choose a perspective
+^^^^^^^^^^^^^^^^^^^^
+
+The perspective determines what happens to features missing from both
+samples of a pair. The global perspective keeps them. They tie with each
+other and count as agreement with the features observed in both samples.
+The local perspective drops them.
+
+.. doctest::
+
+   >>> x = np.array([5, 4, 3, 2, 1, np.nan, np.nan, np.nan])
+   >>> y = np.array([4, 5, 3, 1, 2, np.nan, np.nan, np.nan])
+   >>> for perspective in ("global", "local"):
+   ...     pair = icikt.ici_kt(x, y, perspective=perspective)
+   ...     print(f"{perspective}: {pair.tau:.2f} {pair.completeness:.3f}")
+   global: 0.84 0.625
+   local: 0.60 1.000
+
+Use the global perspective to compare all samples of a dataset, because
+every pair is then judged on the same features. It is the default of
+``ici_kendalltau()``. Use the local perspective if a feature missing from
+both samples says nothing about their similarity, such as a gene that
+neither tissue expresses. It is the default of ``ici_kt()``. Do not
+compare correlations between perspectives.
+
+Interpret the results
+^^^^^^^^^^^^^^^^^^^^^
+
+Compare all yeast samples and look at the first two.
+
+.. doctest::
+
+   >>> result = icikt.ici_kendalltau(yeast)
+   >>> print(f"{result.raw[0, 1]:.4f} {result.tau_max[0, 1]:.4f}")
+   0.9431 0.9980
+   >>> print(f"{result.cor[0, 1]:.4f} {result.completeness[0, 1]:.4f}")
+   0.9444 0.9463
+
+``raw``
+   Kendall's tau-b for the pair.
+
+``tau_max``
+   The largest tau-b that the pair could reach given its tied and missing
+   values.
+
+``cor``
+   ``raw`` divided by the largest ``tau_max`` of all compared pairs. The
+   divisor is the same for every pair, so scaling does not change their
+   order. It depends on which pairs you compare. Use ``raw`` or
+   ``scale_max=False`` for values that must be comparable between runs.
+
+``completeness``
+   The fraction of features observed in both samples. With the local
+   perspective, features missing from both are left out of the total.
+   Treat a correlation with low completeness with care, because it
+   mostly reflects which values are missing.
+
+``pvalue``
+   The p-value for the hypothesis of no association between the two
+   samples. Scaling does not affect it. With thousands of features even
+   weak correlations have tiny p-values, so judge similarity by the
+   correlation. The p-values are not adjusted for the number of pairs.
+
+The diagonal does not hold correlations by default. In ``cor`` and
+``raw`` it gives the number of observed values in each sample relative to
+the most complete sample. In ``completeness`` it gives the fraction of
+all features observed in the sample.
+
+.. doctest::
+
+   >>> print(f"{result.cor[0, 0]:.4f} {result.completeness[0, 0]:.4f}")
+   0.9964 0.9686
+
+Exclude the diagonal when summarizing correlations. ``compared`` marks
+the pairs that were computed and is false on the default diagonal. This
+matters for selections too, because skipped pairs are zero.
+
+.. doctest::
+
+   >>> same = classes[:, np.newaxis] == classes
+   >>> within = result.cor[same & result.compared]
+   >>> between = result.cor[~same & result.compared]
+   >>> print(f"{np.median(within):.3f} {np.median(between):.3f}")
+   0.920 0.841
+
+Samples of the same strain are more alike than samples of different
+strains. Pass ``diag_good=False`` to compare each sample with itself
+instead. The largest ``tau_max`` can then come from a self-comparison,
+which changes the scaled values.
+
+Sources
+^^^^^^^
 
 Both examples follow `ICIKendallTau 1.2.21
 <https://github.com/MoseleyBioinformaticsLab/ICIKendallTau/tree/366796a7a0b8bb04d7e26bea68c2a5b1432e8253/data>`_.
