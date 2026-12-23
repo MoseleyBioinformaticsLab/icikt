@@ -42,8 +42,9 @@
 ICIKendallTau. Both accept the results of the correlation functions and labeled
 tables such as pandas data frames.
 
-To get only the compared pairs, users should pass ``return_matrix=False`` to a
-correlation function instead of converting its matrix.
+For one row per selected pair, pass ``return_matrix=False`` to the correlation
+function. ICI Kendall also adds a row per sample for the relative diagonal
+when ``diag_good=True``.
 """
 
 from __future__ import annotations
@@ -125,10 +126,17 @@ def cor_matrix_to_long(
 ) -> _results.CorrelationTable:
     """Stack every cell of a correlation matrix in column order.
 
-    Like R's ``cor_matrix_2_long_df()``, this includes both directions and
-    the diagonal. A matrix result contributes its entire coefficient array,
-    including zeros for skipped pairs. For selected comparisons only,
-    pass ``return_matrix=False`` to the correlation function.
+    Read down each column before advancing to the next. For a square
+    matrix this includes the diagonal and both directions of each pair.
+    A result from :func:`ici_kendalltau` contributes ``cor`` with any
+    scaling and relative diagonal applied. Results from :func:`kt_fast`
+    and :func:`cor_fast` contribute ``tau`` and ``rho``, respectively.
+
+    Zeros for skipped pairs are copied along with measured zeros. The
+    table omits the ``compared`` mask. For one row per selected pair,
+    request ``return_matrix=False`` from the correlation function. Use
+    ``diag_good=False`` to omit the extra relative diagonal rows in ICI
+    Kendall results.
 
     Args:
         matrix: Two-dimensional numeric array, labeled table, or matrix
@@ -188,20 +196,30 @@ def long_to_cor_matrix(
 ) -> _results.CorrelationMatrix:
     """Reconstruct a correlation matrix from labeled pairs.
 
-    Like R's ``long_df_2_cor_matrix()``, square output fills missing
-    reverse pairs from the supplied triangle. Explicit entries always
-    take precedence, even when the two directions differ or one is NaN.
-    Missing cells without a reverse value remain NaN.
+    Each row supplies the cell at row label ``s1`` and column label ``s2``.
+    For square output, copy each value to the reverse cell only if that
+    ordered pair is absent. An explicit NaN takes precedence over a
+    reverse value. Cells with neither a supplied nor a mirrored value
+    remain NaN, including skipped pairs and absent diagonal entries.
 
     Args:
-        table: A long correlation result or a mapping or table with
-            columns ``s1``, ``s2``, and ``cor``. Each ordered pair must
-            appear at most once. Additional columns are ignored.
-        is_square: By default use the same labels on both axes. A table
-            from a correlation test keeps all samples in input order.
-            Otherwise take labels in order of first appearance in ``s1``
-            and then ``s2``. Pass False to keep the axes independent and
-            leave missing cells unfilled, including reverse pairs.
+        table: A long result from :func:`ici_kendalltau`, :func:`kt_fast`
+            or :func:`cor_fast` supplies ``cor``, ``tau`` or ``rho``,
+            respectively. Other tables and mappings must supply ``s1``,
+            ``s2`` and ``cor`` columns. Each ordered pair may appear at
+            most once. Extra columns are ignored.
+        is_square: By default, use the same labels on both axes. Long
+            results from correlation tests keep all input samples in
+            input order, including those absent from the selected pairs.
+            For other inputs, take distinct row labels followed by any
+            new column labels. Pass False to keep the axes separate and
+            disable mirroring.
+
+            A :class:`CorrelationTable` supplies its original row and
+            column labels, even for empty axes. Use False to restore
+            a rectangular matrix or different axis orders. For inputs
+            without stored axes, infer row and column order from first
+            appearances in ``s1`` and ``s2``, respectively.
 
     Returns:
         A :class:`CorrelationMatrix` with row labels, column labels, and

@@ -136,11 +136,13 @@ class ICIKtResult:
 class CorrelationMatrix:
     """Labeled array returned by :func:`long_to_cor_matrix`.
 
+    A cell is NaN if its supplied value is NaN or if no value is
+    available after any mirroring.
+
     Attributes:
         rows: Sample identifiers down the first axis.
         columns: Sample identifiers along the second axis.
-        cor: Correlations of shape ``(len(rows), len(columns))``.
-            Cells with no available value are NaN.
+        cor: Float64 array of shape ``(len(rows), len(columns))``.
     """
 
     rows: tuple[Hashable, ...]
@@ -151,6 +153,10 @@ class CorrelationMatrix:
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True, eq=False)
 class CorrelationTable:
     """All cells of a matrix in column order from :func:`cor_matrix_to_long`.
+
+    ``rows`` and ``columns`` describe the axes of the original matrix.
+    ``s1``, ``s2`` and ``cor`` each have one entry per cell, so each has
+    length ``len(rows) * len(columns)``.
 
     Attributes:
         rows: Original row labels, retained even with no columns.
