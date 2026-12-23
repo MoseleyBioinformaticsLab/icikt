@@ -1025,11 +1025,13 @@ def test_numpy_boolean_options() -> None:
 def test_invalid_boolean_option(option: str, value: object) -> None:
     """Reject nonbooleans before reading markers or dispatching comparisons."""
     markers = iter([0.0])
-    with mock.patch.object(_execution, "pair_mapper") as execute:
-        with pytest.raises(TypeError, match=rf"{option}.*boolean"):
-            icikt.ici_kendalltau(
-                np.ones((3, 2)), global_na=markers, **{option: value}
-            )
+    with (
+        mock.patch.object(_execution, "pair_mapper") as execute,
+        pytest.raises(TypeError, match=rf"{option}.*boolean"),
+    ):
+        icikt.ici_kendalltau(
+            np.ones((3, 2)), global_na=markers, **{option: value}
+        )
     assert list(markers) == [0.0]
     execute.assert_not_called()
 
@@ -1076,11 +1078,13 @@ def test_invalid_execution_count(
 ) -> None:
     """Reject invalid counts before filtering or starting any workers."""
     markers = iter([0.0])
-    with mock.patch.object(_execution, "pair_mapper") as execute:
-        with pytest.raises(error, match=rf"{option}.*positive integer"):
-            icikt.ici_kendalltau(
-                np.ones((3, 2)), global_na=markers, **{option: value}
-            )
+    with (
+        mock.patch.object(_execution, "pair_mapper") as execute,
+        pytest.raises(error, match=rf"{option}.*positive integer"),
+    ):
+        icikt.ici_kendalltau(
+            np.ones((3, 2)), global_na=markers, **{option: value}
+        )
     assert list(markers) == [0.0]
     execute.assert_not_called()
 
@@ -1093,11 +1097,13 @@ def test_invalid_count_string(option: str, keyword: str, value: str) -> None:
     """Accept only the option's keyword as a string, without fallback."""
     other = "auto" if keyword == "all" else "all"
     for text in (value, other):
-        with mock.patch.object(_execution, "pair_mapper") as execute:
-            with pytest.raises(
+        with (
+            mock.patch.object(_execution, "pair_mapper") as execute,
+            pytest.raises(
                 ValueError, match=rf"{option}.*positive integer or '{keyword}'"
-            ):
-                icikt.ici_kendalltau(np.ones((3, 2)), **{option: text})
+            ),
+        ):
+            icikt.ici_kendalltau(np.ones((3, 2)), **{option: text})
         execute.assert_not_called()
 
 
@@ -1173,15 +1179,17 @@ def test_windows_pool_limit(monkeypatch) -> None:
     """Keep large CPU counts within the process executor's Windows limit."""
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(os, "cpu_count", lambda: 128)
-    with mock.patch.object(futures, "ProcessPoolExecutor") as executor:
-        with _execution.pair_mapper(
+    with (
+        mock.patch.object(futures, "ProcessPoolExecutor") as executor,
+        _execution.pair_mapper(
             np.ones((3, 20)),
             190,
             compare=icikt.ici_kt,
             workers="all",
             chunk_size=1,
-        ):
-            assert executor.call_args.kwargs["max_workers"] == 61
+        ),
+    ):
+        assert executor.call_args.kwargs["max_workers"] == 61
 
 
 @pytest.mark.parametrize(
@@ -1422,12 +1430,14 @@ def test_nonarray_inputs() -> None:
 def test_pool_rejects_embedded_object_references() -> None:
     """A structured dtype can also contain process-local pointers."""
     data = np.empty((3, 2), dtype=[("value", float), ("label", object)])
-    with mock.patch.object(shared_memory, "SharedMemory") as segment:
-        with pytest.raises(TypeError, match="Python objects"):
-            with _execution.pair_mapper(
-                data, 2, compare=icikt.ici_kt, workers=2, chunk_size=1
-            ):
-                pytest.fail("object arrays cannot enter the pool")
+    with (
+        mock.patch.object(shared_memory, "SharedMemory") as segment,
+        pytest.raises(TypeError, match="Python objects"),
+        _execution.pair_mapper(
+            data, 2, compare=icikt.ici_kt, workers=2, chunk_size=1
+        ),
+    ):
+        pytest.fail("object arrays cannot enter the pool")
     segment.assert_not_called()
 
 
@@ -1437,9 +1447,11 @@ def test_shared_memory_cleanup_on_copy_failure() -> None:
     type(segment).buf = mock.PropertyMock(
         side_effect=BufferError("copy failed")
     )
-    with mock.patch.object(shared_memory, "SharedMemory", return_value=segment):
-        with pytest.raises(BufferError, match="copy failed"):
-            icikt.ici_kendalltau(np.ones((3, 3)), workers=2)
+    with (
+        mock.patch.object(shared_memory, "SharedMemory", return_value=segment),
+        pytest.raises(BufferError, match="copy failed"),
+    ):
+        icikt.ici_kendalltau(np.ones((3, 3)), workers=2)
 
     segment.close.assert_called_once_with()
     segment.unlink.assert_called_once_with()
@@ -1493,13 +1505,15 @@ def test_pool_cleanup(*, interrupt: bool) -> None:
     segment = shared_memory.SharedMemory(create=True, size=data.nbytes)
     with mock.patch.object(shared_memory, "SharedMemory", return_value=segment):
         if interrupt:
-            with mock.patch.object(
-                _results.KendallAccumulator,
-                "store",
-                side_effect=KeyboardInterrupt,
+            with (
+                mock.patch.object(
+                    _results.KendallAccumulator,
+                    "store",
+                    side_effect=KeyboardInterrupt,
+                ),
+                pytest.raises(KeyboardInterrupt),
             ):
-                with pytest.raises(KeyboardInterrupt):
-                    icikt.ici_kendalltau(data, workers=2)
+                icikt.ici_kendalltau(data, workers=2)
         else:
             with pytest.raises(ValueError, match="without ties"):
                 icikt.ici_kendalltau(data, workers=2, method="exact")

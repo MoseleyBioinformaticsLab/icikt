@@ -126,7 +126,6 @@ ignore = [
   "PLR0913",  # too-many-arguments
   "PLR0915",  # too-many-statements
   "PLR2004",  # magic-value-comparison
-  "SIM117",   # multiple-with-statements
   "SLF001",   # private-member-access
   "TC002",    # typing-only-third-party-import
   "TC003",    # typing-only-standard-library-import

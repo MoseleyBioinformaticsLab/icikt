@@ -118,11 +118,13 @@ def load_example(name: _Example) -> ExampleDataset:
             sample_classes=np.full(len(columns), "A"),
         )
 
-    with directory.joinpath("yeast_missing.npz").open("rb") as stream:
-        with np.load(stream, allow_pickle=False) as yeast:
-            return ExampleDataset(
-                data=yeast["data"],
-                index=tuple(yeast["index"].tolist()),
-                columns=tuple(yeast["columns"].tolist()),
-                sample_classes=yeast["sample_classes"],
-            )
+    with (
+        directory.joinpath("yeast_missing.npz").open("rb") as stream,
+        np.load(stream, allow_pickle=False) as yeast,
+    ):
+        return ExampleDataset(
+            data=yeast["data"],
+            index=tuple(yeast["index"].tolist()),
+            columns=tuple(yeast["columns"].tolist()),
+            sample_classes=yeast["sample_classes"],
+        )
