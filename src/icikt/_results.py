@@ -36,11 +36,11 @@
 #
 """Define the named results of every analysis.
 
-Analyses with more than one output return a frozen dataclass from this module.
-For the columns of a matrix, the correlation and completeness functions return
-either a ``Result`` with square matrices or a ``Table`` with one row per pair.
-The class docstrings describe the layout, the sample labels and the meaning of
-NaN and zero.
+The correlation and completeness functions return square matrices or a
+long table of sample pairs. Their frozen dataclasses prevent reassignment
+of fields. The arrays and dictionaries stored in those fields remain
+mutable. The class docstrings describe the axes, labels and interpretation
+of zeros and NaNs.
 
 The private ``KendallAccumulator`` collects the statistics of
 ``ici_kendalltau()`` in batches, then scales them and fills the diagonal.
@@ -60,11 +60,13 @@ from icikt import _selection
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class ICIKtDiagnostics:
-    """Counts and test details for one comparison after perspective filtering.
+    """Counts and test details for one sample pair after feature filtering.
 
     Each unordered pair of retained features is concordant, discordant,
     or tied in at least one sample. Both marginal tie counts include
-    pairs tied in both samples.
+    pairs tied in both samples. Thus the number of feature pairs with
+    no ties is ``total_pairs - x_ties - y_ties + joint_ties``, equal
+    to ``concordant + discordant``.
 
     Attributes:
         retained: Number of features used in the comparison.
@@ -106,14 +108,17 @@ class ICIKtDiagnostics:
 class ICIKtResult:
     """Statistics for one pair of samples, returned by :func:`ici_kt`.
 
-    All four statistics are NaN, without a warning, if either sample has no
-    observed values or only one rank after features are dropped for the
-    perspective. This includes empty and single-feature samples.
+    All four statistics are NaN without a warning if either sample has
+    fewer than two distinct ranks after filtering. A retained missing
+    value and a single observed value give two distinct ranks.
 
     Attributes:
         tau: Kendall's tau-b.
         pvalue: P-value for the chosen method and alternative.
-        tau_max: Upper bound on tau-b given the ties.
+        tau_max: Upper bound on the absolute value of tau-b for the
+            observed tie counts. It uses the same denominator as tau-b
+            and replaces the numerator ``concordant - discordant`` with
+            ``concordant + discordant``.
         completeness: Fraction of features observed in both samples. The
             denominator includes all features in the global perspective
             and excludes jointly missing features in the local perspective.
@@ -237,12 +242,14 @@ class ICIKendallTauResult:
     """Pairwise statistics and sample information from :func:`ici_kendalltau`.
 
     Each pairwise matrix is symmetric with shape ``(n_samples, n_samples)``
-    in input column order and has its own storage. Skipped pairs are zero,
-    as in R. Use ``compared`` to tell them apart from a measured zero. A
-    NaN marks a statistic that is undefined for a compared pair, as
-    described in :class:`ICIKtResult`.
+    in input column order and has its own storage. Skipped pairs have
+    zero entries and ``compared=False``. Computed pairs have
+    ``compared=True`` even when tau-b is zero or undefined. Undefined
+    comparisons give NaN for every statistic, as in :class:`ICIKtResult`.
 
-    With a relative diagonal, the ``cor`` and ``raw`` diagonals hold each
+    With ``diag_good=True``, the diagonal summarizes all input samples
+    without computing self-comparisons. An entry is unmarked if it
+    matches no marker in ``global_na``. Both ``cor`` and ``raw`` hold each
     sample's unmarked count divided by the largest such count, or NaN if
     no sample has an unmarked value. The ``pvalue`` diagonal is zero, the
     ``tau_max`` diagonal is one, and the ``compared`` diagonal is false.
@@ -250,15 +257,19 @@ class ICIKendallTauResult:
     the total number of features, or is NaN if there are no features.
 
     Attributes:
-        samples: Labels of the rows and columns: a table's column labels
-            or a NumPy array's column positions.
-        cor: Output correlations, scaled if requested.
-        raw: Kendall's tau-b.
-        pvalue: P-values for the chosen method and alternative.
-        tau_max: Upper bounds on tau-b given the ties, ``taumax`` in R.
+        samples: A table's column labels or an array's zero-based
+            column positions, used on both axes.
+        cor: For computed pairs, ``raw`` divided by the largest defined
+            ``tau_max`` across those pairs if scaling is enabled.
+            Otherwise the same values as ``raw``.
+        raw: Unscaled Kendall's tau-b for computed pairs.
+        pvalue: P-values for the chosen method and alternative, computed
+            before scaling.
+        tau_max: Pair-specific bounds on absolute tau-b, as in
+            :class:`ICIKtResult` (``taumax`` in R).
         completeness: Fraction of retained features observed in both
             samples for each comparison, as in :class:`ICIKtResult`.
-        compared: Boolean matrix that is true for each compared pair.
+        compared: Boolean matrix marking computed sample pairs.
         keep: Boolean matrix of shape ``(n_samples, n_features)``.
             Each row marks the entries of one input column that match
             no marker in ``global_na``. Includes all samples and features
@@ -283,24 +294,25 @@ class ICIKendallTauResult:
 class ICIKendallTauTable:
     """Long-form results from :func:`ici_kendalltau`.
 
-    Each selected pair appears once in input column order, with the
-    earlier sample first. Diagonal rows come last. Skipped pairs are
-    absent. Undefined statistics are NaN, as in :class:`ICIKendallTauResult`.
-    Each statistic is a one-dimensional array aligned with ``s1`` and ``s2``.
+    Pairs of distinct samples appear once, earlier sample first, sorted
+    by first column position and then second. Diagonal rows come last.
+    Skipped pairs are absent. Undefined statistics are NaN. Each statistic
+    is a one-dimensional array aligned with ``s1`` and ``s2``. Scaling and
+    diagonal values follow :class:`ICIKendallTauResult`.
 
     Attributes:
         samples: All column labels or zero-based positions in input order.
         s1: First sample identifier in each row.
         s2: Second sample identifier in each row.
-        cor: Output correlations, scaled if requested.
-        raw: Kendall's tau-b.
+        cor: Output correlations, scaled across all computed pairs
+            if requested.
+        raw: Unscaled Kendall's tau-b for computed pairs.
         pvalue: P-values for the chosen method and alternative.
-        tau_max: Upper bounds on tau-b given the ties.
+        tau_max: Pair-specific bounds on absolute tau-b.
         completeness: Fraction of retained features observed in both samples.
         compared: True for computed pairs, including self-comparisons.
             False for the relative diagonal rows added for every sample
-            with ``diag_good=True``. Their values follow the same rules as
-            the matrix diagonal.
+            with ``diag_good=True``.
         keep: Boolean mask of unmarked entries, one row per input sample
             and one column per feature, before local filtering.
         run_time: Elapsed seconds for comparisons, including pool startup
@@ -535,8 +547,8 @@ class KendallAccumulator:
     Attributes:
         samples: Sample labels, or positions for unlabeled input.
         pairs: Selected pairs of samples.
-        scale_max: Whether to divide the correlations by the largest maximum
-            tau.
+        scale_max: Whether to divide all computed correlations by the
+            largest defined ``tau_max``.
         relative_diagonal: Whether to fill the diagonal with relative counts.
         return_matrix: Whether to build square matrices instead of table
             columns.
@@ -546,7 +558,7 @@ class KendallAccumulator:
         completeness: Completeness fractions in the same layout.
         compared: Boolean array marking the compared pairs.
         offset: Number of pairs stored so far.
-        maximum: Largest defined maximum tau so far, or NaN.
+        maximum: Largest defined ``tau_max`` so far, or NaN.
     """
 
     def __init__(
@@ -563,8 +575,8 @@ class KendallAccumulator:
         Args:
             samples: Sample labels, or positions for unlabeled input.
             pairs: Selected pairs of samples.
-            scale_max: Whether to divide the correlations by the largest maximum
-                tau.
+            scale_max: Whether to divide all computed correlations by the
+                largest defined ``tau_max``.
             relative_diagonal: Whether to fill the diagonal with relative
                 counts.
             return_matrix: Whether to build square matrices instead of table
@@ -591,12 +603,12 @@ class KendallAccumulator:
         batch: NDArray[np.intp],
         statistics: list[tuple[float, float, float, float]],
     ) -> None:
-        """Store one batch and retain the largest defined maximum tau.
+        """Store one batch and retain the largest defined tau-b bound.
 
         Args:
             batch: Two-row array of sample indices with one pair per column.
-            statistics: Tau-b, p-value, maximum tau and completeness of each
-                pair, in the same order.
+            statistics: Tau-b, p-value, upper bound on tau-b and
+                completeness for each pair in batch order.
 
         Raises:
             ValueError: If the batch and the statistics differ in length.

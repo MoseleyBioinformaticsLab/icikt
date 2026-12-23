@@ -36,16 +36,20 @@
 #
 """Compute information-content-informed Kendall correlations between samples.
 
-A value that is missing because it falls below a detection limit still carries
-information. The ICI Kendall functions therefore rank missing values below every
-observed value instead of dropping them. ``ici_kt()`` compares two samples and
-``ici_kendalltau()`` compares the columns of a matrix. The package also tests
-for left censoring, measures pairwise completeness, orders features and samples,
-and calculates ordinary Kendall, Pearson and Spearman correlations.
+A value below a detection limit carries information about its rank. For
+each pair of samples, the ICI Kendall functions assign retained missing
+values a shared rank below all observed values. The local perspective
+drops features missing in both samples. The global perspective keeps them.
 
-Import the supported functions and result types from ``icikt`` itself. The
-private modules that implement them can change without notice. The ``icikt``
-command offers the same analyses for delimited text files.
+``ici_kt()`` compares two vectors and treats only NaN as missing. By default,
+``ici_kendalltau()`` compares matrix columns and treats NaN, both infinities
+and zero as missing. The package also tests for left censoring, measures
+pairwise completeness, orders features and samples, and calculates ordinary
+Kendall, Pearson and Spearman correlations.
+
+Import supported functions and result types from ``icikt``. Private modules
+can change without notice. The ``icikt`` command reads delimited text files
+for matrix correlations, completeness, rank ordering and left-censoring tests.
 """
 
 from icikt._censoring import calculate_matrix_medians

@@ -81,14 +81,15 @@ def tau_b(
 
     NaNs share a rank below every observed value. Both input vectors are
     unchanged. Validate the inference options beforehand.
-    Pair counts and their products are exact integers. The int64 counts
-    of discordant pairs and tie groups limit samples to about three
-    billion features.
+    Pair counts use signed 64-bit integers. The product ``n * (n - 1)``
+    must fit before division by two, limiting the retained feature count
+    ``n`` to 3,037,000,500. Larger products of pair counts are computed
+    with Python integers before conversion to double precision.
 
     The exact test uses the permutation distribution of the discordant
     count. For untied samples, ``"auto"`` selects it when at most 33
-    features remain or there is at most one concordant or at most one
-    discordant pair. Otherwise it uses a normal approximation with a
+    features remain, at most one feature pair is concordant, or at most
+    one is discordant. Otherwise it uses a normal approximation with a
     variance adjusted for ties.
 
     Args:
@@ -102,9 +103,9 @@ def tau_b(
         diagnostics: Return counts and test details alongside the statistics.
 
     Returns:
-        A tuple of tau-b, p-value, maximum tau and completeness, followed
-        by the diagnostics or None. All four statistics are NaN if either
-        sample has no observed values or only one rank.
+        A pair containing ``(tau, pvalue, tau_max, completeness)`` and the
+        diagnostics or None. All four statistics are NaN if either
+        sample retains fewer than two distinct ranks.
 
     Raises:
         ValueError: If a defined coefficient has ties and the exact test

@@ -83,41 +83,48 @@ def ici_kt(
 ) -> _results.ICIKtResult:
     """Calculate Kendall's tau-b between two samples with aligned features.
 
-    NaNs share a rank below all observed values, including zeros and
-    infinities. Equal values share a rank. Both input vectors are unchanged.
+    Only NaN counts as missing. Within each sample, retained NaNs tie
+    below all observed values, including zeros and both infinities.
+    Equal observations share a rank. Both input vectors are unchanged.
 
     Args:
         x: Feature values for the first sample as a one-dimensional NumPy
             array or a labeled vector such as a pandas Series.
         y: Values of the same length in the same feature order. If both
             samples are labeled, their feature labels must be identical.
-        perspective: ``"local"`` drops features missing from both samples.
-            ``"global"`` keeps them. The default matches R's ``ici_kt()``.
-        method: How to compute the p-value. ``"asymptotic"`` uses a normal
-            approximation with a variance adjusted for ties, as R always does.
+        perspective: ``"local"`` (default) drops features missing in both
+            samples. ``"global"`` keeps them. Both retain features missing
+            in just one sample.
+        method: How to compute the p-value after filtering. ``"asymptotic"``
+            uses a normal approximation with a tie-adjusted variance.
             ``"exact"`` uses the permutation distribution of the score.
-            It requires samples without ties. Its time grows with the
-            cube of the number of features and its memory with the
-            square, up to about 0.2 s and 2 MB at 1,000 features or 6 s
-            and 18 MB at 3,000. Strong positive or negative correlation
-            takes less. ``"auto"`` uses the exact test for samples without
-            ties when at most 33 features remain, at most one pair is
-            concordant, or at most one is discordant. Otherwise it uses
-            the asymptotic test. Two or more missing values in one sample
-            count as ties.
+            It requires no ties in either retained sample. Two retained
+            NaNs in one sample form a tie.
+
+            For untied samples, ``"auto"`` uses the exact test when there
+            are at most 33 retained features, at most one concordant
+            feature pair, or at most one discordant feature pair. In all
+            other defined comparisons it uses the asymptotic test.
+
+            For ``n`` retained features, the exact calculation takes
+            ``O(n**3)`` time and ``O(n**2)`` memory in the worst case.
+            Strong positive or negative correlations require less work.
         alternative: ``"two-sided"``, ``"less"`` for negative correlation,
             or ``"greater"`` for positive correlation. R spells the
             default ``"two.sided"``.
-        continuity: Move the score one unit toward zero before the
-            asymptotic test, as R does. This has no effect when ``"auto"``
-            selects the exact test.
+        continuity: For the asymptotic p-value, move the score (concordant
+            minus discordant feature pairs) one unit toward zero if
+            nonzero. This leaves tau-b unchanged. The correction is
+            ignored when ``"auto"`` selects the exact test.
         diagnostics: Include an :class:`ICIKtDiagnostics` object in
             ``result.diagnostics`` with feature and pair counts, scores,
             variance, and the method used for the p-value.
 
     Returns:
-        Kendall's tau-b, its p-value, the upper bound on tau-b, and the
-        fraction of retained features observed in both samples.
+        An :class:`ICIKtResult` with tau-b, its p-value, its upper bound
+        given the ties, and the fraction of retained features observed
+        in both samples. All four are NaN if either sample has fewer
+        than two distinct ranks after filtering.
 
     Raises:
         TypeError: If either sample does not hold integer or floating-point
@@ -125,8 +132,9 @@ def ici_kt(
         ValueError: If the perspective, method, or alternative is invalid,
             either sample is not one-dimensional, the samples have
             different lengths, or their feature labels differ. Also if
-            ``method`` is ``"exact"`` and ``continuity`` is true or the
-            remaining features have ties.
+            ``method="exact"`` is combined with ``continuity=True`` or
+            encounters ties in a comparison with defined tau-b.
+        OverflowError: If more than 3,037,000,500 features remain.
     """
     _validation.validate_choice(
         perspective, _validation.Perspective, name="perspective"
@@ -173,10 +181,10 @@ def _compare_columns(
         continuity: Whether to correct the asymptotic score for continuity.
 
     Returns:
-        Tau-b, its p-value, the maximum tau and the completeness.
+        Tau-b, its p-value, its upper bound and the completeness fraction.
 
     Raises:
-        ValueError: If the exact test is requested and the samples have ties.
+        ValueError: If an exact test encounters ties with defined tau-b.
     """
     statistics, _ = _kendall.tau_b(
         x,
@@ -273,11 +281,10 @@ def _ranked_comparison(
             j: Column index of the second sample.
 
         Returns:
-            Tau-b, its p-value, the maximum tau and the completeness.
+            Tau-b, its p-value, its upper bound and the completeness fraction.
 
         Raises:
-            ValueError: If the exact test is requested and the samples have
-                ties.
+            ValueError: If an exact test encounters ties with defined tau-b.
         """
         return _compare_columns(
             *columns[[i, j]],
@@ -328,7 +335,7 @@ def _estimate_timing(
     Raises:
         TypeError: If the markers are not an iterable of numeric scalars.
         ValueError: If a marker array is not one-dimensional or the exact test
-            is requested for a sampled pair with ties.
+            is requested for a sampled pair with ties and defined tau-b.
     """
     sample = pairs.sample(_defaults.TIMING_PAIRS)
     _logging.log_message(
@@ -534,7 +541,12 @@ def ici_kendalltau(
     | _results.ICIKendallTauTable
     | _results.ICIKendallTauTiming
 ):
-    """Calculate pairwise correlations between columns of a sample matrix.
+    """Calculate ICI Kendall's tau-b between pairs of sample columns.
+
+    Within each sample, retained missing values share the lowest rank.
+    A comparison uses every unordered pair of retained features to
+    calculate tau-b. A sample pair with fewer than two distinct ranks
+    in either sample has NaN for all four statistics, as in :func:`ici_kt`.
 
     The default runs in the calling process. When requesting multiple
     workers in a script, put the call under ``if __name__ == "__main__":``
@@ -546,34 +558,37 @@ def ici_kendalltau(
             per row and one sample per column, as a NumPy array or a table
             with ``columns`` and ``to_numpy()``, such as a pandas or polars
             DataFrame. A table's column labels must be unique.
-        global_na: Iterable of integer or floating-point markers. Defaults
-            to NaN, both signs of infinity, and zero. Pass an empty
-            iterable to disable marker replacement. Comparisons still
-            treat NaN as missing, but ``keep`` and relative diagonal
-            counts then include it.
-        perspective: Both perspectives treat marked values as missing.
-            ``"global"`` keeps every feature in each comparison, and
-            ``"local"`` drops features missing from both samples in each
-            pair. The default matches R's ``ici_kendalltau()``.
-        scale_max: Divide all correlations by the largest non-NaN maximum
-            tau across the selected pairs. If every selected pair is
-            undefined, leave the correlations unscaled. Changing the
-            selection can change the scale.
-        diag_good: Fill the diagonal from each sample's unmarked count
-            divided by the largest such count, as described in
-            :class:`ICIKendallTauResult`. If false, include
-            self-comparisons in the default selection.
-        include_only: A sample, list of samples, or one-dimensional array
-            selects every pair involving at least one listed sample.
-            Repeated samples have no effect. An empty list selects no
-            pairs. With ``diag_good=False``, a sample list includes the
-            listed samples' self-comparisons. By default compare all pairs.
+        global_na: Numeric markers to apply to every column. By default
+            NaN, both signs of infinity and zero are marked. Either
+            infinity in the marker list matches both signs. An empty
+            iterable marks nothing. If NaN is omitted, existing NaNs
+            count as unmarked in ``keep`` and on the relative diagonal
+            but remain missing in comparisons.
+        perspective: ``"global"`` (default) retains every feature.
+            ``"local"`` drops features missing in both samples of the
+            current pair. Both retain features missing in just one sample.
+        scale_max: Divide every computed tau-b by one common divisor,
+            the largest defined ``tau_max`` among the selected pairs.
+            The result is ``cor``. Changing the selection can change this
+            divisor. Scaling leaves ``raw``, p-values and relative diagonal
+            entries unchanged. If all bounds are NaN, no scaling occurs.
+        diag_good: By default, fill the ``cor`` and ``raw`` diagonals with
+            each sample's unmarked count divided by the largest count
+            across all input samples, even for an empty selection. See
+            :class:`ICIKendallTauResult` for the other diagonal values.
+            Pass False to compute selected self-comparisons instead.
+        include_only: By default compare every pair of distinct samples
+            and, if ``diag_good=False``, each sample with itself. A single
+            sample, list or one-dimensional array selects pairs involving
+            at least one listed sample. For example, ``[0, 1]`` also pairs
+            columns 0 and 1 with every other column. Repeated samples
+            have no effect. An empty list selects no comparisons.
 
             To select specific pairs, pass a two-column NumPy array or
             table with one pair per row, or a tuple of two sequences
-            paired by position. A one-element sequence pairs its sample
-            with each sample in the other sequence. For example,
-            ``([0], [1, 2])`` compares column 0 with columns 1 and 2.
+            paired by position. Use equal lengths or pair one element
+            with a nonempty sequence. For example, ``([0], [1, 2])``
+            compares column 0 only with columns 1 and 2.
             Repeated and reversed pairs are computed once. Explicit
             self-comparisons require ``diag_good=False``.
 
@@ -603,21 +618,20 @@ def ici_kendalltau(
             for all samples when ``diag_good=True``.
 
     Returns:
-        Pairwise statistics, sample labels, the unmarked entries of each
-        sample, and comparison time in seconds, as an
-        :class:`ICIKendallTauResult` or :class:`ICIKendallTauTable`.
+        An :class:`ICIKendallTauResult` or :class:`ICIKendallTauTable`
+        with pairwise statistics, sample labels, a boolean mask of
+        unmarked input entries and comparison time in seconds.
         With ``check_timing=True``, return :class:`ICIKendallTauTiming`.
 
     Raises:
-        ValueError: If the perspective, method, or alternative is invalid,
-            ``method`` is ``"exact"`` and ``continuity`` is true or a
-            compared pair has ties, the input is not two-dimensional, a
-            table repeats a sample label, a marker array is not
-            one-dimensional, the worker count or chunk size is nonpositive
-            or an unrecognized string, a scalar index is fractional or
-            nonfinite, or ``include_only`` has an invalid shape, pairs
-            sequences of incompatible lengths, or explicitly compares a
-            sample with itself while ``diag_good`` is true.
+        ValueError: If an inference option or perspective is invalid,
+            ``method="exact"`` is combined with ``continuity=True`` or
+            encounters ties in a pair with defined tau-b, or the input
+            or marker array has the wrong dimensions. Also if a sample
+            label repeats, a worker or chunk limit is invalid, a scalar
+            index is fractional or nonfinite, or ``include_only`` has
+            an invalid shape, pairs sequences of incompatible lengths or
+            explicitly selects a self-comparison with ``diag_good=True``.
         TypeError: If the input does not hold integer or floating-point
             values, the selection has an unsupported type, index sequences
             contain noninteger values, ``global_na`` is not an iterable of
@@ -626,6 +640,8 @@ def ici_kendalltau(
             count or chunk size has an unsupported type.
         IndexError: If a column index falls outside the input columns.
         KeyError: If a table has no sample with a selected label.
+        OverflowError: If a comparison retains more than 3,037,000,500
+            features.
         RuntimeError: If a worker cannot import the calling script or
             exits unexpectedly.
     """

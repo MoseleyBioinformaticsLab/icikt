@@ -210,8 +210,8 @@ cpdef _PairStatistics pair_statistics(
     """Count discordant pairs and ties between two samples.
 
     NaNs in a sample tie below every observed value, including negative
-    infinity. A feature missing in only one sample always contributes
-    to pair counts.
+    infinity. Both perspectives retain a feature missing in just one
+    sample.
 
     Args:
         x: One-dimensional native float64 buffer with one value per
@@ -640,9 +640,9 @@ def tau_b(
 
     Notes:
         The numerator of tau-b is concordant minus discordant pairs.
-        Its upper bound replaces the difference with their sum and
-        keeps both marginal tie counts fixed. Only the normal test and
-        the optional diagnostics require the tie-adjusted variance.
+        Its upper bound replaces the difference with their sum, keeping
+        the denominator and the number of joint ties fixed. Only the
+        normal test and diagnostics require the tie-adjusted variance.
 
     Examples:
         >>> import numpy as np
@@ -920,7 +920,7 @@ cdef class KendallRanks:
             local: Exclude rows missing from both samples.
 
         Returns:
-            Tau-b, p-value, maximum tau and completeness, all NaN if
+            Tau-b, p-value, tau-b bound and completeness, all NaN if
             either retained sample has fewer than two ranks.
 
         Raises:
@@ -1128,7 +1128,7 @@ def ici_batch(
         local: Drop jointly missing features before counting pairs.
 
     Returns:
-        A list of (tau, p-value, maximum tau, completeness) tuples in
+        A list of (tau, p-value, tau_max, completeness) tuples in
         input order. Undefined comparisons give four NaNs.
 
     Raises:
