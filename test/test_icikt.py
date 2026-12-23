@@ -48,6 +48,7 @@ import os
 import pathlib
 import subprocess
 import sys
+import time
 from typing import Any, Literal
 from unittest import mock
 
@@ -1473,15 +1474,18 @@ def test_stopped_script(tmp_path: pathlib.Path, event: str) -> None:
     """Stop the workers and free the shared input with the main process.
 
     On POSIX, Ctrl+C reaches the workers too, as in a terminal. A
-    terminated process cannot clean up, so its workers must notice. The
-    output pipes stay open until every worker has exited, so a surviving
-    worker makes the run time out.
+    terminated process cannot clean up, so its workers must notice. On
+    POSIX the output pipes stay open until every worker has exited. On
+    Windows the workers can outlive the pipes for a moment. The run is
+    not measured, because a stopped process can leave incomplete
+    coverage data.
     """
     script = """
 import _thread
 import os
 import signal
 import sys
+import time
 import threading
 from multiprocessing import shared_memory
 
@@ -1525,14 +1529,25 @@ if __name__ == "__main__":
         timeout=60,
         start_new_session=True,
         check=False,
+        env={
+            name: value
+            for name, value in os.environ.items()
+            if not name.startswith("COVERAGE_")
+        },
     )
     assert result.returncode != 0
     if event == "interrupt":
         assert "KeyboardInterrupt" in result.stderr
         assert "leaked" not in result.stderr
     (name,) = result.stdout.split()
-    with pytest.raises(FileNotFoundError):
-        shared_memory.SharedMemory(name=name)
+    for _ in range(300 if os.name == "nt" else 1):
+        try:
+            shared_memory.SharedMemory(name=name).close()
+        except FileNotFoundError:
+            break
+        time.sleep(0.1)
+    else:
+        pytest.fail("The shared input is still allocated.")
 
 
 def test_worker_exits_with_parent() -> None:
