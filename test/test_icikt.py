@@ -107,6 +107,32 @@ def test_missing_extension(
     assert isinstance(error.value.__cause__, ModuleNotFoundError)
 
 
+@pytest.mark.parametrize(
+    "extension",
+    [
+        "_binomial",
+        "_discordance",
+        "_masking",
+        "_moments",
+        "_pairs",
+        "_sampling",
+    ],
+)
+def test_missing_extension_from_root(extension: str) -> None:
+    """Importing the package must reach the module with the explanation."""
+    script = (
+        f"import sys; sys.modules['icikt.{extension}'] = None; import icikt"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True
+    )
+    assert result.returncode == 1
+    assert (
+        f"ImportError: Could not load the icikt.{extension} extension"
+        in result.stderr
+    )
+
+
 def test_default_missing_markers() -> None:
     """Default markers must be immutable across calls and analyses."""
     for function, parameter in (
