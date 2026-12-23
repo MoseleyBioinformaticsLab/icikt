@@ -1292,6 +1292,25 @@ Changed
   peak traced allocations fell from 67.1 to 5.3 MiB. For
   ``missing_dataset``, median time rose from 9 to 12 ms and peak
   traced allocations fell from 2.19 to 0.31 MiB.
+- Moved label repetition in ``cor_matrix_to_long()`` and matrix assembly
+  in ``long_to_cor_matrix()`` to Cython. A single pass now looks up
+  labels, rejects repeated pairs and fills missing reverse directions
+  without index arrays. For 1,500 samples, median times fell from about
+  99 ms to 39 ms for the full long table, from 231 ms to 107 ms for its
+  reconstruction and from 131 ms to 46 ms for one triangle. Calls with
+  two samples also became faster. The allocation peak for rebuilding
+  a 1,000 by 1,000 matrix fell from 27 MB to 9 MB. Compared 30,000 calls
+  with the previous build across mixed labels, dtypes and strides. All
+  returned values matched exactly. In hand-built result tables that
+  list a label missing from ``samples``, a repeated pair may now be
+  reported first.
+- Replayed the 54 workloads of the serial performance baseline against
+  its original build and the current one. All 287 result fields matched
+  the verified references. Median times fell for every numerical
+  workload except ICI Kendall on 100,000 features, where sorting still
+  dominates and the change is within run-to-run variation. Matrices
+  with 20 features and 64 samples ran 26 to 150 times faster for all
+  four correlation methods.
 
 Removed
 ~~~~~~~

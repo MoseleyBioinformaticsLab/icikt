@@ -10,13 +10,11 @@ TODO
 Change
 ~~~~~~
 
-- Benchmark Cython implementations against the existing Python and
-  NumPy paths in release builds. Adopt even small speedups that exceed
-  run-to-run variation. Measure both the operation and the full call,
-  including peak memory and regressions on other input sizes. Verify
-  numerical accuracy, input preservation, and supported dtypes and
-  strides before switching implementations. Recheck complexity and
-  agreement with the reference tests after each change.
+- Reduce the time the CLI spends parsing input matrices and formatting
+  results, which exceeds the analysis time for completeness and left
+  censoring. Benchmark each change and the full command in release
+  builds, including peak memory and small inputs. Preserve error
+  locations, missing tokens, overflow checks, and exact output values.
 
 2. Benchmarks and documentation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

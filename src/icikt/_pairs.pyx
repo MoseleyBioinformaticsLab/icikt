@@ -522,6 +522,126 @@ def pair_labels(
     return first, second
 
 
+def repeat_labels(tuple labels not None, Py_ssize_t count):
+    """Repeat each label for all cells in one matrix column.
+
+    Args:
+        labels: Column identifiers in matrix order.
+        count: Number of rows in the matrix.
+
+    Returns:
+        A tuple holding count consecutive references to each label.
+
+    Raises:
+        ValueError: If count is negative.
+        OverflowError: If the final length exceeds the platform index range.
+        MemoryError: If allocation of the tuple fails.
+
+    Examples:
+        >>> from icikt import _pairs
+        >>> _pairs.repeat_labels(("a", "b"), 2)
+        ('a', 'a', 'b', 'b')
+    """
+    cdef:
+        Py_ssize_t i, k, offset = 0, size = len(labels)
+        tuple output
+        object label
+
+    if count < 0:
+        raise ValueError("expected a nonnegative row count")
+    if size and count > PY_SSIZE_T_MAX // size:
+        raise OverflowError("too many sample labels")
+    if not size or not count:
+        return ()
+    output = PyTuple_New(size * count)
+    for i in range(size):
+        label = labels[i]
+        for k in range(count):
+            _set_label(output, offset + k, label)
+        offset += count
+    return output
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+def labeled_matrix(
+    tuple first not None,
+    tuple second not None,
+    const double[:] values not None,
+    dict rows not None,
+    dict columns not None,
+    bint mirror,
+):
+    """Place labeled values into a new matrix and check for repeated cells.
+
+    Args:
+        first: Row label of each value.
+        second: Column label of each value.
+        values: One value per pair of labels.
+        rows: Unique row labels mapped to consecutive positions from zero.
+        columns: Unique column labels mapped in the same way.
+        mirror: Copy each value to its reverse cell unless the input
+            supplies that cell. Requires the same labels on both axes.
+
+    Returns:
+        A float64 matrix with NaN in every cell left unfilled.
+
+    Raises:
+        ValueError: If the inputs differ in length, a mirrored matrix is
+            not square, or an ordered pair of labels is repeated.
+        KeyError: If a label is missing from its axis.
+        IndexError: If a mapped position lies outside the matrix.
+
+    Notes:
+        Takes expected O(n + r*c) time for n values, r rows and c columns.
+        One byte per cell marks supplied values. An explicit value replaces
+        an earlier mirrored copy, so the result does not depend on input
+        order. Runs of the same label object need a single dictionary
+        lookup. Label comparisons require the GIL.
+
+    Examples:
+        >>> from icikt import _pairs
+        >>> import numpy as np
+        >>> index = {"a": 0, "b": 1}
+        >>> _pairs.labeled_matrix(
+        ...     ("a",), ("b",), np.array([0.5]), index, index, True
+        ... ).tolist()
+        [[nan, 0.5], [0.5, nan]]
+    """
+    cdef:
+        Py_ssize_t height = len(rows), width = len(columns)
+        Py_ssize_t count = len(first), i = 0, j = 0, k
+        double[:, ::1] output
+        unsigned char[:, ::1] supplied
+        object row, column, last_row = None, last_column = None
+
+    if len(second) != count or values.shape[0] != count:
+        raise ValueError("expected two labels per value")
+    if mirror and height != width:
+        raise ValueError("expected the same labels on both axes")
+    result = np.full((height, width), np.nan)
+    output = result
+    supplied = np.zeros((height, width), dtype=np.uint8)
+    for k in range(count):
+        row = first[k]
+        column = second[k]
+        if not k or row is not last_row:
+            i = rows[row]
+            last_row = row
+        if not k or column is not last_column:
+            j = columns[column]
+            last_column = column
+        if i < 0 or i >= height or j < 0 or j >= width:
+            raise IndexError("label position out of bounds")
+        if supplied[i, j]:
+            raise ValueError("Repeated ordered pair in s1 and s2")
+        supplied[i, j] = True
+        output[i, j] = values[k]
+        if mirror and not supplied[j, i]:
+            output[j, i] = values[k]
+    return result
+
+
 @cython.wraparound(False)
 def store_ici(
     const cnp.intp_t[:, :] pairs not None,

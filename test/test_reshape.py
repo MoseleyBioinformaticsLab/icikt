@@ -37,6 +37,7 @@
 """Check conversion of dense, triangular, and incomplete correlation tables."""
 
 import dataclasses
+import sys
 from typing import Any
 
 import numpy as np
@@ -44,6 +45,7 @@ import pandas as pd
 import pytest
 
 import icikt
+from icikt import _pairs
 
 pytestmark = pytest.mark.filterwarnings("error")
 
@@ -108,6 +110,69 @@ def test_sparse_directions() -> None:
         direct.cor,
         [[0.2, np.nan, np.nan], [np.nan, 0.3, 0], [np.nan, -0.6, np.nan]],
     )
+
+
+@pytest.mark.parametrize("dtype", ["f8", ">f8", "f4", "i4", "u8", "unaligned"])
+@pytest.mark.parametrize("is_square", [True, False])
+def test_random_cells(dtype: str, *, is_square: bool) -> None:
+    """Match a direct assignment regardless of row order and storage."""
+    rng = np.random.default_rng(5)
+    labels = ["a", 1, "1", (1,), "b"]
+    for count in (0, 1, 7, 25):
+        cells = rng.permutation(25)[:count]
+        pairs = [(labels[i], labels[j]) for i, j in zip(*divmod(cells, 5))]
+        if dtype == "unaligned":
+            values = np.zeros(8 * count + 1, dtype=np.uint8)[1:].view("f8")
+            values[:] = rng.normal(size=count)
+        else:
+            values = rng.integers(1, 99, 2 * count)[::-2].astype(dtype)
+        if values.dtype.kind == "f":
+            values[::3] = np.nan
+        values.flags.writeable = False
+        expected = dict(zip(pairs, values))
+        if is_square:
+            for (first, second), value in zip(pairs, values):
+                expected.setdefault((second, first), value)
+        result = icikt.long_to_cor_matrix(
+            {
+                "s1": [first for first, _ in pairs],
+                "s2": [second for _, second in pairs],
+                "cor": values,
+            },
+            is_square=is_square,
+        )
+        np.testing.assert_array_equal(
+            result.cor,
+            np.array(
+                [
+                    [expected.get((row, col), np.nan) for col in result.columns]
+                    for row in result.rows
+                ],
+                dtype=float,
+            ).reshape(len(result.rows), len(result.columns)),
+        )
+
+
+def test_native_input_checks() -> None:
+    """Reject inconsistent axes before writing outside the matrix."""
+    axis = {"a": 0, "b": 1}
+    values = np.ones(1)
+    for args, error in (
+        ((("a",), (), values, axis, axis, False), ValueError),
+        ((("a",), ("b",), np.ones(2), axis, axis, False), ValueError),
+        ((("a",), ("b",), values, axis, {"b": 0}, True), ValueError),
+        ((("c",), ("b",), values, axis, axis, False), KeyError),
+        ((("a",), ("b",), values, axis, {"b": 1}, False), IndexError),
+        ((("a",), ("b",), values, {"a": -1}, axis, False), IndexError),
+    ):
+        with pytest.raises(error):
+            _pairs.labeled_matrix(*args)
+    assert _pairs.repeat_labels((), 3) == ()
+    assert _pairs.repeat_labels(("a",), 0) == ()
+    with pytest.raises(ValueError, match="nonnegative"):
+        _pairs.repeat_labels(("a",), -1)
+    with pytest.raises(OverflowError, match="too many"):
+        _pairs.repeat_labels(("a", "b"), sys.maxsize)
 
 
 def test_independent_labels() -> None:

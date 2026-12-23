@@ -47,6 +47,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from icikt import _defaults
+from icikt import _pairs
 from icikt import _results
 from icikt import _validation
 
@@ -138,7 +139,7 @@ def cor_matrix_to_long(
         rows=rows,
         columns=columns,
         s1=rows * len(columns),
-        s2=tuple(label for label in columns for _ in rows),
+        s2=_pairs.repeat_labels(columns, len(rows)),
         cor=values.astype(np.float64, copy=False).flatten(order="F"),
     )
 
@@ -225,20 +226,12 @@ def long_to_cor_matrix(
         if is_square
         else {label: i for i, label in enumerate(columns)}
     )
-    i = np.fromiter(
-        map(row_index.__getitem__, first), dtype=np.intp, count=len(first)
+    cor = _pairs.labeled_matrix(
+        tuple(first),
+        tuple(second),
+        np.require(values, dtype=np.float64, requirements="A"),
+        row_index,
+        column_index,
+        bool(is_square),
     )
-    j = np.fromiter(
-        map(column_index.__getitem__, second), dtype=np.intp, count=len(second)
-    )
-    shape = (len(rows), len(columns))
-    supplied = np.zeros(shape, dtype=bool)
-    supplied[i, j] = True
-    if np.count_nonzero(supplied) != len(first):
-        raise ValueError("Repeated ordered pair in s1 and s2")
-    cor = np.full(shape, np.nan)
-    if is_square:
-        mirror = ~supplied[j, i]
-        cor[j[mirror], i[mirror]] = values[mirror]
-    cor[i, j] = values
     return _results.CorrelationMatrix(rows=rows, columns=columns, cor=cor)
