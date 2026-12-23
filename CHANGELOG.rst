@@ -144,8 +144,10 @@ Breaking changes
   for both CLI commands, preserving ``--replace=None`` and ``--replace=``.
 - Validated one nonmissing class label per sample before replacing
   missing values. Pass a one-dimensional NumPy array to ``sampleClasses``
-  or one headerless CSV row or column of numeric labels to ``--samples``.
-  The CLI now identifies the class file when labels fail validation.
+  or one headerless CSV row or column of labels to ``--samples``.
+  The CLI now treats ``#`` as part of a label and rejects blank records.
+  Remove comments and blank lines from existing class files. For
+  example, change ``1,1,2,2 # groups`` to ``1,1,2,2``.
 - ``icikt ici-kendalltau --nprocess`` now rejects values other than positive
   integers and ``all`` and exits with status 1. It previously warned and
   used one worker.
@@ -612,10 +614,25 @@ Added
 - Shared ``--samples`` parsing between ``rank-order`` and ``left-censor``.
   Checked both CLI entry points against the Python API with default and
   custom markers, interleaved classes, ties and all-missing features.
-  With numeric class labels for ``yeast_missing``, both launchers
-  matched the API's ordered values and feature statistics for all
-  6,880 retained genes in the SNF2 deletion strain and 6,881 in the
-  wild type. Both also reproduced the left-censoring results.
+- Added text class labels to ``rank-order`` and ``left-censor``. The
+  default ``--sample-type=auto`` reads numeric files as before and
+  keeps mixed labels as text. Use ``--sample-type=text`` to preserve
+  numeric codes or ``--sample-type=numeric`` to enforce numeric input.
+  Both commands read quoted UTF-8 CSV records, accept an optional
+  byte order mark, and retain gzip and bzip2 support. Invalid labels,
+  missing or extra entries, and malformed CSV records now report
+  the class file and the offending row, column, or line.
+- Both commands encode redirected results in UTF-8 so that text labels
+  survive even when the default output encoding cannot represent them.
+  Rank tables use standard CSV line endings to preserve carriage
+  returns inside quoted labels on older Python versions. Verified
+  Unicode, commas, quotes, and embedded line breaks with the
+  subprocess output encoding set to Windows-1252.
+- Checked both launchers on ``yeast_missing`` with numeric classes and
+  with the original ``snf2`` and ``wt`` labels. Both matched the API's
+  ordered values and feature statistics for all 6,880 retained genes
+  in the SNF2 deletion strain and 6,881 in the wild type. Both also
+  reproduced the left-censoring results.
 
 Changed
 ~~~~~~~

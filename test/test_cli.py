@@ -34,9 +34,11 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
+import bz2
 from concurrent import futures
 from concurrent.futures.process import BrokenProcessPool
 import csv
+import gzip
 import inspect
 import json
 import pathlib
@@ -64,11 +66,15 @@ def entry(request: pytest.FixtureRequest) -> tuple[str, ...]:
 
 
 def _run_cli(
-    entry: tuple[str, ...], *args: str
+    entry: tuple[str, ...], *args: str, encoding: str | None = None
 ) -> subprocess.CompletedProcess[str]:
     """Capture the exit status and both output streams."""
     return subprocess.run(
-        [*entry, *args], capture_output=True, text=True, check=False
+        [*entry, *args],
+        capture_output=True,
+        text=True,
+        encoding=encoding,
+        check=False,
     )
 
 
@@ -158,6 +164,7 @@ def test_required_command(entry) -> None:
         ("correlate", "input.csv", "--mode=local"),
         ("pairwise-completeness", "input.csv", "--use=pairwise"),
         ("rank-order", "input.csv", "--include=0"),
+        ("rank-order", "input.csv", "--sample-type=text"),
         ("left-censor", "input.csv", "--mode", "local"),
         ("left-censor", "input.csv", "--sam", "classes.csv"),
     ],
@@ -728,6 +735,137 @@ def test_sample_class_order(entry, tmp_path: pathlib.Path, labels: str) -> None:
         sample_classes=np.array([1.0, 1.0, 2.0, 2.0]),
     )
     assert result.stdout == f"{expected}\n"
+
+
+def test_text_sample_classes(entry, tmp_path, monkeypatch) -> None:
+    """Preserve CSV quoting, Unicode, and interleaved labels in both commands."""
+    data = np.array([[1, 0, 8, 7], [2, 3, 2, 3], [3, 4, 3, 4]], dtype=float)
+    path = tmp_path / "data.tsv"
+    np.savetxt(path, data, delimiter="\t")
+    labels = np.array(['strain "α", #1', "wild\rtype"] * 2)
+    samples = tmp_path / "classes.csv"
+    with samples.open("w", encoding="utf-8-sig", newline="") as stream:
+        csv.writer(stream).writerow(labels)
+    options = (str(path), "--data-format=tsv", "--samples", str(samples))
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    result = _run_cli(entry, "left-censor", *options, encoding="utf-8")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    expected = icikt.test_left_censorship(data, sample_classes=labels)
+    assert result.stdout == f"{expected}\n"
+
+    result = _run_cli(entry, "rank-order", *options, encoding="utf-8")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    rows = csv.reader(result.stdout.splitlines(keepends=True))
+    assert [row[1] for row in rows if row[0] == "class"] == [
+        labels[0],
+        "wild\ntype",
+    ]
+
+    result = _run_cli(
+        entry, "rank-order", *options, "--output", str(tmp_path / "run-")
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == result.stderr == ""
+    with (tmp_path / "run-classes.csv").open(
+        encoding="utf-8", newline=""
+    ) as stream:
+        index = list(csv.DictReader(stream))
+    assert [row["class"] for row in index] == list(expected.class_counts)
+
+
+@pytest.mark.parametrize(
+    "mode, labels, expected",
+    [
+        ("auto", ["01", "1", "A", " A "], ["01", "1", "A", " A "]),
+        ("auto", ["01", "1", "1e0", "2"], [1.0, 1.0, 1.0, 2.0]),
+        ("numeric", ["01", "1", "1e0", "2"], [1.0, 1.0, 1.0, 2.0]),
+        ("text", ["01", "1", "1e0", "2"], ["01", "1", "1e0", "2"]),
+        ("text", ["NaN", "nan", "NA", "1"], ["NaN", "nan", "NA", "1"]),
+    ],
+)
+def test_sample_type(tmp_path, capsys, mode, labels, expected) -> None:
+    """Infer labels for the entire column or respect an explicit type."""
+    data = np.array([[1, 0, 8, 7], [2, 3, 2, 3], [3, 4, 3, 4]], dtype=float)
+    path = tmp_path / "data.csv"
+    np.savetxt(path, data, delimiter=",")
+    samples = tmp_path / "classes.csv"
+    samples.write_text("\n".join(labels), encoding="utf-8")
+    cli.main(
+        [
+            "left-censor",
+            str(path),
+            "--samples",
+            str(samples),
+            "--sample-type",
+            mode,
+        ]
+    )
+    result = icikt.test_left_censorship(data, sample_classes=np.array(expected))
+    assert capsys.readouterr() == (f"{result}\n", "")
+
+
+@pytest.mark.parametrize(
+    "suffix, compress", [(".gz", gzip.compress), (".bz2", bz2.compress)]
+)
+def test_compressed_classes(tmp_path, suffix, compress) -> None:
+    """Keep compressed numeric class files readable."""
+    samples = tmp_path / f"classes.csv{suffix}"
+    samples.write_bytes(compress(b"1,1,2,2\n"))
+    np.testing.assert_array_equal(
+        cli._sample_classes(str(samples), 4, "auto"), [1, 1, 2, 2]
+    )
+
+
+@pytest.mark.parametrize(
+    "contents, expected",
+    [
+        ("", "sample column 1"),
+        ("a,b,c", "sample column 4"),
+        ("a,b,c,d,e", "row 1, column 5"),
+        ("a,b\nc,d", "row 2"),
+        ("a\nb,c", "column 2 in row 2"),
+        ("a\nb\n\nd", "row 3, column 1"),
+        ('a," ",c,d', "row 1, column 2"),
+        ("a,b,NaN,d", "row 1, column 3"),
+        ('a,b,c,"unterminated', "line 1"),
+    ],
+)
+def test_class_file_locations(tmp_path, capsys, contents, expected) -> None:
+    """Locate the bad class before creating any output files."""
+    data = tmp_path / "data.csv"
+    data.write_text("1,2,3,4\n", encoding="utf-8")
+    samples = tmp_path / "classes.csv"
+    samples.write_text(contents, encoding="utf-8")
+    stderr = _main_error(
+        capsys,
+        "rank-order",
+        str(data),
+        "--samples",
+        str(samples),
+        "--output",
+        str(tmp_path / "run-"),
+    )
+    assert str(samples) in stderr and expected in stderr
+    assert not list(tmp_path.glob("run-*"))
+
+
+def test_nonnumeric_class(tmp_path, capsys) -> None:
+    """Explicit numeric parsing must report a typo instead of changing types."""
+    data = tmp_path / "data.csv"
+    data.write_text("1,2,3,4\n", encoding="utf-8")
+    samples = tmp_path / "classes.csv"
+    samples.write_text("1,1,2,two\n", encoding="utf-8")
+    stderr = _main_error(
+        capsys,
+        "left-censor",
+        str(data),
+        "--samples",
+        str(samples),
+        "--sample-type=numeric",
+    )
+    assert "row 1, column 4" in stderr and "two" in stderr
 
 
 @pytest.mark.parametrize(

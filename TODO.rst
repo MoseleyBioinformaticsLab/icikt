@@ -24,9 +24,9 @@ Change
 Add
 ~~~
 
-- Support labeled and headerless CSV and TSV inputs, configurable
-  missing markers, and text sample classes. Identify malformed data by
-  path and offending row or column.
+- Support labeled and headerless CSV and TSV matrices with configurable
+  missing markers. Identify malformed data by path and offending row
+  or column.
 - Provide machine-readable matrix and long output with stable labels,
   precision, and missing-value encoding. Define output naming, overwrite
   behavior, and cleanup after failed writes. Keep progress on stderr.

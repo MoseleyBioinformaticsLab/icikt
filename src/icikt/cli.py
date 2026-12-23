@@ -37,11 +37,15 @@
 """Parse command-line arguments and run icikt analyses."""
 
 import argparse
-from collections.abc import Mapping
+import bz2
+import codecs
+from collections.abc import Iterator, Mapping
 import contextlib
 import csv
 import dataclasses
+import gzip
 import json
+import math
 import pathlib
 import sys
 from typing import get_args, NoReturn, TextIO
@@ -99,8 +103,17 @@ def _add_sample_classes(parser: argparse.ArgumentParser) -> None:
         "--samples",
         metavar="FILE",
         help=(
-            "One headerless CSV row or column of numeric class labels "
+            "One headerless UTF-8 CSV row or column of class labels "
             "in sample order. Omit to group all samples together."
+        ),
+    )
+    parser.add_argument(
+        "--sample-type",
+        choices=("auto", "text", "numeric"),
+        default=_defaults.SAMPLE_TYPE,
+        help=(
+            "Interpret --samples as numbers when every label is numeric, "
+            "otherwise as text. Choose text to preserve leading zeros."
         ),
     )
 
@@ -426,16 +439,81 @@ def _write_matrices(
             np.savetxt(prefix + suffix, matrix, delimiter=",", fmt=fmt)
 
 
-def _sample_classes(path: str | None) -> NDArray[np.float64] | None:
-    """Read one numeric label per sample, preserving column order."""
+def _class_rows(path: str) -> Iterator[list[str]]:
+    """Read quoted CSV records from plain or compressed class files."""
+    opener = {".gz": gzip.open, ".bz2": bz2.open}.get(
+        pathlib.Path(path).suffix, open
+    )
+    with opener(path, "rt", encoding="utf-8-sig", newline="") as stream:
+        reader = csv.reader(stream, strict=True)
+        try:
+            yield from reader
+        except csv.Error as exc:
+            raise ValueError(
+                f"Invalid CSV at line {reader.line_num}. {exc}"
+            ) from exc
+
+
+def _sample_classes(
+    path: str | None, size: int, sample_type: str
+) -> NDArray[np.float64] | NDArray[np.str_] | None:
+    """Read a single class vector, inferring one type for the whole file."""
     if path is None:
         return None
-    return np.loadtxt(path, delimiter=",", ndmin=1)
+    labels = []
+    numbers = []
+    for i, row in enumerate(_class_rows(path), start=1):
+        if i == 2 and len(labels) > 1:
+            raise ValueError("Unexpected row 2 after a row of class labels.")
+        if i > 1 and len(row) > 1:
+            raise ValueError(
+                f"Unexpected column 2 in row {i}. Use one row or one column."
+            )
+        for j, label in enumerate(row or [""], start=1):
+            if len(labels) == size:
+                raise ValueError(
+                    f"Extra label at row {i}, column {j}. Expected {size}."
+                )
+            if not label.strip():
+                raise ValueError(f"Empty class label at row {i}, column {j}.")
+            labels.append(label)
+            if sample_type == "text":
+                continue
+            try:
+                number = float(label)
+            except ValueError as exc:
+                if sample_type == "numeric":
+                    raise ValueError(
+                        f"Expected a numeric class at row {i}, column {j}, "
+                        f"got {label!r}."
+                    ) from exc
+                continue
+            if math.isnan(number):
+                raise ValueError(f"Missing class label at row {i}, column {j}.")
+            numbers.append(number)
+
+    if len(labels) < size:
+        raise ValueError(
+            f"Expected {size} class labels, got {len(labels)}. "
+            f"Missing label for sample column {len(labels) + 1}."
+        )
+    if len(numbers) == len(labels):
+        return np.asarray(numbers, dtype=np.float64)
+    return np.asarray(labels, dtype=np.str_)
 
 
-def _write_rank_table(stream: TextIO, group: icikt.RankOrderResult) -> None:
+def _class_stdout() -> TextIO | codecs.StreamWriter:
+    """Encode redirected results as UTF-8 without changing sys.stdout."""
+    if sys.stdout is sys.__stdout__ and not sys.stdout.isatty():
+        return codecs.getwriter("utf-8")(sys.stdout.buffer)
+    return sys.stdout
+
+
+def _write_rank_table(
+    stream: TextIO | codecs.StreamWriter, group: icikt.RankOrderResult
+) -> None:
     """Align input labels and feature statistics with the ordered values."""
-    writer = csv.writer(stream, lineterminator="\n")
+    writer = csv.writer(stream)
     samples = (group.samples[i] for i in group.column_order)
     writer.writerow(("feature", "n_na", "median_rank", *samples))
     for i, row in zip(group.row_order, group.ordered, strict=True):
@@ -451,20 +529,23 @@ def _cmd_rank_order(
     groups = icikt.rank_order_data(
         data,
         global_na=args.replace,
-        sample_classes=_sample_classes(args.samples),
+        sample_classes=_sample_classes(
+            args.samples, data.shape[1], args.sample_type
+        ),
     )
     if args.output is None:
-        writer = csv.writer(sys.stdout, lineterminator="\n")
+        output = _class_stdout()
+        writer = csv.writer(output)
         for label, group in groups.items():
             writer.writerow(("class", label))
-            _write_rank_table(sys.stdout, group)
+            _write_rank_table(output, group)
         return
 
     index = pathlib.Path(f"{args.output}classes.csv")
     with contextlib.ExitStack() as cleanup:
         with index.open("x", encoding="utf-8", newline="") as stream:
             cleanup.callback(index.unlink, missing_ok=True)
-            writer = csv.writer(stream, lineterminator="\n")
+            writer = csv.writer(stream)
             writer.writerow(("class", "file"))
             for number, (label, group) in enumerate(groups.items(), start=1):
                 path = pathlib.Path(f"{args.output}ordered-{number}.csv")
@@ -482,9 +563,11 @@ def _cmd_left_censor(
     result = icikt.test_left_censorship(
         data,
         global_na=args.replace,
-        sample_classes=_sample_classes(args.samples),
+        sample_classes=_sample_classes(
+            args.samples, data.shape[1], args.sample_type
+        ),
     )
-    sys.stdout.write(f"{result}\n")
+    _class_stdout().write(f"{result}\n")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -524,6 +607,11 @@ def main(argv: list[str] | None = None) -> None:
                 parser.error(
                     "--method=kendall compares all pairs. Omit --include."
                 )
+        elif (
+            getattr(args, "sample_type", "auto") != "auto"
+            and args.samples is None
+        ):
+            parser.error("--sample-type requires --samples.")
     except ValueError as exc:
         parser.error(str(exc))
 

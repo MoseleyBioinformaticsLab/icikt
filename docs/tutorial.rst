@@ -117,9 +117,24 @@ fractions. A zero in ``check-compared.csv`` marks a skipped pair, whose
 other entries are also zero. Omit ``--output`` to print the three
 matrices in this order.
 
-Both ``rank-order`` and ``left-censor`` accept a headerless CSV file with
-one row or column of numeric class labels in sample order. Omit
-``--samples`` to treat all samples as one class.
+For ``rank-order`` and ``left-censor``, use ``--samples`` to supply one
+class label per sample in input column order. Use a single row or
+column in a headerless UTF-8 CSV file, even for a TSV data matrix.
+Omit ``--samples`` to treat all samples as one class.
+
+For example, a file for four samples from two strains could contain
+
+.. code:: text
+
+    snf2,wt,snf2,wt
+
+By default, the commands read the labels as numbers if every label
+is numeric. Otherwise they preserve all labels as text, including
+spaces and case. Quote labels containing commas. Use
+``--sample-type=text`` to keep codes such as ``01`` and ``1`` distinct,
+or ``--sample-type=numeric`` to reject nonnumeric labels. Blank labels
+are invalid. Only explicit text mode accepts ``NaN`` as a class name.
+Both commands use UTF-8 when you redirect their output to a file or pipe.
 
 To inspect missingness patterns, order the features by decreasing
 median rank and the samples by decreasing missing fraction within
