@@ -1,7 +1,7 @@
 library(ICIKendallTau)
 
 version <- as.character(packageVersion("ICIKendallTau"))
-stopifnot(version == "1.2.21")
+stopifnot(version == "1.3.1")
 
 x <- 1:10
 y <- 10:1
@@ -250,6 +250,10 @@ untied$pvalues <- p_values(
 )
 stopifnot(isTRUE(all.equal(untied$pvalues, p_values(
   function(...) cor.test(..., method = "kendall", exact = FALSE)$p.value,
+  untied$x, untied$y
+))))
+stopifnot(isTRUE(all.equal(untied$pvalues, p_values(
+  function(...) kt_fast(...)$pvalue[1, 2],
   untied$x, untied$y
 ))))
 

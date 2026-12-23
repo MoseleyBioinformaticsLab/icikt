@@ -235,7 +235,7 @@ def validate_choice(value: object, choices: object, *, name: str) -> None:
 
 
 def missing_policy(use: str, *, name: str = "use") -> str:
-    """Resolve a full policy name or an unambiguous prefix as in R."""
+    """Resolve a full policy name or an unambiguous prefix."""
     policies = (
         "everything",
         "all.obs",

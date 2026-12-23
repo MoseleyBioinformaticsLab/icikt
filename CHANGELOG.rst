@@ -303,7 +303,7 @@ Added
   GIL. Declared coverage.py and Cython as direct dependencies of the
   ``dev`` extra, documented how to rebuild for coverage, and excluded
   local coverage data and XML reports from Git.
-- Added offline comparisons with ``ICIKendallTau`` 1.2.21 for global and
+- Added offline comparisons with ``ICIKendallTau`` 1.3.1 for global and
   local correlations on vectors and matrices, and for left censoring.
   The tests check counts, observation masks, and NaN positions exactly
   and use explicit tolerances for floating-point results. Included the
@@ -496,8 +496,8 @@ Added
   calling process and computed the NaN mask once. Matched all four
   missing-value policies in R, including the effect of a missing value in
   an unrelated column. Honored ``alternative`` and ``continuity``, which
-  R's ``kt_fast()`` ignores. Verified all six combinations against
-  ``stats::cor.test(exact = FALSE)`` with and without ties. For two
+  R's ``kt_fast()`` ignored before 1.3.0. Verified all six combinations
+  against ``stats::cor.test(exact = FALSE)`` with and without ties. For two
   untied observations, used the score variance of one as in ``ici_kt()``.
   ``kt_fast()`` in ICIKendallTau 1.2.21 returns NaN for this p-value.
 - Added the internal Pearson coefficient and p-value calculation for
@@ -754,6 +754,15 @@ Added
   explains how to compare saved results. Ran its examples with 1.7.1 and
   2.0. Apart from the grouped censoring counts, which 1.x computed with
   shifted labels, their statistics agreed to within 1e-10.
+- Checked every export and both datasets again with ``ICIKendallTau``
+  1.3.1. Compared random calls to each statistical function, vectors of
+  70,000 features, samples with thousands of ties, and the examples from
+  both R vignettes. The results agree apart from documented differences,
+  such as NaN for Pearson and Spearman pairs with two observations. R
+  still understates the Kendall variance if both samples have at least
+  three equal or missing values, so those p-values were checked against a
+  direct calculation. The regenerated R fixtures are unchanged except for
+  the version.
 
 Changed
 ~~~~~~~

@@ -10,9 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Recheck every R export and dataset against the recorded revision and
-  review subsequent changes. Regenerate the fixtures, run both example
-  workflows, and resolve unexplained differences before release.
 - Enforce ``recount3``'s 100 percent Python coverage threshold with branch
   and subprocess tracking. Verify native paths against the reference
   tests and run the full lint, test, and documentation checks.
