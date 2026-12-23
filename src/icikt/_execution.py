@@ -48,6 +48,7 @@ import multiprocessing
 from multiprocessing import shared_memory
 import os
 import sys
+import threading
 from typing import Any, Generic, Literal, TypeAlias, TypeVar
 
 import numpy as np
@@ -96,13 +97,29 @@ class _WorkerInput(Generic[_Result]):
 _worker_input = functools.lru_cache(maxsize=1)(_WorkerInput)
 
 
+def _exit_with_parent() -> None:
+    """Exit once the process that owns the pool has ended.
+
+    Idle workers would otherwise wait forever for tasks from a killed
+    parent and keep the shared input allocated.
+    """
+    parent = multiprocessing.parent_process()
+    if parent is not None:
+        parent.join()
+        os._exit(1)
+
+
 def _configure_worker(
     name: str,
     shape: tuple[int, ...],
     dtype: np.dtype[_Real],
     prepare: _Prepare[_Result] | None,
 ) -> None:
-    """Transfer selection metadata once per worker, before the first task."""
+    """Prepare a new worker before its first task.
+
+    Watch the parent process and transfer the selection metadata once.
+    """
+    threading.Thread(target=_exit_with_parent, daemon=True).start()
     _worker_input(name, shape, dtype).prepare = prepare
 
 

@@ -1552,6 +1552,12 @@ Fixed
   each sample's missing-value mask contiguously before packing its bits
   so ``int.from_bytes()`` can read the entire row. Tested both matrix and
   long output across byte boundaries.
+- Fixed workers that kept running, and the copy of the input that stayed
+  in shared memory, after the main process was killed. This happened
+  with ``kill`` and when a time or memory limit ended only the main
+  process. Workers now exit as soon as it ends, which also releases the
+  memory. Python may then warn about leaked shared memory while freeing
+  it. Added tests that interrupt and terminate a running script.
 - Fixed median rounding and overflow that could change success counts
   and p-values in ``test_left_censorship()``. For example, the midpoint
   of adjacent float32 values could round down to the smaller value,

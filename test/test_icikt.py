@@ -1468,6 +1468,86 @@ def test_pool_cleanup(*, interrupt: bool) -> None:
         shared_memory.SharedMemory(name=segment.name)
 
 
+@pytest.mark.parametrize("event", ["interrupt", "terminate"])
+def test_stopped_script(tmp_path: pathlib.Path, event: str) -> None:
+    """Stop the workers and free the shared input with the main process.
+
+    On POSIX, Ctrl+C reaches the workers too, as in a terminal. A
+    terminated process cannot clean up, so its workers must notice. The
+    output pipes stay open until every worker has exited, so a surviving
+    worker makes the run time out.
+    """
+    script = """
+import _thread
+import os
+import signal
+import sys
+import threading
+from multiprocessing import shared_memory
+
+import numpy as np
+
+import icikt
+
+# A test runner started in the background ignores Ctrl+C.
+signal.signal(signal.SIGINT, signal.default_int_handler)
+create = shared_memory.SharedMemory
+
+
+def stop():
+    if sys.argv[1] == "terminate":
+        os.kill(os.getpid(), signal.SIGTERM)
+    elif os.name == "nt":
+        _thread.interrupt_main()
+    else:
+        os.killpg(0, signal.SIGINT)
+
+
+def start(*args, **kwargs):
+    segment = create(*args, **kwargs)
+    print(segment.name, flush=True)
+    threading.Timer(0.7, stop).start()
+    return segment
+
+
+if __name__ == "__main__":
+    shared_memory.SharedMemory = start
+    data = np.random.default_rng(1).random((2000, 1500))
+    icikt.ici_kendalltau(data, workers=2, chunk_size=100)
+    print("finished")
+"""
+    path = tmp_path / "caller.py"
+    path.write_text(script, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, str(path), event],
+        text=True,
+        capture_output=True,
+        timeout=60,
+        start_new_session=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    if event == "interrupt":
+        assert "KeyboardInterrupt" in result.stderr
+        assert "leaked" not in result.stderr
+    (name,) = result.stdout.split()
+    with pytest.raises(FileNotFoundError):
+        shared_memory.SharedMemory(name=name)
+
+
+def test_worker_exits_with_parent() -> None:
+    """Wait for the parent process before leaving without cleanup."""
+    calls = mock.Mock()
+    with (
+        mock.patch.object(
+            multiprocessing, "parent_process", return_value=calls.parent
+        ),
+        mock.patch.object(os, "_exit", calls.exit),
+    ):
+        _execution._exit_with_parent()
+    assert calls.mock_calls == [mock.call.parent.join(), mock.call.exit(1)]
+
+
 def test_pool_shutdown_order() -> None:
     """Wait for running tasks before releasing the shared input."""
     data = np.ones((3, 3))
