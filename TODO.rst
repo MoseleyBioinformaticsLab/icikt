@@ -4,13 +4,6 @@ TODO
 2.0.0
 -----
 
-Add
-~~~
-
-- Build and test Windows ARM64 wheels for Python 3.11 and later. NumPy
-  has no Windows ARM64 wheels for Python 3.10. Also test releases on
-  Windows ARM64.
-
 Change
 ~~~~~~
 

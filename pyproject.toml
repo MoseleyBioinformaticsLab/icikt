@@ -272,7 +272,7 @@ filterwarnings = [
 
 [tool.cibuildwheel]
 build = "cp3??-*"
-skip = "*-musllinux*"
+skip = ["*-musllinux*", "cp310-win_arm64"]
 archs = ["auto64"]
 test-requires = ["pandas>=2.2,<4", "pytest>=8,<9", "pytest-mock>=3.12,<4"]
 test-sources = ["test", "pyproject.toml"]
