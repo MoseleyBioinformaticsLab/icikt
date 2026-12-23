@@ -176,11 +176,19 @@ command-line reference reads its options from the parser.
    python -m sphinx -W -b html docs docs/_build/html
    python -m sphinx -b doctest docs docs/_build/doctest
 
-Describe all changes under ``Unreleased`` in ``CHANGELOG.rst``.
+Describe changes that users notice under ``Unreleased`` in
+``CHANGELOG.rst``. Write each entry relative to the last release, not to
+earlier unreleased work. If a change affects a feature that is itself
+unreleased, update the entry of that feature.
+
 List changes that require users to update code, commands, or environments,
 or that change existing results, under ``Breaking changes`` with a migration
 example. Use the applicable Keep a Changelog categories for the rest and
-explain any effect on existing analyses.
+explain any effect on existing analyses. Under ``Changed``, give the
+speed or memory use measured against the last release. Use ``Internal``
+for notable improvements to the code, tests, or releases. Leave out
+roadmap changes, routine cleanup, and checks that led to no change.
+
 Remove completed items from ``TODO.rst``. Start new items with an imperative
 verb and place them in execution order under the target version.
 
