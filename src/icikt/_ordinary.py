@@ -350,7 +350,7 @@ class _Comparisons:
     pvalue: NDArray[np.float64]
     n_values: NDArray[np.intp]
     mask: NDArray[np.bool_] | None
-    run_time: float = 0.0
+    run_time: float
 
     def compared(self) -> NDArray[np.bool_]:
         """Mark which entries of the output hold a comparison.
@@ -491,8 +491,9 @@ def _compare(
     counts = np.zeros(shape, dtype=np.intp)
     partial = return_matrix and pairs.count < size * (size + 1) // 2
     mask = np.zeros(shape, dtype=bool) if partial else None
-    result = _Comparisons(samples, pairs, coefficients, pvalues, counts, mask)
-    result.run_time = filtering_time
+    result = _Comparisons(
+        samples, pairs, coefficients, pvalues, counts, mask, filtering_time
+    )
     if not features:
         _logging.log_message(f"No usable observations for {analysis}")
         if mask is None:
