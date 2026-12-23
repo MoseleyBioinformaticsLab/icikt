@@ -10,12 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Enforce ``recount3``'s 100 percent Python coverage threshold with branch
-  and subprocess tracking. Verify native paths against the reference
-  tests and run the full lint, test, and documentation checks.
-  Coverage.py 7.18.0 sometimes prints its collector stack to the stdout
-  of a traced CLI subprocess, which failed ``test_tsv_output`` in two of
-  five runs.
 - Prepare reusable release jobs that verify the exact version on TestPyPI
   and promote the tested artifacts to PyPI with trusted publishing and
   attestations. Run the suite against each installed distribution with

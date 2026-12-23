@@ -274,8 +274,6 @@ filterwarnings = [
 source = ["src"]
 branch = true
 patch = ["subprocess"]
-concurrency = ["multiprocessing", "thread"]
-sigterm = true
 core = "ctrace"
 plugins = ["Cython.Coverage"]
 

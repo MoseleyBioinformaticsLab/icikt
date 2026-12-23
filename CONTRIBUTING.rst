@@ -109,12 +109,15 @@ Testing
 ~~~~~~~
 
 Run the focused statistical tests while developing. Run the full suite
-with branch coverage before submitting code changes.
+with branch coverage before submitting code changes. Every line and
+branch of the Python code must be covered, including code that only runs
+in the command or in a worker process.
 
 .. code:: bash
 
    python -m pytest test/test_icikt.py test/test_left_censor.py
    python -m pytest --cov --cov-report=term-missing
+   python -m coverage report --include="*.py" --fail-under=100
 
 Run pytest from the repository root with the environment active. The CLI
 tests invoke the installed ``icikt`` command and write to temporary directories.

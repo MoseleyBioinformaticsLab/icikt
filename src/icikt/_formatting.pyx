@@ -122,8 +122,10 @@ cdef inline uint64_t _round_digits(double value, int* exponent) noexcept nogil:
         5**27 fits in 64 bits. The digits lie between 2**59 and 2**64
         and the product is below 2**116, so the final right shift is
         less than 64 bits. Ties round to even, as in Python.
-        The binary exponent locates d to within one, and comparing the
-        truncated digits with the limits corrects it.
+        The binary exponent gives d or d - 1 for every double in range,
+        so digits of 10**19 or more select the next exponent. Rounding up
+        never reaches 10**19, because no double in range lies close
+        enough below a power of ten.
     """
     cdef:
         int binary, power, shift, decimal
@@ -140,9 +142,6 @@ cdef inline uint64_t _round_digits(double value, int* exponent) noexcept nogil:
         rest = half = 0
         if shift <= 0:
             digits = low << -shift
-            if high or digits >> -shift != low:
-                decimal += 1
-                continue
         elif high >> shift:
             decimal += 1
             continue
@@ -150,17 +149,11 @@ cdef inline uint64_t _round_digits(double value, int* exponent) noexcept nogil:
             digits = (high << (64 - shift)) | (low >> shift)
             half = 1ULL << (shift - 1)
             rest = low & ((half << 1) - 1)
-        if digits < _LOW:
-            decimal -= 1
-        elif digits >= _HIGH:
-            decimal += 1
-        else:
+        if digits < _HIGH:
             break
+        decimal += 1
     if half and (rest > half or (rest == half and digits & 1)):
         digits += 1
-        if digits == _HIGH:
-            digits = _LOW
-            decimal += 1
     exponent[0] = decimal
     return digits
 

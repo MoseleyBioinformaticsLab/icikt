@@ -76,6 +76,13 @@ def test_power_boundaries() -> None:
     assert _format(values) == _expected(values)
 
 
+def test_binary_boundaries() -> None:
+    """Estimate the exponent from both ends of each binary interval."""
+    powers = 2.0 ** np.arange(-45, 75)
+    values = np.concatenate([powers, np.nextafter(powers, 0)])
+    assert _format(values) == _expected(values)
+
+
 def test_exact_ties() -> None:
     """Round a trailing five to even when no further digits remain."""
     values = np.array(
@@ -150,3 +157,10 @@ def test_invalid_rows(labels, columns, start, error) -> None:
     """Reject inputs that do not match the native column layout."""
     with pytest.raises(error):
         _formatting.format_rows(labels, columns, start, "\n")
+
+
+def test_memory_error() -> None:
+    """Raise if the text exceeds the address space."""
+    labels = ["a" * 2**27] * 2**21
+    with pytest.raises(MemoryError):
+        _formatting.format_rows(labels, [np.ones(1)], 0, "\n")

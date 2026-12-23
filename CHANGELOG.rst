@@ -855,6 +855,15 @@ Changed
   Linux job on Python 3.14. Enabled branch coverage, CLI subprocess and
   multiprocessing worker tracking, and missing-line reports. Configured
   separate Codecov uploads for Python and Cython.
+- The coverage job now fails unless every Python line and branch is
+  covered, including code that runs in the command and in workers.
+  Workers record coverage once instead of through two nested collectors.
+  Coverage.py could print their state to the output of a command under
+  test and fail it.
+- Removed four corrections from the number formatter that no float64
+  value can reach, as an exact check of every binary exponent showed.
+  Written values are unchanged. Added tests at each power of two and for
+  text too large to allocate.
 - Replaced the remaining matrix and CLI smoke tests with checks for all
   four correlation matrices, missing markers, worker warnings, and
   failures. Passed unprocessed missing values through the public API.

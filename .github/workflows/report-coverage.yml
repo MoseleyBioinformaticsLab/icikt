@@ -23,7 +23,7 @@ jobs:
         run: python -m pytest --cov --cov-report= --durations=10
       - name: Report Python lines and branches
         run: |
-          python -m coverage report --include="*.py"
+          python -m coverage report --include="*.py" --fail-under=100
           python -m coverage xml --include="*.py" -o coverage-python.xml
       - name: Report Cython lines
         run: |
