@@ -1,0 +1,47 @@
+name: Build distributions
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag, which must be v followed by the package version.
+        required: true
+        type: string
+    outputs:
+      version:
+        description: Version of the built package.
+        value: ${{ jobs.run.outputs.version }}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Build source distribution
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build --sdist
+          python -m twine check --strict dist/*
+      - name: Compare the tag with the package version
+        id: version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version="${TAG#v}"
+          if [ ! -f "dist/icikt-${version}.tar.gz" ]; then
+            echo "::error::Tag ${TAG} does not match $(ls dist)."
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+      - name: Save distributions
+        uses: actions/upload-artifact@v7
+        with:
+          name: distributions
+          path: dist/
+          if-no-files-found: error
+          overwrite: true

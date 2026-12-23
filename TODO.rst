@@ -10,10 +10,6 @@ TODO
 Change
 ~~~~~~
 
-- Prepare reusable release jobs that verify the exact version on TestPyPI
-  and promote the tested artifacts to PyPI with trusted publishing and
-  attestations. Run the suite against each installed distribution with
-  checkout imports disabled.
 - Build and validate the source distribution and platform wheels. Test
   clean installs from each, including wheel installs without a compiler
   or Cython. Verify the extensions, type marker, data, and license notices.

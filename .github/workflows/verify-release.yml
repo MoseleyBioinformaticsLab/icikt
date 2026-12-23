@@ -1,0 +1,79 @@
+name: Verify release
+
+on:
+  workflow_call:
+    inputs:
+      index_url:
+        description: Simple index URL that serves the uploaded files.
+        required: true
+        type: string
+      version:
+        description: Version to install and test.
+        required: true
+        type: string
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the built distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: distributions
+          path: dist/
+      - name: Compare the published files with the build
+        shell: python
+        timeout-minutes: 30
+        env:
+          INDEX_URL: ${{ inputs.index_url }}
+        run: |
+          # The index can take several minutes to list a new upload.
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import sys
+          import time
+          import urllib.request
+
+          project = urllib.request.Request(
+              os.environ["INDEX_URL"] + "icikt/",
+              headers={"Accept": "application/vnd.pypi.simple.v1+json"},
+          )
+          pending = {
+              path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+              for path in pathlib.Path("dist").iterdir()
+          }
+          deadline = time.monotonic() + 15 * 60
+          while True:
+              reason = "not listed yet"
+              try:
+                  with urllib.request.urlopen(project, timeout=30) as response:
+                      files = json.load(response)["files"]
+                  urls = {file["filename"]: file["url"] for file in files}
+                  for name in sorted(pending.keys() & urls.keys()):
+                      with urllib.request.urlopen(urls[name], timeout=60) as file:
+                          digest = hashlib.sha256(file.read()).hexdigest()
+                      if digest != pending[name]:
+                          sys.exit(
+                              f"::error::The published {name} differs from this "
+                              "build. An earlier run uploaded this version, so "
+                              "re-run its failed jobs or release a new version."
+                          )
+                      del pending[name]
+                      print(f"{name} matches the build.", flush=True)
+              except OSError as error:
+                  reason = str(error)
+              if not pending:
+                  break
+              if time.monotonic() > deadline:
+                  sys.exit(f"::error::Gave up on {sorted(pending)}: {reason}")
+              print(f"Waiting for {sorted(pending)}: {reason}", flush=True)
+              time.sleep(30)
+
+  tests:
+    needs: index
+    uses: ./.github/workflows/tests.yml
+    with:
+      install_args: --find-links dist "icikt[dev]==${{ inputs.version }}"
+      test_distributions: true

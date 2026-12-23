@@ -860,6 +860,19 @@ Changed
   Workers record coverage once instead of through two nested collectors.
   Coverage.py could print their state to the output of a command under
   test and fail it.
+- The release workflow now builds the package once and uploads the same
+  files to TestPyPI and PyPI. Previously each index received its own
+  build, so the files on PyPI had not been tested. Before testing, the
+  workflow waits up to 15 minutes for each index to list the release
+  and compares the served files with the build. The 1.7.0 release failed
+  because the tests started before PyPI listed it.
+- Releases stop before any upload if the tag does not match the package
+  version. Tests of a release install the built files, take dependencies
+  and build requirements only from PyPI, and fail if they would import
+  icikt from the checkout.
+- PyPI uploads now use trusted publishing with attestations instead of an
+  API token. A maintainer must register the workflow on PyPI before the
+  next release.
 - Removed four corrections from the number formatter that no float64
   value can reach, as an exact check of every binary exponent showed.
   Written values are unchanged. Added tests at each power of two and for

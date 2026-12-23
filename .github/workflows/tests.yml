@@ -7,6 +7,13 @@ on:
         description: Arguments to pip install for the package under test.
         required: true
         type: string
+      test_distributions:
+        description: >-
+          Download the built distributions to dist/ before installing, and
+          fail if the tests would import icikt from the checkout.
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   run-tests:
@@ -39,6 +46,12 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Download the built distributions
+        if: inputs.test_distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: distributions
+          path: dist/
       - name: Upgrade pip
         run: python -m pip install --upgrade pip
       - name: Install package
@@ -53,9 +66,14 @@ jobs:
         run: python -m pip check
       - name: Verify compiled extensions
         shell: python
+        env:
+          CHECKOUT: ${{ inputs.test_distributions && github.workspace || '' }}
         run: |
           from importlib.machinery import ExtensionFileLoader
+          import os
+          import pathlib
 
+          import icikt
           import numpy
           from icikt import (
               _binomial,
@@ -81,5 +99,8 @@ jobs:
           ):
               print(module.__file__)
               assert isinstance(module.__spec__.loader, ExtensionFileLoader)
+          if checkout := os.environ["CHECKOUT"]:
+              package = pathlib.Path(icikt.__file__).resolve()
+              assert pathlib.Path(checkout).resolve() not in package.parents
       - name: Run tests
         run: python -m pytest --durations=10

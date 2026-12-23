@@ -4,43 +4,68 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 jobs:
-  release-version:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      tag: ${{ github.event.release.tag_name }}
+
+  publish-testpypi:
+    needs: build
     runs-on: ubuntu-latest
     steps:
-      - id: parse-version
-        name: Parse release version
-        run: |
-          echo "version=${RELEASE_VERSION/v/}" >> "$GITHUB_OUTPUT"
-    env:
-      RELEASE_VERSION: ${{ github.event.release.tag_name }}
-    outputs:
-      version: ${{ steps.parse-version.outputs.version }}
-  publish-test-pypi:
-    uses: ./.github/workflows/pypi.yml
+      - name: Download distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: distributions
+          path: dist/
+      - name: Publish package to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.TEST_PYPI_API_TOKEN }}
+          repository-url: https://test.pypi.org/legacy/
+          attestations: false
+          skip-existing: true
+
+  verify-testpypi:
+    needs: [build, publish-testpypi]
+    uses: ./.github/workflows/verify-release.yml
     with:
-      repository_url: https://test.pypi.org/legacy/
-    secrets:
-      API_TOKEN: ${{ secrets.TEST_PYPI_API_TOKEN }}
-  test-test-pypi:
-    needs: [release-version, publish-test-pypi]
-    uses: ./.github/workflows/tests.yml
-    with:
-      install_args: >-
-        -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple
-        "icikt[dev]==${{ needs.release-version.outputs.version }}"
+      index_url: https://test.pypi.org/simple/
+      version: ${{ needs.build.outputs.version }}
+
   publish-pypi:
-    needs: test-test-pypi
-    uses: ./.github/workflows/pypi.yml
+    needs: verify-testpypi
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/icikt/
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: distributions
+          path: dist/
+      - name: Publish package to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          attestations: true
+          skip-existing: true
+
+  verify-pypi:
+    needs: [build, publish-pypi]
+    uses: ./.github/workflows/verify-release.yml
     with:
-      repository_url: https://upload.pypi.org/legacy/
-    secrets:
-      API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
-  test-pypi:
-    needs: [release-version, publish-pypi]
-    uses: ./.github/workflows/tests.yml
-    with:
-      install_args: '"icikt[dev]==${{ needs.release-version.outputs.version }}"'
+      index_url: https://pypi.org/simple/
+      version: ${{ needs.build.outputs.version }}
+
   publish-documentation:
-    needs: test-pypi
+    needs: verify-pypi
+    permissions:
+      contents: write
     uses: ./.github/workflows/documentation.yml
