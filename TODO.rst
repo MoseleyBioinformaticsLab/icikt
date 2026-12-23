@@ -10,11 +10,10 @@ TODO
 Change
 ~~~~~~
 
-- Reduce the time the CLI spends parsing input matrices and formatting
-  results, which exceeds the analysis time for completeness and left
-  censoring. Benchmark each change and the full command in release
-  builds, including peak memory and small inputs. Preserve error
-  locations, missing tokens, overflow checks, and exact output values.
+- Reduce the time the CLI spends formatting results, which exceeds the
+  analysis time for completeness with many samples. Benchmark matrix
+  and long output and the full command in release builds, including
+  peak memory and small inputs. Preserve every output byte.
 
 2. Benchmarks and documentation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

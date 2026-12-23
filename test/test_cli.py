@@ -34,6 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
+import array
 import bz2
 from concurrent import futures
 from concurrent.futures.process import BrokenProcessPool
@@ -55,6 +56,7 @@ from numpy.typing import NDArray
 import pytest
 
 import icikt
+from icikt import _parsing
 from icikt import cli
 
 
@@ -279,6 +281,45 @@ def test_compressed_matrix(tmp_path, suffix, compress) -> None:
         [[np.nextafter(1.0, 2.0), -0.0, np.inf], [-np.inf, np.nan, 5e-324]],
     )
     assert np.signbit(matrix[0, 1])
+
+
+def test_number_formats(tmp_path) -> None:
+    """Read the same numbers as float() after removing Unicode whitespace."""
+    numbers = ["1_0", "\u0661\u0662", ".5", "5.", "+1E-400", "-nan", "2" * 40]
+    fields = [
+        *numbers,
+        *(f"\u2003\x1f{number}\xa0" for number in numbers),
+        "\t+INF ",
+        " -Infinity",
+        "\xa0",
+        "\u2003?\xa0",
+        "é",
+    ]
+    path = tmp_path / "data.csv"
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        csv.writer(stream).writerow(fields)
+    matrix = cli._read_matrix(str(path), "csv", ["?", "é"])
+    expected = [*map(float, numbers * 2), np.inf, -np.inf, *[np.nan] * 3]
+    np.testing.assert_array_equal(matrix, [expected])
+
+
+@pytest.mark.parametrize("token", ["1e999", "-1_0e999", "\xa09e400 "])
+def test_padded_overflow(tmp_path, token) -> None:
+    """Quote the original field when a finite number exceeds float64."""
+    path = tmp_path / "data.csv"
+    path.write_text(f"1,{token}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Overflow at row 1") as error:
+        cli._read_matrix(str(path), "csv", [])
+    assert repr(token) in str(error.value)
+
+
+def test_native_field_types() -> None:
+    """Reject buffers and fields that would corrupt the native parser."""
+    with pytest.raises(TypeError, match="doubles"):
+        _parsing.append_fields(["1"], set(), array.array("f"), 1, 1)
+    for field in (None, 1.5, b"1"):
+        with pytest.raises(TypeError):
+            _parsing.append_fields([field], set(), array.array("d"), 1, 1)
 
 
 @pytest.mark.parametrize(

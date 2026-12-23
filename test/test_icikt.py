@@ -88,6 +88,7 @@ def _statistics(result: icikt.ICIKtResult) -> tuple[float, float, float, float]:
         ("_noise", "_sampling"),
         ("_pearson", "_moments"),
         ("_selection", "_pairs"),
+        ("cli", "_parsing"),
     ],
 )
 def test_missing_extension(

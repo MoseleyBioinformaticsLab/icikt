@@ -65,6 +65,7 @@ extensions and check which binaries a fresh interpreter loads.
    python -c "from icikt import _masking; print(_masking.__file__)"
    python -c "from icikt import _moments; print(_moments.__file__)"
    python -c "from icikt import _pairs; print(_pairs.__file__)"
+   python -c "from icikt import _parsing; print(_parsing.__file__)"
    python -c "from icikt import _sampling; print(_sampling.__file__)"
 
 Edit the ``.pyx`` source directly. Leave generated C files and compiled

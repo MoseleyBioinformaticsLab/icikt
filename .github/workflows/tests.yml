@@ -57,10 +57,10 @@ jobs:
           from importlib.machinery import ExtensionFileLoader
 
           import numpy
-          from icikt import _binomial, _discordance, _masking, _moments, _pairs, _sampling
+          from icikt import _binomial, _discordance, _masking, _moments, _pairs, _parsing, _sampling
 
           print(f"NumPy {numpy.__version__}")
-          for module in (_binomial, _discordance, _masking, _moments, _pairs, _sampling):
+          for module in (_binomial, _discordance, _masking, _moments, _pairs, _parsing, _sampling):
               print(module.__file__)
               assert isinstance(module.__spec__.loader, ExtensionFileLoader)
       - name: Run tests

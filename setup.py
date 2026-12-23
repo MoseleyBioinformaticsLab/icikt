@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Build the Cython extensions for statistics and noise generation."""
+"""Build the Cython extensions for statistics, sampling, and input parsing."""
 
 import os
 
@@ -58,6 +58,7 @@ ext_modules = [
         "_masking",
         "_moments",
         "_pairs",
+        "_parsing",
         "_sampling",
     )
 ]

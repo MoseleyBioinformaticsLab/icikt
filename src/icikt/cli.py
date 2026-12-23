@@ -60,6 +60,15 @@ from icikt import _defaults
 from icikt import _missing
 from icikt import _validation
 
+try:
+    import icikt._parsing as _extension
+except ImportError as exc:
+    msg = (
+        "Could not load the icikt._parsing extension. Reinstall icikt "
+        "or rebuild it from the project root with 'python -m pip install -e .'."
+    )
+    raise ImportError(msg) from exc
+
 _EXIT_STATUS = (
     "Exit status is 0 on success and 1 for usage, input, analysis, "
     "or output errors."
@@ -672,25 +681,7 @@ def _read_matrix(
             if not name.strip():
                 raise ValueError(f"Empty feature name at row {i}, column 1.")
             features.append(name)
-        for j, field in enumerate(row, start=offset + 1):
-            token = field.strip()
-            if token in missing:
-                values.append(math.nan)
-                continue
-            try:
-                number = float(token)
-            except ValueError as exc:
-                raise ValueError(
-                    f"Expected a number at row {i}, column {j}, got {field!r}."
-                ) from exc
-            if math.isinf(number) and token.lower().lstrip("+-") not in (
-                "inf",
-                "infinity",
-            ):
-                raise ValueError(
-                    f"Overflow at row {i}, column {j}. Got {field!r}."
-                )
-            values.append(number)
+        _extension.append_fields(row, missing, values, i, offset + 1)
     if not values:
         raise ValueError("Expected at least one matrix row of observations.")
     data = np.frombuffer(values, dtype=np.float64).reshape(-1, width - offset)

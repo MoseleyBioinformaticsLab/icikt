@@ -1311,6 +1311,18 @@ Changed
   dominates and the change is within run-to-run variation. Matrices
   with 20 features and 64 samples ran 26 to 150 times faster for all
   four correlation methods.
+- Moved the conversion of matrix fields to numbers in the CLI to the new
+  ``_parsing`` Cython extension. Source checkouts need a rebuild to
+  use the CLI. Median read time fell from about 409 to 286 ms for
+  ``yeast_missing``, from 9.4 to 5.4 ms for ``missing_dataset`` and from
+  96 to 73 ms for a single column of 100,000 values. The full
+  ``left-censor`` command on ``yeast_missing`` fell from 598 to 472 ms.
+  A three-row file takes the same time as before. Peak traced
+  allocations for ``yeast_missing`` rose from 5.3 to 6.1 MiB because the
+  buffer grows in larger steps. Compared 25,000 random files with the
+  previous reader, including Unicode whitespace and digits, missing
+  tokens, labels, overflow and invalid fields. All values and error
+  messages matched exactly.
 
 Removed
 ~~~~~~~
