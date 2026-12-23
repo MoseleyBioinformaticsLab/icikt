@@ -37,6 +37,7 @@
 """Parse command-line arguments and run icikt analyses."""
 
 import argparse
+import array
 import bz2
 import codecs
 from collections.abc import Iterator, Mapping
@@ -45,6 +46,7 @@ import csv
 import dataclasses
 import gzip
 import json
+import lzma
 import math
 import pathlib
 import sys
@@ -78,7 +80,7 @@ def _add_input_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "data",
         metavar="FILE",
-        help="Headerless matrix with features in rows and samples in columns.",
+        help="Headerless UTF-8 matrix of feature rows and sample columns.",
     )
     parser.add_argument(
         "--data-format",
@@ -87,11 +89,22 @@ def _add_input_arguments(parser: argparse.ArgumentParser) -> None:
         help="Input file format.",
     )
     parser.add_argument(
+        "--na-value",
+        action="append",
+        default=list(_defaults.NA_VALUES),
+        type=str.strip,
+        metavar="TOKEN",
+        help=(
+            "Read this literal field as NaN. Repeat for additional tokens. "
+            "Empty fields always read as NaN."
+        ),
+    )
+    parser.add_argument(
         "--replace",
         default=",".join(map(str, _defaults.MISSING_MARKERS)),
         metavar="MARKERS",
         help=(
-            "Comma-separated missing markers. Use None or --replace= "
+            "Comma-separated numeric missing markers. Use None or --replace= "
             "to disable replacement."
         ),
     )
@@ -439,19 +452,64 @@ def _write_matrices(
             np.savetxt(prefix + suffix, matrix, delimiter=",", fmt=fmt)
 
 
-def _class_rows(path: str) -> Iterator[list[str]]:
-    """Read quoted CSV records from plain or compressed class files."""
-    opener = {".gz": gzip.open, ".bz2": bz2.open}.get(
-        pathlib.Path(path).suffix, open
-    )
+def _delimited_rows(path: str, data_format: str) -> Iterator[list[str]]:
+    """Read quoted UTF-8 records from a plain or compressed file."""
+    opener = {
+        ".gz": gzip.open,
+        ".bz2": bz2.open,
+        ".xz": lzma.open,
+        ".lzma": lzma.open,
+    }.get(pathlib.Path(path).suffix, open)
+    delimiter = "\t" if data_format == "tsv" else ","
     with opener(path, "rt", encoding="utf-8-sig", newline="") as stream:
-        reader = csv.reader(stream, strict=True)
+        reader = csv.reader(stream, delimiter=delimiter, strict=True)
         try:
             yield from reader
         except csv.Error as exc:
             raise ValueError(
-                f"Invalid CSV at line {reader.line_num}. {exc}"
+                f"Invalid {data_format.upper()} at line {reader.line_num}. "
+                f"{exc}"
             ) from exc
+
+
+def _read_matrix(
+    path: str, data_format: str, na_values: list[str]
+) -> NDArray[np.float64]:
+    """Parse a rectangular matrix into one contiguous buffer of doubles."""
+    missing = {"", *na_values}
+    values = array.array("d")
+    width = 0
+    for i, row in enumerate(_delimited_rows(path, data_format), start=1):
+        if not row:
+            raise ValueError(f"Empty matrix row {i}.")
+        if i == 1:
+            width = len(row)
+        elif len(row) != width:
+            raise ValueError(
+                f"Expected {width} columns in row {i}, got {len(row)}."
+            )
+        for j, field in enumerate(row, start=1):
+            token = field.strip()
+            if token in missing:
+                values.append(math.nan)
+                continue
+            try:
+                number = float(token)
+            except ValueError as exc:
+                raise ValueError(
+                    f"Expected a number at row {i}, column {j}, got {field!r}."
+                ) from exc
+            if math.isinf(number) and token.lower().lstrip("+-") not in (
+                "inf",
+                "infinity",
+            ):
+                raise ValueError(
+                    f"Overflow at row {i}, column {j}. Got {field!r}."
+                )
+            values.append(number)
+    if not width:
+        raise ValueError("Expected at least one matrix row.")
+    return np.frombuffer(values, dtype=np.float64).reshape(-1, width)
 
 
 def _sample_classes(
@@ -462,7 +520,7 @@ def _sample_classes(
         return None
     labels = []
     numbers = []
-    for i, row in enumerate(_class_rows(path), start=1):
+    for i, row in enumerate(_delimited_rows(path, "csv"), start=1):
         if i == 2 and len(labels) > 1:
             raise ValueError("Unexpected row 2 after a row of class labels.")
         if i > 1 and len(row) > 1:
@@ -616,11 +674,7 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(str(exc))
 
     try:
-        data = np.genfromtxt(
-            args.data,
-            delimiter="\t" if args.data_format == "tsv" else ",",
-            ndmin=2,
-        )
+        data = _read_matrix(args.data, args.data_format, args.na_value)
         if getattr(args, "include", None) is not None:
             args.include = _validation.column_index(
                 args.include, data.shape[1], name="--include", parse_text=True

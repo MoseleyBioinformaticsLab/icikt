@@ -41,6 +41,7 @@ import csv
 import gzip
 import inspect
 import json
+import lzma
 import pathlib
 import shutil
 import subprocess
@@ -200,6 +201,108 @@ def test_matrix_axes(
     ) as run:
         cli.main(["ici-kendalltau", str(path)])
     np.testing.assert_array_equal(run.call_args.args[0], expected)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "ici-kendalltau",
+        "correlate",
+        "pairwise-completeness",
+        "rank-order",
+        "left-censor",
+    ],
+)
+def test_matrix_na_values(command, tmp_path, capsys) -> None:
+    """Decode text markers before applying each command's numeric policy."""
+    path = tmp_path / "observations.csv"
+    path.write_text(
+        '"1",2, NA \n3,"n,d",4\n,5,-99\n6,7, ? \n8,9,10\n',
+        encoding="utf-8-sig",
+    )
+    numeric = tmp_path / "numeric.tsv"
+    numeric.write_text(
+        "1\t2\tnan\n3\tnan\t4\nnan\t5\t-99\n6\t7\tnan\n8\t9\t10\n",
+        encoding="utf-8",
+    )
+    cli.main([command, str(numeric), "--data-format=tsv", "--replace=nan,-99"])
+    expected = capsys.readouterr()
+    assert expected.out
+    assert expected.err == ""
+    cli.main(
+        [
+            command,
+            str(path),
+            "--na-value=n,d",
+            "--na-value",
+            "?",
+            "--replace=nan,-99",
+        ]
+    )
+    assert capsys.readouterr() == expected
+
+
+def test_quoted_matrix(entry, tmp_path) -> None:
+    """Parse quoted tabs and preserve a trailing missing sample in TSV."""
+    path = tmp_path / "matrix.tsv"
+    path.write_text('1\t"not\tseen"\n"2"\t\nNA\t3\n4\t5\n', encoding="utf-8")
+    result = _run_cli(
+        entry,
+        "pairwise-completeness",
+        str(path),
+        "--data-format=tsv",
+        "--na-value=not\tseen",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    data = np.array([[1, np.nan], [2, np.nan], [np.nan, 3], [4, 5]])
+    expected = icikt.pairwise_completeness(data)
+    matrices = expected.missingness, expected.completeness, expected.compared
+    assert result.stdout == "\n\n".join(map(str, matrices)) + "\n"
+
+
+@pytest.mark.parametrize(
+    "suffix, compress",
+    [(".gz", gzip.compress), (".bz2", bz2.compress), (".xz", lzma.compress)],
+)
+def test_compressed_matrix(tmp_path, suffix, compress) -> None:
+    """Retain float64 precision, signed infinities, and signed zero."""
+    path = tmp_path / f"matrix.csv{suffix}"
+    path.write_bytes(
+        compress(b'1.0000000000000002,-0,+inf\n-Infinity,"",5e-324')
+    )
+    matrix = cli._read_matrix(str(path), "csv", [])
+    np.testing.assert_array_equal(
+        matrix,
+        [[np.nextafter(1.0, 2.0), -0.0, np.inf], [-np.inf, np.nan, 5e-324]],
+    )
+    assert np.signbit(matrix[0, 1])
+
+
+@pytest.mark.parametrize(
+    "contents, expected",
+    [
+        ("", "at least one matrix row"),
+        ("1,2\n\n3,4", "Empty matrix row 2"),
+        ("1,2\n3", "2 columns in row 2, got 1"),
+        ("1,2\n3,4,", "2 columns in row 2, got 3"),
+        ("1,2\n3,typo", "row 2, column 2, got 'typo'"),
+        ("1,2\n3,4#5", "row 2, column 2, got '4#5'"),
+        ("1,2\nna,4", "row 2, column 1, got 'na'"),
+        ("1,2\n-1e999,4", "Overflow at row 2, column 1"),
+        ('1,2\n3,"4', "Invalid CSV at line 2"),
+    ],
+)
+def test_matrix_error_location(tmp_path, capsys, contents, expected) -> None:
+    """Reject malformed measurements before analysis or file creation."""
+    path = tmp_path / "bad data.csv"
+    path.write_text(contents, encoding="utf-8")
+    stderr = _main_error(
+        capsys, "ici-kendalltau", str(path), "--output", str(tmp_path / "run-")
+    )
+    assert str(path) in stderr
+    assert expected in stderr
+    assert not list(tmp_path.glob("run-*"))
 
 
 def test_matrix_defaults(sample_csv: pathlib.Path) -> None:

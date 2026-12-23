@@ -148,6 +148,12 @@ Breaking changes
   The CLI now treats ``#`` as part of a label and rejects blank records.
   Remove comments and blank lines from existing class files. For
   example, change ``1,1,2,2 # groups`` to ``1,1,2,2``.
+- The CLI now rejects unknown matrix entries that previously became
+  NaN silently. Empty fields and ``NA`` still read as NaN.
+  Declare other missing tokens with ``--na-value``. Use local UTF-8 files
+  and remove blank lines and ``#`` comments. Quoted numbers now retain
+  their values. Numeric overflow raises an error. Explicit positive
+  and negative infinities remain valid.
 - ``icikt ici-kendalltau --nprocess`` now rejects values other than positive
   integers and ``all`` and exits with status 1. It previously warned and
   used one worker.
@@ -633,6 +639,13 @@ Added
   ordered values and feature statistics for all 6,880 retained genes
   in the SNF2 deletion strain and 6,881 in the wild type. Both also
   reproduced the left-censoring results.
+- Added repeatable ``--na-value`` to all five commands. The reader
+  matches whole fields after trimming whitespace and converts them
+  to NaN before applying the command's numeric ``--replace`` policy.
+  Checked each command against equivalent numeric input. With all
+  100 missing entries in ``missing_dataset`` encoded as quoted text,
+  both installed launchers reproduced all 11 matrices from the ICI
+  Kendall, Pearson and pairwise completeness calls.
 
 Changed
 ~~~~~~~
@@ -1226,6 +1239,19 @@ Changed
   with four threads. With 6,887 features and 48 samples, the same
   configurations took 207 ms, 334 ms and 108 ms. All result fields
   except elapsed time agreed.
+- Replaced ``numpy.genfromtxt`` in the CLI with a shared CSV and TSV
+  reader that fills a contiguous buffer of doubles one row at a time.
+  Matrix and class files accept a UTF-8 byte order mark, quoted fields,
+  gzip, bzip2, XZ and LZMA. For malformed records, the CLI reports
+  the file and offending row, column or line before writing results.
+  Verified exact float64 round trips for 205,602 entries across
+  quoted CSV and TSV files, including single rows and columns.
+  On Python 3.15, both readers returned bitwise identical values for
+  headerless CSV exports of both example datasets. Over seven timed
+  reads, median time for ``yeast_missing`` fell from 552 to 399 ms and
+  peak traced allocations fell from 67.1 to 5.3 MiB. For
+  ``missing_dataset``, median time rose from 9 to 12 ms and peak
+  traced allocations fell from 2.19 to 0.31 MiB.
 
 Removed
 ~~~~~~~

@@ -16,13 +16,28 @@ If the ``icikt`` package is installed, it can be imported::
 Using the command line
 ----------------------
 
-Use ``icikt`` or ``python -m icikt`` with a headerless numeric matrix.
-Each row represents a feature and each column a sample. Run
+Use ``icikt`` or ``python -m icikt`` with a headerless UTF-8 CSV or TSV
+file. Each row represents a feature and each column a sample. Run
 ``icikt --help`` to list commands or ``icikt ici-kendalltau --help``
 to see the options and defaults for a command.
 
-Use ``--replace=None`` to compare samples in a CSV file without replacing
-any values.
+Every row must have the same number of fields. Empty fields and
+``NA`` read as NaN. Use ``--na-value`` once per additional token.
+Matching ignores surrounding whitespace and respects case. For
+example, this command reads ``ND`` and ``?`` as NaN and counts NaN
+and the numeric value -99 as missing. Zero remains an observation.
+
+.. code:: bash
+
+    icikt pairwise-completeness data.csv --na-value=ND --na-value='?' \
+        --replace=nan,-99
+
+Use double quotes around fields containing a delimiter. Omit comments
+and blank lines. An invalid number or inconsistent row length stops
+the command. Row and column numbers in input errors start at one.
+
+Use ``--replace=None`` to disable numeric replacement. The reader
+still converts empty fields and text markers to NaN.
 
 .. code:: bash
 
