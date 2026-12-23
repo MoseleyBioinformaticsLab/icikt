@@ -37,10 +37,10 @@
 """Define the settings shared by the Python and command-line interfaces.
 
 Function signatures and command-line options read their defaults from here so
-that both interfaces run the same analysis. The remaining constants limit batch
-sizes, worker counts and cached rankings, or choose the faster of two algorithms
-that give the same results. This module contains no functions and imports
-nothing from the package.
+that both interfaces run the same analysis. The second group of constants limits
+batch sizes, timing samples, worker counts and cached rankings, or chooses the
+faster of two algorithms that give the same results. This module contains no
+functions and imports nothing from the package.
 """
 
 import math
@@ -63,23 +63,24 @@ SCALE_MAX: Final = True
 RELATIVE_DIAGONAL: Final = True
 RETURN_MATRIX: Final = True
 IS_SQUARE: Final = True
-PAIR_BATCH_SIZE: Final = 16_384
-OUTPUT_BATCH_FIELDS: Final = 16_384
-SPARSE_MIN_ROWS: Final = 16_384
-KENDALL_MIN_MEAN_OBSERVATIONS: Final = 2
-PEARSON_MIN_OBSERVED_FRACTION: Final = 0.25
-SPEARMAN_ORDER_MIN_ROWS: Final = 512
-SPEARMAN_ORDER_MIN_PAIRS: Final = 10
-SPEARMAN_MIN_OBSERVED_FRACTION: Final = 0.1
 CHUNK_SIZE: Final = "auto"
-TASKS_PER_WORKER: Final = 64
 WORKERS: Final = 1
-WINDOWS_MAX_WORKERS: Final = 61
-WORKER_RANK_BYTES: Final = 16 * 1024 * 1024
 METHOD: Final = "auto"
 CORRELATION_METHOD: Final = "pearson"
 ALTERNATIVE: Final = "two-sided"
 CONTINUITY: Final = False
 DIAGNOSTICS: Final = False
 CHECK_TIMING: Final = False
+
+PAIR_BATCH_SIZE: Final = 16_384
+OUTPUT_BATCH_FIELDS: Final = 16_384
 TIMING_PAIRS: Final = 5
+TASKS_PER_WORKER: Final = 64
+WINDOWS_MAX_WORKERS: Final = 61
+WORKER_RANK_BYTES: Final = 16 * 1024 * 1024
+SPARSE_MIN_ROWS: Final = 16_384
+KENDALL_MIN_MEAN_OBSERVATIONS: Final = 2
+PEARSON_MIN_OBSERVED_FRACTION: Final = 0.25
+SPEARMAN_ORDER_MIN_ROWS: Final = 512
+SPEARMAN_ORDER_MIN_PAIRS: Final = 10
+SPEARMAN_MIN_OBSERVED_FRACTION: Final = 0.1
