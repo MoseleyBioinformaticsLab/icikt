@@ -149,6 +149,54 @@ def _validate_numeric_array(
         raise TypeError(f"{name} must have {expected} dtype, got {data.dtype}")
 
 
+def _validate_vectors(x: NDArray[Any], y: NDArray[Any]) -> None:
+    """Require one real value per feature in each aligned sample.
+
+    Args:
+        x: Values of the first sample.
+        y: Values of the second sample.
+
+    Raises:
+        TypeError: If a sample is not a NumPy array of integer or floating-point
+            values.
+        ValueError: If a sample is not one-dimensional or their lengths differ.
+    """
+    _validate_numeric_array(x, "x", labeled="vector")
+    _validate_numeric_array(y, "y", labeled="vector")
+    if x.ndim != 1 or y.ndim != 1:
+        raise ValueError(
+            "x and y must be one-dimensional arrays, "
+            f"got shapes {x.shape} and {y.shape}"
+        )
+    if x.size != y.size:
+        raise ValueError(
+            f"x and y must have the same length, got {x.size} and {y.size}"
+        )
+
+
+def _validate_matrix(
+    data: NDArray[Any], *, floating_only: bool = False
+) -> None:
+    """Require a numeric matrix with features in rows and samples in columns.
+
+    Args:
+        data: Value to check.
+        floating_only: Whether to reject integers.
+
+    Raises:
+        TypeError: If ``data`` is not a NumPy array of an accepted dtype.
+        ValueError: If ``data`` is not two-dimensional.
+    """
+    _validate_numeric_array(
+        data, "data_matrix", labeled="table", floating_only=floating_only
+    )
+    if data.ndim != 2:
+        raise ValueError(
+            "data_matrix must be a two-dimensional array with features in rows "
+            f"and samples in columns, got shape {data.shape}"
+        )
+
+
 def _is_labeled_vector(value: object) -> TypeGuard[LabeledVector]:
     """Check arrays first because protocol checks are comparatively slow.
 
@@ -233,54 +281,6 @@ def sample_matrix(
             "Give each sample a unique label."
         )
     return values, labels
-
-
-def _validate_vectors(x: NDArray[Any], y: NDArray[Any]) -> None:
-    """Require one real value per feature in each aligned sample.
-
-    Args:
-        x: Values of the first sample.
-        y: Values of the second sample.
-
-    Raises:
-        TypeError: If a sample is not a NumPy array of integer or floating-point
-            values.
-        ValueError: If a sample is not one-dimensional or their lengths differ.
-    """
-    _validate_numeric_array(x, "x", labeled="vector")
-    _validate_numeric_array(y, "y", labeled="vector")
-    if x.ndim != 1 or y.ndim != 1:
-        raise ValueError(
-            "x and y must be one-dimensional arrays, "
-            f"got shapes {x.shape} and {y.shape}"
-        )
-    if x.size != y.size:
-        raise ValueError(
-            f"x and y must have the same length, got {x.size} and {y.size}"
-        )
-
-
-def _validate_matrix(
-    data: NDArray[Any], *, floating_only: bool = False
-) -> None:
-    """Require a numeric matrix with features in rows and samples in columns.
-
-    Args:
-        data: Value to check.
-        floating_only: Whether to reject integers.
-
-    Raises:
-        TypeError: If ``data`` is not a NumPy array of an accepted dtype.
-        ValueError: If ``data`` is not two-dimensional.
-    """
-    _validate_numeric_array(
-        data, "data_matrix", labeled="table", floating_only=floating_only
-    )
-    if data.ndim != 2:
-        raise ValueError(
-            "data_matrix must be a two-dimensional array with features in rows "
-            f"and samples in columns, got shape {data.shape}"
-        )
 
 
 def sample_groups(
@@ -380,6 +380,32 @@ def missing_policy(use: str, *, name: str = "use") -> str:
     raise ValueError(
         f"Invalid {name} {use!r}. Choose from {', '.join(policies)}."
     )
+
+
+def boolean_option(
+    value: object, *, name: str, parse_text: bool = False
+) -> bool:
+    """Accept boolean scalars and optionally parse their CLI spellings.
+
+    Args:
+        value: Value to check.
+        name: Name of the option in error messages.
+        parse_text: Whether to accept the text ``True`` and ``False``.
+
+    Returns:
+        The value as a Python boolean.
+
+    Raises:
+        TypeError: If the value is not a boolean.
+        ValueError: If text is neither ``True`` nor ``False``.
+    """
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if parse_text and isinstance(value, str):
+        if value in ("True", "False"):
+            return value == "True"
+        raise ValueError(f"Invalid {name} {value!r}. Use True or False.")
+    raise TypeError(f"{name} must be a boolean, got {type(value).__name__}")
 
 
 def inference_options(
@@ -511,32 +537,6 @@ def missing_markers(
             )
         markers.append(marker)
     return tuple(markers)
-
-
-def boolean_option(
-    value: object, *, name: str, parse_text: bool = False
-) -> bool:
-    """Accept boolean scalars and optionally parse their CLI spellings.
-
-    Args:
-        value: Value to check.
-        name: Name of the option in error messages.
-        parse_text: Whether to accept the text ``True`` and ``False``.
-
-    Returns:
-        The value as a Python boolean.
-
-    Raises:
-        TypeError: If the value is not a boolean.
-        ValueError: If text is neither ``True`` nor ``False``.
-    """
-    if isinstance(value, (bool, np.bool_)):
-        return bool(value)
-    if parse_text and isinstance(value, str):
-        if value in ("True", "False"):
-            return value == "True"
-        raise ValueError(f"Invalid {name} {value!r}. Use True or False.")
-    raise TypeError(f"{name} must be a boolean, got {type(value).__name__}")
 
 
 def _positive_count(value: SupportsIndex, *, name: str) -> int:

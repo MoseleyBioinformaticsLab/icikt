@@ -50,7 +50,6 @@ from __future__ import annotations
 
 import functools
 import math
-from typing import Any, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -68,11 +67,87 @@ except ImportError as exc:
     )
     raise ImportError(msg) from exc
 
-_Vector: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
+
+def _as_double(values: _validation.RealArray) -> NDArray[np.float64]:
+    """Preserve small differences before converting wide values to double.
+
+    Subtract the integer minimum in unsigned arithmetic so even the full
+    signed range fits and differences survive conversion to double. For
+    floats, scale by a power of two before removing a common offset to
+    keep the mean and sum of squares in range.
+
+    Args:
+        values: Nonempty numeric vector. It is unchanged.
+
+    Returns:
+        A float64 vector with the same Pearson correlations. This is ``values``
+        itself if it already holds aligned native float64 values.
+    """
+    if values.dtype == np.float64 and values.flags.aligned:
+        return values
+    if values.dtype.kind in "iu" and values.itemsize == 8:
+        return np.subtract(
+            values,
+            values.min(),
+            dtype=np.uint64,
+            out=np.empty(values.size),
+            casting="unsafe",
+        )
+    if values.itemsize > 8:
+        with np.errstate(under="ignore", invalid="ignore"):
+            exponent = int(np.frexp(np.max(np.abs(values)))[1])
+            scaled = np.ldexp(values, -exponent)
+            scaled -= scaled[0]
+            return scaled.astype(np.float64)
+    return values.astype(np.float64)
+
+
+@functools.lru_cache(maxsize=128)
+def _density_at_zero(df: int) -> float:
+    """Return 1 / beta(1/2, df/2) using the half-integer gamma identity.
+
+    Args:
+        df: Positive degrees of freedom.
+
+    Returns:
+        The density of the correlation at zero under the null hypothesis.
+    """
+    half = df // 2
+    mass = _binomial.probability(half, 2 * half)
+    return half * mass if df % 2 == 0 else 1.0 / (math.pi * mass)
+
+
+def pvalue(
+    rho: float, size: int, alternative: _validation.Alternative
+) -> float:
+    """Return the Student t probability with size - 2 degrees of freedom.
+
+    Args:
+        rho: Correlation between -1 and 1.
+        size: Number of observations, at least three.
+        alternative: Alternative hypothesis.
+
+    Returns:
+        The p-value.
+    """
+    r = abs(rho)
+    if r == 1.0:
+        two_sided = 0.0
+    else:
+        df = size - 2
+        two_sided = _extension.student_t(r, df, _density_at_zero(df))
+    if alternative == "two-sided":
+        return two_sided
+    if (rho > 0) == (alternative == "greater"):
+        return two_sided / 2
+    return 1.0 - two_sided / 2
 
 
 def prepare_batch(
-    columns: _Vector | tuple[_Vector, _Vector],
+    columns: (
+        _validation.RealArray
+        | tuple[_validation.RealArray, _validation.RealArray]
+    ),
     missing: NDArray[np.bool_] | None,
     alternative: _validation.Alternative,
 ) -> functools.partial[None] | None:
@@ -124,7 +199,10 @@ def prepare_batch(
 
 
 def pearson(
-    x: _Vector, y: _Vector, *, alternative: _validation.Alternative
+    x: _validation.RealArray,
+    y: _validation.RealArray,
+    *,
+    alternative: _validation.Alternative,
 ) -> tuple[float, float]:
     """Return Pearson's r and its p-value for aligned, complete vectors.
 
@@ -149,78 +227,3 @@ def pearson(
     if math.isnan(rho):
         return math.nan, math.nan
     return rho, pvalue(rho, x.size, alternative)
-
-
-def _as_double(values: _Vector) -> NDArray[np.float64]:
-    """Preserve small differences before converting wide values to double.
-
-    Subtract the integer minimum in unsigned arithmetic so even the full
-    signed range fits and differences survive conversion to double. For
-    floats, scale by a power of two before removing a common offset to
-    keep the mean and sum of squares in range.
-
-    Args:
-        values: Nonempty numeric vector. It is unchanged.
-
-    Returns:
-        A float64 vector with the same Pearson correlations. This is ``values``
-        itself if it already holds aligned native float64 values.
-    """
-    if values.dtype == np.float64 and values.flags.aligned:
-        return values
-    if values.dtype.kind in "iu" and values.itemsize == 8:
-        return np.subtract(
-            values,
-            values.min(),
-            dtype=np.uint64,
-            out=np.empty(values.size),
-            casting="unsafe",
-        )
-    if values.itemsize > 8:
-        with np.errstate(under="ignore", invalid="ignore"):
-            exponent = int(np.frexp(np.max(np.abs(values)))[1])
-            scaled = np.ldexp(values, -exponent)
-            scaled -= scaled[0]
-            return scaled.astype(np.float64)
-    return values.astype(np.float64)
-
-
-def pvalue(
-    rho: float, size: int, alternative: _validation.Alternative
-) -> float:
-    """Return the Student t probability with size - 2 degrees of freedom.
-
-    Args:
-        rho: Correlation between -1 and 1.
-        size: Number of observations, at least three.
-        alternative: Alternative hypothesis.
-
-    Returns:
-        The p-value.
-    """
-    r = abs(rho)
-    if r == 1.0:
-        two_sided = 0.0
-    else:
-        df = size - 2
-        two_sided = _extension.student_t(r, df, _density_at_zero(df))
-    if alternative == "two-sided":
-        return two_sided
-    if (rho > 0) == (alternative == "greater"):
-        return two_sided / 2
-    return 1.0 - two_sided / 2
-
-
-@functools.lru_cache(maxsize=128)
-def _density_at_zero(df: int) -> float:
-    """Return 1 / beta(1/2, df/2) using the half-integer gamma identity.
-
-    Args:
-        df: Positive degrees of freedom.
-
-    Returns:
-        The density of the correlation at zero under the null hypothesis.
-    """
-    half = df // 2
-    mass = _binomial.probability(half, 2 * half)
-    return half * mass if df % 2 == 0 else 1.0 / (math.pi * mass)

@@ -53,7 +53,7 @@ from collections.abc import Hashable
 import dataclasses
 import functools
 from time import perf_counter
-from typing import Any, Literal, overload, TypeAlias
+from typing import Literal, overload, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -70,263 +70,10 @@ from icikt import _selection
 from icikt import _spearman
 from icikt import _validation
 
-_Array: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
-_Vector: TypeAlias = _Array | _validation.LabeledVector
-_Boolean: TypeAlias = bool | np.bool_
+_Vector: TypeAlias = _validation.RealArray | _validation.LabeledVector
 _Selection: TypeAlias = (
     _selection.ColumnSelection | _selection.LabelSelection | None
 )
-
-
-@overload
-def kt_fast(
-    x: _Vector | _validation.LabeledMatrix,
-    y: _Vector | None = ...,
-    *,
-    use: str = ...,
-    alternative: _validation.Alternative = ...,
-    continuity: _Boolean = ...,
-    return_matrix: Literal[True] = ...,
-) -> _results.KendallTauResult: ...
-
-
-@overload
-def kt_fast(
-    x: _Vector | _validation.LabeledMatrix,
-    y: _Vector | None = ...,
-    *,
-    use: str = ...,
-    alternative: _validation.Alternative = ...,
-    continuity: _Boolean = ...,
-    return_matrix: Literal[False],
-) -> _results.KendallTauTable: ...
-
-
-@overload
-def kt_fast(
-    x: _Vector | _validation.LabeledMatrix,
-    y: _Vector | None = ...,
-    *,
-    use: str = ...,
-    alternative: _validation.Alternative = ...,
-    continuity: _Boolean = ...,
-    return_matrix: _Boolean,
-) -> _results.KendallTauResult | _results.KendallTauTable: ...
-
-
-def kt_fast(
-    x: _Vector | _validation.LabeledMatrix,
-    y: _Vector | None = None,
-    *,
-    use: str = _defaults.USE,
-    alternative: _validation.Alternative = _defaults.ALTERNATIVE,
-    continuity: _Boolean = _defaults.CONTINUITY,
-    return_matrix: _Boolean = _defaults.RETURN_MATRIX,
-) -> _results.KendallTauResult | _results.KendallTauTable:
-    """Calculate ordinary Kendall's tau-b for two vectors or a sample matrix.
-
-    Only NaN counts as missing. Zero and both infinities retain their
-    ranks. The p-value uses a normal approximation with a tie correction.
-    All comparisons run in the calling process.
-
-    Args:
-        x: Numeric NumPy array or labeled table with features in rows and
-            samples in columns. With ``y``, pass a one-dimensional array
-            or labeled vector instead.
-        y: Second vector of the same length. When both vectors are labeled,
-            their feature labels must match in order. Two vectors give
-            samples 0 and 1, including both self-comparisons.
-        use: Missing-value policy. As in R's ``kt_fast()``, ``"everything"``
-            and ``"all.obs"`` give NaN for all statistics if any input is
-            missing. ``"complete.obs"`` drops rows missing in any sample.
-            ``"pairwise.complete.obs"`` drops rows separately for each
-            pair, using only its two samples. Unique prefixes also work.
-        alternative: ``"two-sided"``, ``"less"`` for negative correlation,
-            or ``"greater"`` for positive correlation.
-        continuity: Move the score one unit toward zero for the p-value.
-        return_matrix: Return square matrices by default. Pass False for
-            one row per unordered pair, with self-comparisons last.
-
-    Returns:
-        A :class:`KendallTauResult` or :class:`KendallTauTable` with tau,
-        p-values, observation counts, sample identifiers and elapsed time.
-
-    Raises:
-        TypeError: If data are nonnumeric or unsupported, or a boolean
-            option is not a boolean.
-        ValueError: If a policy or alternative is invalid, input dimensions
-            or vector labels disagree, or a table repeats a sample label.
-    """
-    return_matrix = _validation.boolean_option(
-        return_matrix, name="return_matrix"
-    )
-    result = _compare(
-        x,
-        y,
-        use=use,
-        method="kendall",
-        alternative=alternative,
-        continuity=continuity,
-        include_only=None,
-        return_matrix=return_matrix,
-    )
-    if not return_matrix:
-        s1, s2 = result.pairs.labels(result.samples)
-        return _results.KendallTauTable(
-            samples=result.samples,
-            s1=s1,
-            s2=s2,
-            tau=result.coefficient,
-            pvalue=result.pvalue,
-            n_values=result.n_values,
-            run_time=result.run_time,
-        )
-    return _results.KendallTauResult(
-        samples=result.samples,
-        tau=result.coefficient,
-        pvalue=result.pvalue,
-        n_values=result.n_values,
-        run_time=result.run_time,
-    )
-
-
-@overload
-def cor_fast(
-    x: _Vector | _validation.LabeledMatrix,
-    y: _Vector | None = ...,
-    *,
-    use: str = ...,
-    method: _validation.CorrelationMethod = ...,
-    alternative: _validation.Alternative = ...,
-    continuity: _Boolean = ...,
-    include_only: _Selection = ...,
-    return_matrix: Literal[True] = ...,
-) -> _results.CorrelationTestResult: ...
-
-
-@overload
-def cor_fast(
-    x: _Vector | _validation.LabeledMatrix,
-    y: _Vector | None = ...,
-    *,
-    use: str = ...,
-    method: _validation.CorrelationMethod = ...,
-    alternative: _validation.Alternative = ...,
-    continuity: _Boolean = ...,
-    include_only: _Selection = ...,
-    return_matrix: Literal[False],
-) -> _results.CorrelationTestTable: ...
-
-
-@overload
-def cor_fast(
-    x: _Vector | _validation.LabeledMatrix,
-    y: _Vector | None = ...,
-    *,
-    use: str = ...,
-    method: _validation.CorrelationMethod = ...,
-    alternative: _validation.Alternative = ...,
-    continuity: _Boolean = ...,
-    include_only: _Selection = ...,
-    return_matrix: _Boolean,
-) -> _results.CorrelationTestResult | _results.CorrelationTestTable: ...
-
-
-def cor_fast(
-    x: _Vector | _validation.LabeledMatrix,
-    y: _Vector | None = None,
-    *,
-    use: str = _defaults.USE,
-    method: _validation.CorrelationMethod = _defaults.CORRELATION_METHOD,
-    alternative: _validation.Alternative = _defaults.ALTERNATIVE,
-    continuity: _Boolean = _defaults.CONTINUITY,
-    include_only: _Selection = None,
-    return_matrix: _Boolean = _defaults.RETURN_MATRIX,
-) -> _results.CorrelationTestResult | _results.CorrelationTestTable:
-    """Calculate Pearson or Spearman correlations and test for zero correlation.
-
-    Only NaN counts as missing. Each pair needs at least three observations
-    and two nonconstant samples. Infinities make Pearson results undefined
-    but retain their ranks for Spearman. Comparisons run in the calling
-    process.
-
-    Args:
-        x: Numeric NumPy matrix or labeled table with features in rows and
-            samples in columns. With ``y``, pass a one-dimensional array
-            or labeled vector instead.
-        y: Second vector of the same length. When both vectors are labeled,
-            their feature labels must match in order. Two vectors give
-            samples 0 and 1, so ``cor_fast(x, y).rho[0, 1]`` is their
-            correlation.
-        use: As in :func:`kt_fast`, ``"everything"`` and ``"all.obs"`` give
-            NaN for all selected statistics if any input is missing.
-            ``"complete.obs"`` drops rows missing in any sample, even
-            unselected ones. ``"pairwise.complete.obs"`` drops rows missing
-            in either sample of each pair. Unique prefixes also work.
-        method: ``"pearson"`` tests the linear correlation using Student's
-            t distribution. ``"spearman"`` correlates average ranks after
-            filtering. With no ties it uses exact permutation probabilities
-            through nine observations and the AS 89 approximation from
-            10 through 1,290. Larger or tied samples use a t approximation.
-        alternative: ``"two-sided"``, ``"less"`` for negative correlation,
-            or ``"greater"`` for positive correlation.
-        continuity: Apply R's continuity correction only to the Spearman
-            t approximation. The reported coefficient is unchanged.
-        include_only: Select samples or explicit pairs as in
-            :func:`ici_kendalltau` with ``diag_good=False``. Use labels
-            for tables and zero-based positions for arrays. By default,
-            compare every pair including each sample with itself.
-        return_matrix: Return square matrices by default. Pass False for
-            one row per selected pair, with self-comparisons last.
-
-    Returns:
-        A :class:`CorrelationTestResult` or :class:`CorrelationTestTable`
-        with coefficients, p-values, counts, selected pairs and elapsed time.
-
-    Raises:
-        TypeError: If data or selections have unsupported types, or a
-            boolean option is not a boolean.
-        ValueError: If a method, policy, alternative or shape is invalid,
-            vector labels disagree, or a table repeats a sample label.
-        IndexError: If a selected column index is out of bounds.
-        KeyError: If a selected label is absent from the table.
-    """
-    _validation.validate_choice(
-        method, _validation.CorrelationMethod, name="method"
-    )
-    return_matrix = _validation.boolean_option(
-        return_matrix, name="return_matrix"
-    )
-    result = _compare(
-        x,
-        y,
-        use=use,
-        method=method,
-        alternative=alternative,
-        continuity=continuity,
-        include_only=include_only,
-        return_matrix=return_matrix,
-    )
-    if not return_matrix:
-        s1, s2 = result.pairs.labels(result.samples)
-        return _results.CorrelationTestTable(
-            samples=result.samples,
-            s1=s1,
-            s2=s2,
-            rho=result.coefficient,
-            pvalue=result.pvalue,
-            n_values=result.n_values,
-            compared=result.compared(),
-            run_time=result.run_time,
-        )
-    return _results.CorrelationTestResult(
-        samples=result.samples,
-        rho=result.coefficient,
-        pvalue=result.pvalue,
-        n_values=result.n_values,
-        compared=result.compared(),
-        run_time=result.run_time,
-    )
 
 
 @dataclasses.dataclass(slots=True)
@@ -393,7 +140,7 @@ def _compare(
     use: str,
     method: _validation.CorrelationMethod | Literal["kendall"],
     alternative: _validation.Alternative,
-    continuity: _Boolean,
+    continuity: _validation.Boolean,
     include_only: _Selection,
     return_matrix: bool,
 ) -> _Comparisons:
@@ -426,7 +173,10 @@ def _compare(
         alternative, _validation.Alternative, name="alternative"
     )
     continuity = _validation.boolean_option(continuity, name="continuity")
-    columns: _Array | tuple[_Array, _Array]
+    columns: (
+        _validation.RealArray
+        | tuple[_validation.RealArray, _validation.RealArray]
+    )
     if y is None:
         if not isinstance(x, (np.ndarray, _validation.LabeledMatrix)):
             raise TypeError("Provide a sample matrix or two vectors")
@@ -601,3 +351,254 @@ def _compare(
         batch(first, second, coefficient, pvalue, n_values, compared=mask)
         result.run_time += perf_counter() - start
     return result
+
+
+@overload
+def kt_fast(
+    x: _Vector | _validation.LabeledMatrix,
+    y: _Vector | None = ...,
+    *,
+    use: str = ...,
+    alternative: _validation.Alternative = ...,
+    continuity: _validation.Boolean = ...,
+    return_matrix: Literal[True] = ...,
+) -> _results.KendallTauResult: ...
+
+
+@overload
+def kt_fast(
+    x: _Vector | _validation.LabeledMatrix,
+    y: _Vector | None = ...,
+    *,
+    use: str = ...,
+    alternative: _validation.Alternative = ...,
+    continuity: _validation.Boolean = ...,
+    return_matrix: Literal[False],
+) -> _results.KendallTauTable: ...
+
+
+@overload
+def kt_fast(
+    x: _Vector | _validation.LabeledMatrix,
+    y: _Vector | None = ...,
+    *,
+    use: str = ...,
+    alternative: _validation.Alternative = ...,
+    continuity: _validation.Boolean = ...,
+    return_matrix: _validation.Boolean,
+) -> _results.KendallTauResult | _results.KendallTauTable: ...
+
+
+def kt_fast(
+    x: _Vector | _validation.LabeledMatrix,
+    y: _Vector | None = None,
+    *,
+    use: str = _defaults.USE,
+    alternative: _validation.Alternative = _defaults.ALTERNATIVE,
+    continuity: _validation.Boolean = _defaults.CONTINUITY,
+    return_matrix: _validation.Boolean = _defaults.RETURN_MATRIX,
+) -> _results.KendallTauResult | _results.KendallTauTable:
+    """Calculate ordinary Kendall's tau-b for two vectors or a sample matrix.
+
+    Only NaN counts as missing. Zero and both infinities retain their
+    ranks. The p-value uses a normal approximation with a tie correction.
+    All comparisons run in the calling process.
+
+    Args:
+        x: Numeric NumPy array or labeled table with features in rows and
+            samples in columns. With ``y``, pass a one-dimensional array
+            or labeled vector instead.
+        y: Second vector of the same length. When both vectors are labeled,
+            their feature labels must match in order. Two vectors give
+            samples 0 and 1, including both self-comparisons.
+        use: Missing-value policy. As in R's ``kt_fast()``, ``"everything"``
+            and ``"all.obs"`` give NaN for all statistics if any input is
+            missing. ``"complete.obs"`` drops rows missing in any sample.
+            ``"pairwise.complete.obs"`` drops rows separately for each
+            pair, using only its two samples. Unique prefixes also work.
+        alternative: ``"two-sided"``, ``"less"`` for negative correlation,
+            or ``"greater"`` for positive correlation.
+        continuity: Move the score one unit toward zero for the p-value.
+        return_matrix: Return square matrices by default. Pass False for
+            one row per unordered pair, with self-comparisons last.
+
+    Returns:
+        A :class:`KendallTauResult` or :class:`KendallTauTable` with tau,
+        p-values, observation counts, sample identifiers and elapsed time.
+
+    Raises:
+        TypeError: If data are nonnumeric or unsupported, or a boolean
+            option is not a boolean.
+        ValueError: If a policy or alternative is invalid, input dimensions
+            or vector labels disagree, or a table repeats a sample label.
+    """
+    return_matrix = _validation.boolean_option(
+        return_matrix, name="return_matrix"
+    )
+    result = _compare(
+        x,
+        y,
+        use=use,
+        method="kendall",
+        alternative=alternative,
+        continuity=continuity,
+        include_only=None,
+        return_matrix=return_matrix,
+    )
+    if not return_matrix:
+        s1, s2 = result.pairs.labels(result.samples)
+        return _results.KendallTauTable(
+            samples=result.samples,
+            s1=s1,
+            s2=s2,
+            tau=result.coefficient,
+            pvalue=result.pvalue,
+            n_values=result.n_values,
+            run_time=result.run_time,
+        )
+    return _results.KendallTauResult(
+        samples=result.samples,
+        tau=result.coefficient,
+        pvalue=result.pvalue,
+        n_values=result.n_values,
+        run_time=result.run_time,
+    )
+
+
+@overload
+def cor_fast(
+    x: _Vector | _validation.LabeledMatrix,
+    y: _Vector | None = ...,
+    *,
+    use: str = ...,
+    method: _validation.CorrelationMethod = ...,
+    alternative: _validation.Alternative = ...,
+    continuity: _validation.Boolean = ...,
+    include_only: _Selection = ...,
+    return_matrix: Literal[True] = ...,
+) -> _results.CorrelationTestResult: ...
+
+
+@overload
+def cor_fast(
+    x: _Vector | _validation.LabeledMatrix,
+    y: _Vector | None = ...,
+    *,
+    use: str = ...,
+    method: _validation.CorrelationMethod = ...,
+    alternative: _validation.Alternative = ...,
+    continuity: _validation.Boolean = ...,
+    include_only: _Selection = ...,
+    return_matrix: Literal[False],
+) -> _results.CorrelationTestTable: ...
+
+
+@overload
+def cor_fast(
+    x: _Vector | _validation.LabeledMatrix,
+    y: _Vector | None = ...,
+    *,
+    use: str = ...,
+    method: _validation.CorrelationMethod = ...,
+    alternative: _validation.Alternative = ...,
+    continuity: _validation.Boolean = ...,
+    include_only: _Selection = ...,
+    return_matrix: _validation.Boolean,
+) -> _results.CorrelationTestResult | _results.CorrelationTestTable: ...
+
+
+def cor_fast(
+    x: _Vector | _validation.LabeledMatrix,
+    y: _Vector | None = None,
+    *,
+    use: str = _defaults.USE,
+    method: _validation.CorrelationMethod = _defaults.CORRELATION_METHOD,
+    alternative: _validation.Alternative = _defaults.ALTERNATIVE,
+    continuity: _validation.Boolean = _defaults.CONTINUITY,
+    include_only: _Selection = None,
+    return_matrix: _validation.Boolean = _defaults.RETURN_MATRIX,
+) -> _results.CorrelationTestResult | _results.CorrelationTestTable:
+    """Calculate Pearson or Spearman correlations and test for zero correlation.
+
+    Only NaN counts as missing. Each pair needs at least three observations
+    and two nonconstant samples. Infinities make Pearson results undefined
+    but retain their ranks for Spearman. Comparisons run in the calling
+    process.
+
+    Args:
+        x: Numeric NumPy matrix or labeled table with features in rows and
+            samples in columns. With ``y``, pass a one-dimensional array
+            or labeled vector instead.
+        y: Second vector of the same length. When both vectors are labeled,
+            their feature labels must match in order. Two vectors give
+            samples 0 and 1, so ``cor_fast(x, y).rho[0, 1]`` is their
+            correlation.
+        use: As in :func:`kt_fast`, ``"everything"`` and ``"all.obs"`` give
+            NaN for all selected statistics if any input is missing.
+            ``"complete.obs"`` drops rows missing in any sample, even
+            unselected ones. ``"pairwise.complete.obs"`` drops rows missing
+            in either sample of each pair. Unique prefixes also work.
+        method: ``"pearson"`` tests the linear correlation using Student's
+            t distribution. ``"spearman"`` correlates average ranks after
+            filtering. With no ties it uses exact permutation probabilities
+            through nine observations and the AS 89 approximation from
+            10 through 1,290. Larger or tied samples use a t approximation.
+        alternative: ``"two-sided"``, ``"less"`` for negative correlation,
+            or ``"greater"`` for positive correlation.
+        continuity: Apply R's continuity correction only to the Spearman
+            t approximation. The reported coefficient is unchanged.
+        include_only: Select samples or explicit pairs as in
+            :func:`ici_kendalltau` with ``diag_good=False``. Use labels
+            for tables and zero-based positions for arrays. By default,
+            compare every pair including each sample with itself.
+        return_matrix: Return square matrices by default. Pass False for
+            one row per selected pair, with self-comparisons last.
+
+    Returns:
+        A :class:`CorrelationTestResult` or :class:`CorrelationTestTable`
+        with coefficients, p-values, counts, selected pairs and elapsed time.
+
+    Raises:
+        TypeError: If data or selections have unsupported types, or a
+            boolean option is not a boolean.
+        ValueError: If a method, policy, alternative or shape is invalid,
+            vector labels disagree, or a table repeats a sample label.
+        IndexError: If a selected column index is out of bounds.
+        KeyError: If a selected label is absent from the table.
+    """
+    _validation.validate_choice(
+        method, _validation.CorrelationMethod, name="method"
+    )
+    return_matrix = _validation.boolean_option(
+        return_matrix, name="return_matrix"
+    )
+    result = _compare(
+        x,
+        y,
+        use=use,
+        method=method,
+        alternative=alternative,
+        continuity=continuity,
+        include_only=include_only,
+        return_matrix=return_matrix,
+    )
+    if not return_matrix:
+        s1, s2 = result.pairs.labels(result.samples)
+        return _results.CorrelationTestTable(
+            samples=result.samples,
+            s1=s1,
+            s2=s2,
+            rho=result.coefficient,
+            pvalue=result.pvalue,
+            n_values=result.n_values,
+            compared=result.compared(),
+            run_time=result.run_time,
+        )
+    return _results.CorrelationTestResult(
+        samples=result.samples,
+        rho=result.coefficient,
+        pvalue=result.pvalue,
+        n_values=result.n_values,
+        compared=result.compared(),
+        run_time=result.run_time,
+    )

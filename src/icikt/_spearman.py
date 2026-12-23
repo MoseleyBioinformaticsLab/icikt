@@ -49,7 +49,6 @@ from __future__ import annotations
 
 import functools
 import math
-from typing import Any, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
@@ -62,45 +61,13 @@ from icikt import _selection
 from icikt import _validation
 
 _exact_cdf = functools.cache(_moments.spearman_cdf)
-_Vector: TypeAlias = NDArray[np.integer[Any] | np.floating[Any]]
-
-
-def prepare_batch(
-    columns: _Vector | tuple[_Vector, _Vector],
-    pairs: _selection.PairSelection,
-    missing: NDArray[np.bool_] | None,
-    alternative: _validation.Alternative,
-    *,
-    continuity: bool,
-) -> functools.partial[None]:
-    """Share the selected samples' rankings or orders across batches.
-
-    Args:
-        columns: Matrix with one sample per row, or a tuple of two vectors.
-        pairs: Selected pairs of samples.
-        missing: Boolean mask of NaNs with one sample per row for pairwise
-            deletion, or None if the samples are complete.
-        alternative: Alternative hypothesis.
-        continuity: Whether to correct the t approximation for continuity.
-
-    Returns:
-        A function that stores the statistics of one batch of pairs.
-    """
-    return functools.partial(
-        _moments.spearman_batch,
-        columns,
-        cache=_rank_cache(columns, pairs, missing),
-        missing=missing,
-        alternative=alternative,
-        continuity=continuity,
-        complete_pair=_masking.complete_pair,
-        exact_cdf=_exact_cdf,
-        density_at_zero=_pearson._density_at_zero,
-    )
 
 
 def _rank_cache(
-    columns: _Vector | tuple[_Vector, _Vector],
+    columns: (
+        _validation.RealArray
+        | tuple[_validation.RealArray, _validation.RealArray]
+    ),
     pairs: _selection.PairSelection,
     missing: NDArray[np.bool_] | None,
 ) -> _moments.SpearmanRanks | dict[int, _moments.SpearmanOrder]:
@@ -155,9 +122,46 @@ def _rank_cache(
     return {i: _moments.SpearmanOrder(columns[i]) for i in selected}
 
 
+def prepare_batch(
+    columns: (
+        _validation.RealArray
+        | tuple[_validation.RealArray, _validation.RealArray]
+    ),
+    pairs: _selection.PairSelection,
+    missing: NDArray[np.bool_] | None,
+    alternative: _validation.Alternative,
+    *,
+    continuity: bool,
+) -> functools.partial[None]:
+    """Share the selected samples' rankings or orders across batches.
+
+    Args:
+        columns: Matrix with one sample per row, or a tuple of two vectors.
+        pairs: Selected pairs of samples.
+        missing: Boolean mask of NaNs with one sample per row for pairwise
+            deletion, or None if the samples are complete.
+        alternative: Alternative hypothesis.
+        continuity: Whether to correct the t approximation for continuity.
+
+    Returns:
+        A function that stores the statistics of one batch of pairs.
+    """
+    return functools.partial(
+        _moments.spearman_batch,
+        columns,
+        cache=_rank_cache(columns, pairs, missing),
+        missing=missing,
+        alternative=alternative,
+        continuity=continuity,
+        complete_pair=_masking.complete_pair,
+        exact_cdf=_exact_cdf,
+        density_at_zero=_pearson._density_at_zero,
+    )
+
+
 def spearman(
-    x: _Vector,
-    y: _Vector,
+    x: _validation.RealArray,
+    y: _validation.RealArray,
     *,
     alternative: _validation.Alternative,
     continuity: bool,
