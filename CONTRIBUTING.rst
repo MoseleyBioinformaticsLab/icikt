@@ -205,14 +205,19 @@ Check the test suite and documentation, update the citation metadata,
 and date the changelog section for the release.
 
 Publishing a GitHub release tagged ``v<version>`` starts the release
-workflow. It builds the distributions once and stops if the tag does not
-match the package version. It then uploads them to TestPyPI, checks that
-the index serves identical files, and tests an installation on every
-supported platform. After that it uploads the same files to PyPI, repeats
-the checks, and deploys the documentation to GitHub Pages.
+workflow. It builds a source distribution and wheels, tests each of them,
+and stops if the tag does not match the package version. It then uploads
+them to TestPyPI, checks that the index serves identical files, and tests
+an installation on every supported platform. After that it uploads the
+same files to PyPI, repeats the checks, and deploys the documentation to
+GitHub Pages.
 
-If a job fails, use "Re-run failed jobs". "Re-run all jobs" builds new files,
-which the indexes do not accept for a version they already have.
+If a release job fails, use "Re-run failed jobs". "Re-run all jobs"
+builds new files, which the indexes do not accept for a version they
+already have.
+
+The build workflow also runs when a change to ``main`` or a pull request
+touches the packaging files. Start it manually on GitHub to try a build.
 
 Uploads to PyPI use trusted publishing instead of a token. The project on
 PyPI must list this repository, the workflow ``package_release.yml`` and

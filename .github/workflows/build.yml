@@ -10,10 +10,23 @@ on:
     outputs:
       version:
         description: Version of the built package.
-        value: ${{ jobs.run.outputs.version }}
+        value: ${{ jobs.source.outputs.version }}
+  pull_request: &packaging
+    branches:
+      - main
+    paths:
+      - .github/workflows/build.yml
+      - MANIFEST.in
+      - pyproject.toml
+      - setup.py
+  push: *packaging
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  run:
+  source:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -29,6 +42,7 @@ jobs:
           python -m twine check --strict dist/*
       - name: Compare the tag with the package version
         id: version
+        if: inputs.tag
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -38,10 +52,45 @@ jobs:
             exit 1
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
-      - name: Save distributions
+      - name: Install the source distribution and run its tests
+        run: |
+          python -m venv clean
+          source clean/bin/activate
+          python -m pip install "$(ls dist/*.tar.gz)[dev]"
+          mkdir unpacked
+          tar -xzf dist/*.tar.gz -C unpacked --strip-components=1
+          rm -r unpacked/src
+          cd unpacked
+          python -m pytest
+      - name: Save the source distribution
         uses: actions/upload-artifact@v7
         with:
-          name: distributions
+          name: distributions-source
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+
+  wheels:
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - macos-latest
+          - macos-15-intel
+          - windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and test wheels
+        uses: pypa/cibuildwheel@62ecaa994dad20320be4efba7e56e2dd5ff45123 # v4.4.0
+        with:
+          output-dir: dist
+      - name: Save the wheels
+        uses: actions/upload-artifact@v7
+        with:
+          name: distributions-${{ matrix.os }}
           path: dist/
           if-no-files-found: error
           overwrite: true

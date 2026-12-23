@@ -754,6 +754,16 @@ Added
   explains how to compare saved results. Ran its examples with 1.7.1 and
   2.0. Apart from the grouped censoring counts, which 1.x computed with
   shifted labels, their statistics agreed to within 1e-10.
+- Releases now include wheels for Python 3.10 through 3.15 on Linux
+  (x86-64 and ARM64), macOS (Intel and Apple silicon) and 64-bit x86
+  Windows, so installing icikt there no longer needs a C compiler. Alpine
+  and other musl systems still build from source. Removed debug symbols
+  from the Linux wheels, which reduced them from 7.4 to 3.4 MB.
+- Each wheel passes the full test suite in an environment without Cython
+  that allows no package to be built from source. The source distribution
+  is installed and tested with the test files it contains. Added tests for
+  the type marker and license notices of the installed package. The build
+  also runs when a change touches the packaging files.
 - Checked every export and both datasets again with ``ICIKendallTau``
   1.3.1. Compared random calls to each statistical function, vectors of
   70,000 features, samples with thousands of ties, and the examples from

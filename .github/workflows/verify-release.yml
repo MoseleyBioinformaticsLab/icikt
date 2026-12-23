@@ -19,7 +19,8 @@ jobs:
       - name: Download the built distributions
         uses: actions/download-artifact@v8
         with:
-          name: distributions
+          pattern: distributions-*
+          merge-multiple: true
           path: dist/
       - name: Compare the published files with the build
         shell: python
@@ -75,5 +76,7 @@ jobs:
     needs: index
     uses: ./.github/workflows/tests.yml
     with:
-      install_args: --find-links dist "icikt[dev]==${{ inputs.version }}"
+      install_args: >-
+        --find-links dist --only-binary icikt
+        "icikt[dev]==${{ inputs.version }}"
       test_distributions: true

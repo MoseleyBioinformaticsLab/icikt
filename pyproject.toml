@@ -270,6 +270,18 @@ filterwarnings = [
   'error::PendingDeprecationWarning:icikt(\.|$)',
 ]
 
+[tool.cibuildwheel]
+build = "cp3??-*"
+skip = "*-musllinux*"
+archs = ["auto64"]
+test-requires = ["pandas>=2.2,<4", "pytest>=8,<9", "pytest-mock>=3.12,<4"]
+test-sources = ["test", "pyproject.toml"]
+test-environment = { PIP_ONLY_BINARY = ":all:" }
+test-command = "python -m pytest"
+
+[tool.cibuildwheel.linux]
+repair-wheel-command = "auditwheel repair --strip -w {dest_dir} {wheel}"
+
 [tool.coverage.run]
 source = ["src"]
 branch = true

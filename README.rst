@@ -123,9 +123,12 @@ also runs with the minimum supported version of NumPy.
        | ``Cython>=3.0.10,<4``
        | ``numpy>=2.0,<3.0``
 
-Wheels include the compiled extensions. When building from source, pip
-installs the build dependencies in an isolated environment. You also need
-a C compiler and the development headers for your Python version.
+Wheels include the compiled extensions. They are available for Python 3.10
+through 3.15 on Linux (x86-64 and ARM64, except Alpine and other musl
+systems), macOS (Intel and Apple silicon) and 64-bit x86 Windows.
+Elsewhere pip builds icikt from source and installs the build dependencies
+in an isolated environment. You then need a C compiler and the development
+headers for your Python version.
 
 The `contributing guide`_ covers the ``dev`` and ``docs`` extras.
 
