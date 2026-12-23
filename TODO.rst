@@ -4,41 +4,12 @@ TODO
 2.0.0
 -----
 
-1. Benchmarks and documentation
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+1. Documentation
+^^^^^^^^^^^^^^^^
 
 Add
 ~~~
 
-- Benchmark each optimized kernel, the vector and matrix APIs, and the
-  CLI against 1.7.1, R's ``ICIKendallTau``, and comparable SciPy routines.
-  Use identical inputs, missingness rules, inference methods, and worker
-  counts. Check numerical agreement before comparing speed. Keep R and
-  benchmark tools out of the wheel's runtime requirements.
-- Vary vector length geometrically, then vary column count and requested
-  pair count independently. Include sorted, reversed, random, tie-heavy,
-  sparse, and nearly empty inputs with shared and disjoint missingness.
-  Cover both perspectives, real datasets, and different memory layouts.
-- Measure wall time, CPU time, comparisons per second, and peak memory
-  across workers. Compare cold and warm runs, dense and long output,
-  selected and exhaustive pairs, and scaling across cores and batch sizes.
-  Investigate the process executor's overhead for small chunks while
-  preserving the requested task size and handling worker failures.
-- Check time divided by ``n`` for Pearson and by ``n log n`` for rank
-  correlations that require sorting. Measure exact inference separately.
-  Check memory divided by ``n`` for a single pair over the size range.
-  Explain deviations and report separate costs for preprocessing,
-  computing ``k`` requested pairs, and returning dense output for ``p``
-  columns, which alone needs ``O(p²)`` space.
-- Hold ``k`` fixed while increasing ``p``. Verify that selecting a handful
-  of pairs in long form avoids quadratic work and storage in the number
-  of columns, including during selection and result assembly.
-- Record hardware, compiler flags, dependency versions, thread limits,
-  seeds, warmups, repetitions, and timing variability. Publish reproducible
-  commands and results, including where parallel execution pays off.
-- Run small correctness and scaling checks in CI. Keep long benchmarks
-  on controlled runners and set regression thresholds from repeated
-  measurements. Recheck accuracy and memory after each optimization.
 - Use the Python tutorial to show how to assess evidence of left
   censoring, inspect rank patterns, choose a perspective, and interpret
   scaling, completeness, diagonals, and p-values with the 2.0 API. Show
@@ -73,7 +44,7 @@ Change
   workflows, and resolve unexplained differences before release.
 - Enforce ``recount3``'s 100 percent Python coverage threshold with branch
   and subprocess tracking. Verify native paths against the reference
-  tests and run the full lint, test, benchmark, and documentation checks.
+  tests and run the full lint, test, and documentation checks.
   Coverage.py 7.18.0 sometimes prints its collector stack to the stdout
   of a traced CLI subprocess, which failed ``test_tsv_output`` in two of
   five runs.

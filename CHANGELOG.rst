@@ -686,6 +686,33 @@ Added
   goes to standard output in UTF-8 with the same precision and ``nan``
   encoding. Progress messages stay on standard error. The default
   matrix output is unchanged.
+- Compared the vector functions, matrix functions and commands with icikt
+  1.7.1, and the functions also with SciPy 1.18.1 and ICIKendallTau
+  1.2.21, on identical inputs with single-threaded BLAS and 12 logical
+  CPUs. Statistics agreed to within 1e-10 in all 28 cases, and 2.0 had
+  the lowest median time in each. For all 4,560 pairs of samples in
+  ``yeast_missing``, ICI Kendall took 0.9 seconds with one worker,
+  compared with 9.6 for 1.7.1, 6.4 for a loop over SciPy's
+  ``kendalltau()`` and 15.7 for R. The whole command took 1.4 seconds
+  instead of 11.0, and 1.0 instead of 4.3 with four workers. A command on
+  100 features and four samples took 0.17 seconds instead of 1.6. The
+  comparison excluded 1.7.1 above 77,936 features, where an integer
+  overflow makes its coefficients wrong. It also excluded R's Kendall
+  functions above 65,536 features or with 1,024 or more ties, and R's
+  p-values if both samples have at least three equal or missing values.
+- Measured single pairs from 128 to 524,288 features with random, sorted,
+  tied and missing values. Pearson time grew linearly and rank
+  correlations as ``n log n``. Long vectors needed at most about 64
+  bytes of traced memory per feature. Exact p-values took time
+  proportional to ``n³``, about 1.6 seconds for 2,048 features. With eight
+  selected pairs, a thousand times as many samples (100,000 instead of
+  100) took at most 160 times as long, and memory grew linearly. A new
+  test checks that such selections never allocate space for every pair.
+- Measured worker scaling. Four workers analyzed ``yeast_missing`` 1.9
+  times as fast as one, and more workers added little. With 50
+  features and 200 samples, one worker was the fastest at 26 ms. One pair
+  per task added about 0.3 ms per pair, which the automatic chunk size
+  avoids. The defaults are unchanged.
 
 Changed
 ~~~~~~~

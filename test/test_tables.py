@@ -37,8 +37,10 @@
 """Check long-form pair selection, sample identifiers, and statistics."""
 
 import dataclasses
+import functools
 import itertools
 import sys
+import tracemalloc
 from typing import Literal
 import weakref
 
@@ -287,3 +289,27 @@ def test_invalid_return_matrix(value: object) -> None:
         with pytest.raises(TypeError, match="return_matrix must be a boolean"):
             analyze(np.ones((3, 2)), global_na=markers, return_matrix=value)
         assert list(markers) == [0]
+
+
+@pytest.mark.parametrize(
+    "analyze",
+    [
+        icikt.ici_kendalltau,
+        icikt.pairwise_completeness,
+        functools.partial(icikt.cor_fast, method="pearson"),
+        functools.partial(icikt.cor_fast, method="spearman"),
+    ],
+    ids=["ici", "completeness", "pearson", "spearman"],
+)
+def test_selected_pair_memory(analyze) -> None:
+    """Select a few pairs without allocating space for every pair."""
+    columns = 4_000
+    data = np.random.default_rng(20261223).normal(size=(10, columns))
+    pairs = ([0, 1, 2], [columns - 3, columns - 2, columns - 1])
+    tracemalloc.start()
+    try:
+        analyze(data, include_only=pairs, return_matrix=False)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < columns**2 / 8
