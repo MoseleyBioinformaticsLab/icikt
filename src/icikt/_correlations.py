@@ -146,10 +146,10 @@ def ici_kt(
         diagnostics=diagnostics,
     )
     return _results.ICIKtResult(
-        tau=float(tau),
-        pvalue=float(pvalue),
-        tau_max=float(tau_max),
-        completeness=float(completeness),
+        tau=tau,
+        pvalue=pvalue,
+        tau_max=tau_max,
+        completeness=completeness,
         diagnostics=details,
     )
 
@@ -228,7 +228,6 @@ def _ranked_comparison(
         four statistics of each pair in order.
     """
     columns = data.T
-    local = perspective == "local"
     capacity = None
     if cache_bytes is not None:
         rank_bytes = 2 * data.shape[0] * np.dtype(np.intp).itemsize
@@ -299,7 +298,7 @@ def _ranked_comparison(
         method=method,
         alternative=alternative,
         continuity=continuity,
-        local=local,
+        local=perspective == "local",
     )
 
 

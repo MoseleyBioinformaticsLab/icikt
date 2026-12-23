@@ -41,6 +41,4 @@ The command line and the documentation show the same value. The release workflow
 requires it to match the release tag.
 """
 
-from __future__ import annotations
-
 __version__: str = "2.0.0.dev0"

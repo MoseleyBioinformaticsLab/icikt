@@ -61,7 +61,6 @@ except ImportError as exc:
     )
     raise ImportError(msg) from exc
 
-
 KendallRanks = _extension.KendallRanks
 kendall_batch = _extension.kendall_batch
 ici_batch = _extension.ici_batch

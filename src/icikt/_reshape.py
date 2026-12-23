@@ -264,6 +264,6 @@ def long_to_cor_matrix(
         np.require(values, dtype=np.float64, requirements="A"),
         row_index,
         column_index,
-        bool(is_square),
+        is_square,
     )
     return _results.CorrelationMatrix(rows=rows, columns=columns, cor=cor)

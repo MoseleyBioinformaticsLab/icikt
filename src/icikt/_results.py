@@ -635,9 +635,7 @@ class KendallAccumulator:
             feature_count = keep.shape[1]
             observed_counts = keep.sum(axis=1)
             largest = observed_counts.max(initial=0)
-            relative = (
-                observed_counts / largest if largest else np.full(size, np.nan)
-            )
+            relative = observed_counts / largest if largest else np.nan
             diagonal = (
                 np.diag_indices(size)
                 if self.return_matrix
