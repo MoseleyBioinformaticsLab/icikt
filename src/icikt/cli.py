@@ -40,16 +40,18 @@ import argparse
 import array
 import bz2
 import codecs
-from collections.abc import Hashable, Iterator, Mapping
+from collections.abc import Hashable, Iterable, Iterator, Mapping
 import contextlib
 import csv
 import dataclasses
 import gzip
+import itertools
 import json
 import lzma
 import math
 import pathlib
 import sys
+import types
 from typing import get_args, NoReturn, TextIO, TypeAlias
 
 import numpy as np
@@ -61,10 +63,11 @@ from icikt import _missing
 from icikt import _validation
 
 try:
-    import icikt._parsing as _extension
+    import icikt._formatting as _formatter
+    import icikt._parsing as _parser
 except ImportError as exc:
     msg = (
-        "Could not load the icikt._parsing extension. Reinstall icikt "
+        f"Could not load the {exc.name} extension. Reinstall icikt "
         "or rebuild it from the project root with 'python -m pip install -e .'."
     )
     raise ImportError(msg) from exc
@@ -551,9 +554,26 @@ def _new_csv(
         raise RuntimeError(f"Could not write {path}. {exc}") from exc
 
 
-def _number_format(values: NDArray[np.generic]) -> str:
-    """Keep all digits of statistics and write counts and flags as integers."""
-    return "%.18e" if values.dtype.kind == "f" else "%d"
+def _csv_labels(labels: Iterable[Hashable]) -> list[str]:
+    """Quote each label as a leading CSV field with its delimiter."""
+    rows: list[str] = []
+    writer = csv.writer(types.SimpleNamespace(write=rows.append))
+    writer.writerows((label, "") for label in labels)
+    return [row.removesuffix("\r\n") for row in rows]
+
+
+def _write_rows(
+    stream: TextIO | codecs.StreamWriter,
+    labels: Iterable[str],
+    columns: list[NDArray[np.generic]],
+    end: str,
+) -> None:
+    """Format rows in bounded batches, keeping all digits of statistics."""
+    labels = iter(labels)
+    step = max(1, _defaults.OUTPUT_BATCH_FIELDS // len(columns))
+    for start in range(0, len(columns[0]), step):
+        batch = list(itertools.islice(labels, step))
+        stream.write(_formatter.format_rows(batch, columns, start, end))
 
 
 def _write_matrices(
@@ -568,15 +588,13 @@ def _write_matrices(
 
     with contextlib.ExitStack() as cleanup:
         for suffix, matrix in matrices.items():
-            fmt = _number_format(matrix)
+            columns = list(matrix.T)
             with _new_csv(pathlib.Path(prefix + suffix), cleanup) as stream:
                 if samples is None:
-                    np.savetxt(stream, matrix, delimiter=",", fmt=fmt)
+                    _write_rows(stream, [""] * len(matrix), columns, "\n")
                     continue
-                writer = csv.writer(stream)
-                writer.writerow(("", *samples))
-                for name, row in zip(samples, matrix, strict=True):
-                    writer.writerow((name, *(fmt % x for x in row.tolist())))
+                csv.writer(stream).writerow(("", *samples))
+                _write_rows(stream, _csv_labels(samples), columns, "\r\n")
         cleanup.pop_all()
 
 
@@ -602,13 +620,15 @@ def _write_pairs(
             else _new_csv(pathlib.Path(f"{prefix}pairs.csv"), cleanup)
         )
         with output as stream:
-            writer = csv.writer(stream)
-            writer.writerow(("s1", "s2", *columns))
-            fields = (
-                map(_number_format(values).__mod__, memoryview(values))
-                for values in columns.values()
+            csv.writer(stream).writerow(("s1", "s2", *columns))
+            names = dict(
+                zip(table.samples, _csv_labels(table.samples), strict=True)
             )
-            writer.writerows(zip(table.s1, table.s2, *fields, strict=True))
+            labels = (
+                names[first] + names[second]
+                for first, second in zip(table.s1, table.s2, strict=True)
+            )
+            _write_rows(stream, labels, list(columns.values()), "\r\n")
         cleanup.pop_all()
 
 
@@ -681,7 +701,7 @@ def _read_matrix(
             if not name.strip():
                 raise ValueError(f"Empty feature name at row {i}, column 1.")
             features.append(name)
-        _extension.append_fields(row, missing, values, i, offset + 1)
+        _parser.append_fields(row, missing, values, i, offset + 1)
     if not values:
         raise ValueError("Expected at least one matrix row of observations.")
     data = np.frombuffer(values, dtype=np.float64).reshape(-1, width - offset)

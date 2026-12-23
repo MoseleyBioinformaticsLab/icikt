@@ -34,7 +34,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 #
-"""Build the Cython extensions for statistics, sampling, and input parsing."""
+"""Build the Cython extensions for statistics, sampling, and text I/O."""
 
 import os
 
@@ -55,6 +55,7 @@ ext_modules = [
     for module in (
         "_binomial",
         "_discordance",
+        "_formatting",
         "_masking",
         "_moments",
         "_pairs",

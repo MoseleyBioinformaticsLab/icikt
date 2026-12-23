@@ -1465,15 +1465,15 @@ def test_partial_matrix_write(tmp_path, capsys) -> None:
     data = tmp_path / "data.csv"
     data.write_text("1,3\n2,2\n3,1\n", encoding="utf-8")
     prefix = tmp_path / "run-"
-    save = np.savetxt
+    save = cli._write_rows
 
-    def write(stream, matrix, **kwargs: str) -> None:
+    def write(stream, *args: object) -> None:
         if stream.name.endswith("pvalue.csv"):
             stream.write("partial")
             raise OSError("disk full")
-        save(stream, matrix, **kwargs)
+        save(stream, *args)
 
-    with mock.patch.object(np, "savetxt", side_effect=write):
+    with mock.patch.object(cli, "_write_rows", side_effect=write):
         stderr = _main_error(
             capsys, "correlate", str(data), "--output", str(prefix)
         )
@@ -1487,7 +1487,7 @@ def test_interrupted_export(tmp_path) -> None:
     data = tmp_path / "data.csv"
     data.write_text("1,3\n2,2\n3,1\n", encoding="utf-8")
     with (
-        mock.patch.object(np, "savetxt", side_effect=KeyboardInterrupt),
+        mock.patch.object(cli, "_write_rows", side_effect=KeyboardInterrupt),
         pytest.raises(KeyboardInterrupt),
     ):
         cli.main(

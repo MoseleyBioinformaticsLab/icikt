@@ -4,18 +4,7 @@ TODO
 2.0.0
 -----
 
-1. Cython optimization, matrix execution and diagnostics
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-Change
-~~~~~~
-
-- Reduce the time the CLI spends formatting results, which exceeds the
-  analysis time for completeness with many samples. Benchmark matrix
-  and long output and the full command in release builds, including
-  peak memory and small inputs. Preserve every output byte.
-
-2. Benchmarks and documentation
+1. Benchmarks and documentation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Add
@@ -73,7 +62,7 @@ Change
   relevant guide sections from the changelog. Restate unreleased entries
   that refer to 1.x names in terms of the 2.0 API.
 
-3. Release verification and publication
+2. Release verification and publication
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Change

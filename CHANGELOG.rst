@@ -1323,6 +1323,20 @@ Changed
   previous reader, including Unicode whitespace and digits, missing
   tokens, labels, overflow and invalid fields. All values and error
   messages matched exactly.
+- Moved number formatting for CLI matrix and long exports to the new
+  ``_formatting`` Cython extension. Source checkouts need a rebuild to
+  use the CLI. Numbers with decimal exponents from -9 through 18 are
+  rounded to 19 significant digits with exact integer arithmetic.
+  Smaller and larger magnitudes, such as extreme p-values, still use
+  Python's formatter and take about as long as before. For 700
+  samples, median write time fell from 294 to 34 ms for an unlabeled
+  matrix, from 590 to 34 ms for a named one and from 861 to 76 ms for
+  the long table. The full ``pairwise-completeness`` command with 1,500
+  samples fell from 2.0 to 0.5 seconds. Peak traced allocations while
+  writing rose by about 1 MiB because rows are formatted in batches.
+  Output files are unchanged. Checked 166 million values against
+  Python, including exact ties and neighbors of powers of ten, and
+  compared 59 exports with the previous build byte for byte.
 
 Removed
 ~~~~~~~

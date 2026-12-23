@@ -226,6 +226,7 @@ banned-from = [
   "icikt._defaults",
   "icikt._discordance",
   "icikt._execution",
+  "icikt._formatting",
   "icikt._kendall",
   "icikt._logging",
   "icikt._masking",
