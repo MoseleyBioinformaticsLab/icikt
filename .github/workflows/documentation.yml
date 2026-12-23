@@ -27,11 +27,12 @@ jobs:
         git config --global user.name "${GITHUB_ACTOR}"
         git config --global user.email "${GITHUB_ACTOR}@users.noreply.github.com"
         git clone "https://token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" --branch gh-pages --single-branch gh-pages
-        cp -r docs/_build/html/* gh-pages/
         cd gh-pages
+        git rm -r --quiet .
+        cp -r ../docs/_build/html/* .
         touch .nojekyll
-        git add .
-        git commit -m "Update documentation." -a || true
+        git add --all
+        git diff --cached --quiet || git commit -m "Update documentation."
     - name: Push changes
       uses: ad-m/github-push-action@881a6320fdb16eb5318c5054f31c218aec2b324c # v1.3.0
       with:

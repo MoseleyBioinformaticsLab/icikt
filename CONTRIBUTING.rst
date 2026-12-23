@@ -199,14 +199,19 @@ count, and comparable timings with verified results.
 Releases
 ~~~~~~~~
 
-Maintainers use semantic versioning. Set ``__version__`` in
-``src/icikt/version.py`` and the expected version in ``test/test_version.py``.
-Check the test suite and documentation, update the citation metadata,
-and date the changelog section for the release.
+Maintainers use semantic versioning. To prepare a release:
 
-Publishing a GitHub release tagged ``v<version>`` starts the release
-workflow. It builds a source distribution and wheels, tests each of them,
-and stops if the tag does not match the package version. It then uploads
+1. Set the new version in ``src/icikt/version.py`` (``__version__``),
+   ``test/test_version.py`` (the expected version) and ``CITATION.cff``
+   (``version``, with ``date-released`` set to the release date).
+2. Rename the ``Unreleased`` section of ``CHANGELOG.rst`` to
+   ``<version> (<YYYY-MM-DD>)``.
+3. Check that CI passes on ``main``, including the build workflow.
+4. Publish a GitHub release tagged ``v<version>``.
+
+Publishing the release starts the release workflow. It builds a source
+distribution and wheels, tests each of them, and stops if the package,
+``CITATION.cff`` or changelog does not match the tag. It then uploads
 them to TestPyPI, checks that the index serves identical files, and tests
 an installation on every supported platform. After that it uploads the
 same files to PyPI, repeats the checks, and deploys the documentation to

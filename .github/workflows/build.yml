@@ -40,7 +40,7 @@ jobs:
           python -m pip install --upgrade pip build twine
           python -m build --sdist
           python -m twine check --strict dist/*
-      - name: Compare the tag with the package version
+      - name: Compare the tag with the package, citation and changelog
         id: version
         if: inputs.tag
         env:
@@ -49,6 +49,14 @@ jobs:
           version="${TAG#v}"
           if [ ! -f "dist/icikt-${version}.tar.gz" ]; then
             echo "::error::Tag ${TAG} does not match $(ls dist)."
+            exit 1
+          fi
+          if ! grep -qFx "version: ${version}" CITATION.cff; then
+            echo "::error::CITATION.cff does not list version ${version}."
+            exit 1
+          fi
+          if ! grep -q "^${version} (" CHANGELOG.rst; then
+            echo "::error::CHANGELOG.rst has no dated section for ${version}."
             exit 1
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"

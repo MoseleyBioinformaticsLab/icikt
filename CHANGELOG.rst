@@ -876,10 +876,11 @@ Changed
   workflow waits up to 15 minutes for each index to list the release
   and compares the served files with the build. The 1.7.0 release failed
   because the tests started before PyPI listed it.
-- Releases stop before any upload if the tag does not match the package
-  version. Tests of a release install the built files, take dependencies
-  and build requirements only from PyPI, and fail if they would import
-  icikt from the checkout.
+- Releases stop before any upload if the tag does not match the version in
+  the package and ``CITATION.cff``, or if the changelog has no dated
+  section for it. Tests of a release install the built files, take
+  dependencies and build requirements only from PyPI, and fail if they
+  would import icikt from the checkout.
 - PyPI uploads now use trusted publishing with attestations instead of an
   API token. A maintainer must register the workflow on PyPI before the
   next release.
@@ -1607,6 +1608,10 @@ Fixed
   failures in both completeness and rank exports. Neither left partial
   files. Checked hard links, symbolic links and five concurrent runs
   in which two commands competed for the same ``compared.csv`` path.
+- Corrected the paper's volume and issue, which were swapped in
+  ``CITATION.cff``, and added the article number there and in the README.
+- Publishing the documentation now replaces the previous pages, so removed
+  pages no longer stay online.
 
 Security
 ~~~~~~~~
