@@ -95,9 +95,10 @@ To install the development version from source, run
 Dependencies
 ~~~~~~~~~~~~
 
-A ✓ marks a tested platform. CI covers Python 3.10 through 3.15 on Linux
-and Python 3.10 and 3.15 on macOS and Windows. On Linux, Python 3.10
-also runs with the minimum supported version of NumPy.
+A ✓ marks a tested platform. CI covers Python 3.10 through 3.15 on Linux,
+3.10 and 3.15 on macOS and Windows x86-64, and 3.11 and 3.15 on Windows
+ARM64. On Linux, Python 3.10 also runs with the minimum supported version
+of NumPy.
 
 .. list-table::
    :header-rows: 1
