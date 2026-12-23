@@ -178,15 +178,21 @@ class ICIKendallTauTiming:
     miss expensive pairs, especially with exact inference.
 
     Attributes:
-        sampled_pairs: Number of distinct comparisons timed on one worker.
+        sampled_pairs: Number of distinct sample pairs timed in the
+            calling process.
         total_pairs: Number of comparisons selected for a full run.
-        workers: Maximum workers usable by the selection, zero if empty.
+        workers: Worker limit for the projected run after accounting
+            for chunk size and the number of pairs. Zero if no pairs
+            were selected.
         sample_seconds: Measured seconds to prepare reusable ranks and
             compare the sampled pairs.
-        serial_seconds: Estimated seconds for one worker. Rank preparation
-            scales with reusable samples and comparisons with pair count.
-        parallel_seconds: Estimated seconds with the requested worker and
-            chunk limits, including the final partial batch.
+        serial_seconds: Estimated seconds for one worker. The estimate
+            scales comparison time by the ratio of selected to timed
+            pairs. It projects rank preparation separately using the
+            number of columns eligible for reuse.
+        parallel_seconds: Estimated seconds for the busiest worker
+            under the chosen chunk and worker limits, accounting for
+            the final partial batch.
     """
 
     sampled_pairs: int
@@ -201,7 +207,8 @@ class ICIKendallTauTiming:
         """Mean measured seconds per sampled pair.
 
         Returns:
-            The mean time, or zero if no pairs were sampled.
+            ``sample_seconds / sampled_pairs``, including rank preparation,
+            or zero if no pairs were sampled.
         """
         return (
             self.sample_seconds / self.sampled_pairs

@@ -37,10 +37,11 @@
 """Run ordered column comparisons locally or in a shared-memory pool.
 
 ``pair_mapper()`` gives ``ici_kendalltau()`` a function that maps batches of
-column pairs to their statistics in order. A single worker or chunk runs in the
-calling process. Otherwise a pool of spawned processes reads one shared copy of
-the matrix, so tasks carry only column indices. ``pool_size()`` resolves the
-worker and chunk limits, also for timing estimates.
+column pairs to their statistics in order. If the largest batch needs only
+one worker or fits in one chunk, all batches run in the calling process.
+Otherwise spawned workers read one shared copy of the matrix. Each task
+identifies columns by index. ``pool_size()`` resolves the worker and chunk
+limits for both comparisons and timing estimates.
 
 Workers keep their view of the matrix and their cached rankings between tasks.
 They exit with the calling process, even if it is killed. The shared copy is
@@ -218,7 +219,8 @@ def pool_size(
 
     Args:
         count: Total number of selected pairs.
-        workers: Maximum number of processes, or ``"all"`` for one per CPU.
+        workers: Maximum number of processes, or ``"all"`` to use
+            ``os.cpu_count()`` as the limit.
         chunk_size: Maximum number of pairs per task, or ``"auto"``.
 
     Returns:
@@ -248,9 +250,10 @@ def pair_mapper(
 ) -> Iterator[_Batch[_Result]]:
     """Map successive batches in order using one pool or the calling process.
 
-    Size the pool and its chunks for the largest batch. A single chunk runs
-    locally. Each worker task carries the native index pairs as a single byte
-    string to avoid pickling NumPy arrays for small chunks.
+    Size the pool and its chunks for the largest batch. Once created, the
+    pool processes every batch, even a final batch with only one chunk.
+    Each task carries index pairs in a single byte string to avoid
+    pickling NumPy arrays for small chunks.
 
     The parent cancels pending tasks and waits for running workers to exit
     before releasing the shared copy, including on interruption.
@@ -260,7 +263,8 @@ def pair_mapper(
         count: Total number of selected pairs.
         compare: Function that compares two columns. It receives private copies
             of both and must be picklable to run in workers.
-        workers: Maximum number of processes, or ``"all"`` for one per CPU.
+        workers: Maximum number of processes, or ``"all"`` to use
+            ``os.cpu_count()`` as the limit.
         chunk_size: Maximum number of pairs per task, or ``"auto"``.
         prepare: Optional factory that builds a batch function once per process
             and replaces ``compare``. It receives the matrix and a cache budget

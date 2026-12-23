@@ -37,9 +37,9 @@
 """Report analysis progress from the calling process.
 
 ``enable_logging()`` writes messages to a file and ``show_progress()`` prints
-them to standard error. Both are off by default and work independently. Users
-can add their own messages with ``log_message()`` and record system memory with
-``log_memory()``.
+them to standard error. Both destinations are off by default.
+``log_message()`` sends custom messages to all enabled destinations. Memory
+reports require ``enable_logging(memory=True)``.
 
 The analysis functions report their progress through ``log_message()`` and
 ``comparison_batches()``. Workers do not log. The messages go to a private
@@ -135,6 +135,10 @@ def enable_logging(
 ) -> pathlib.Path:
     """Append analysis progress and custom messages to a UTF-8 file.
 
+    The file and memory settings apply to all analyses in this process.
+    Opening a new file closes the previous one. Console progress is
+    controlled separately by :func:`show_progress`.
+
     Args:
         log_file: Destination path. Omit it to reuse the previous path.
             On the first call the default is a timestamped file in the
@@ -169,13 +173,16 @@ def enable_logging(
 
 
 def disable_logging() -> None:
-    """Close the log and stop memory checks, leaving progress unchanged."""
+    """Close the log and stop memory checks without changing console output."""
     with _run.lock:
         _run.close_file()
 
 
 def show_progress(*, progress: _validation.Boolean = True) -> None:
-    """Control progress messages on standard error independently of the file.
+    """Control messages on standard error independently of the log file.
+
+    When enabled, the console also receives custom messages and any
+    memory reports enabled through :func:`enable_logging`.
 
     Args:
         progress: Enable console messages with True or silence them with
@@ -236,8 +243,9 @@ def log_memory() -> None:
 
     Call ``enable_logging(memory=True)`` first. Otherwise this function
     does nothing. Values come from Linux ``/proc/meminfo`` and describe
-    the whole system. Active RAM at or above 95% of total RAM or swap
-    usage at or above 70% triggers a warning. Zero swap is ignored.
+    the whole system in KiB. The logger emits a warning if active RAM
+    reaches 95% of total RAM or used swap reaches 70% of total swap.
+    The swap check is skipped when total swap is zero.
 
     If neither measurement is available, a single warning replaces
     further checks until memory logging is enabled again.

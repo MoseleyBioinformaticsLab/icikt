@@ -212,8 +212,10 @@ def _ranked_comparison(
     """Reuse repeated rankings, bounding rank storage in each worker.
 
     Each ranking retains two native index vectors. Serial calls keep all
-    repeated rankings. A worker evicts its least recently used ranking when its
-    budget fills. Oversized columns use direct pair counting.
+    reusable rankings. Workers limit the number of cached rankings based
+    on the size of these vectors, evicting the least recently used first.
+    When no ranking fits, distinct samples use direct pair counting and
+    self-comparisons use a temporary ranking.
 
     Args:
         data: Float64 matrix with one sample per column and NaN for missing
@@ -600,15 +602,15 @@ def ici_kendalltau(
         alternative: Alternative hypothesis, as in :func:`ici_kt`.
         continuity: Continuity correction, as in :func:`ici_kt`.
         workers: Maximum worker count, one by default. Pass ``"all"`` to
-            use up to the available CPU count (at most 61 on Windows).
-            Each worker needs at least one chunk in the largest batch
-            of up to 16,384 pairs.
-            A single worker or chunk runs without a pool or shared memory.
+            use the logical CPU count reported by ``os.cpu_count()``.
+            The limit is capped at 61 on Windows and at the number of
+            chunks in the largest batch (up to 16,384 pairs). If only
+            one worker is needed, the call uses no pool or shared memory.
         chunk_size: Maximum number of sample pairs per worker task, or
             ``"auto"`` for about 64 tasks per worker per full batch. With
             one worker the value is validated but has no effect.
-        check_timing: Time up to five distinct selected pairs on one
-            worker and return an :class:`ICIKendallTauTiming` estimate.
+        check_timing: Time up to five distinct selected pairs in the
+            calling process and return an :class:`ICIKendallTauTiming`.
             Sampling uses a fixed seed and leaves the global random
             state unchanged. No pool or output matrices are created.
             Only sampled pairs are checked for ties in exact tests.

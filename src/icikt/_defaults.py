@@ -36,11 +36,11 @@
 #
 """Define the settings shared by the Python and command-line interfaces.
 
-Function signatures and command-line options read their defaults from here so
-that both interfaces run the same analysis. The second group of constants limits
-batch sizes, timing samples, worker counts and cached rankings, or chooses the
-faster of two algorithms that give the same results. This module contains no
-functions and imports nothing from the package.
+The first group of constants supplies defaults for function arguments and
+command-line options. The second sets limits on batch sizes, timing samples,
+worker counts and rank caches. It also defines thresholds for choosing
+algorithms based on input dimensions, missing values and the number of
+selected pairs.
 """
 
 import math
