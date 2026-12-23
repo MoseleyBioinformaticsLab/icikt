@@ -55,9 +55,9 @@ cdef inline bint _is_padded(str field) noexcept:
         field: Text read from a single cell.
 
     Returns:
-        False if the field is empty or both ends are printable ASCII.
-        True for whitespace and for any other character, including
-        Unicode text that str.strip() may leave unchanged.
+        False if the field is empty or both ends are ASCII characters
+        from "!" through "~". True if either end is a space, a control
+        character or a non-ASCII character.
     """
     cdef Py_ssize_t size = len(field)
 
@@ -93,8 +93,9 @@ def append_fields(
 
     Notes:
         Numbers follow float(), including Unicode digits and underscores.
-        Infinity must be spelled out. Fields without surrounding whitespace
-        are neither stripped nor copied. Conversion requires the GIL.
+        Only "inf" and "infinity" (case-insensitive, with optional sign)
+        may produce infinity. Skip str.strip() when both ends are
+        printable, non-space ASCII characters. Conversion requires the GIL.
 
     Examples:
         >>> import array

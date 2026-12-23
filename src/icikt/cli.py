@@ -169,7 +169,7 @@ def _delimited_rows(path: str, data_format: str) -> Iterator[list[str]]:
 
 
 def _sample_names(row: list[str], offset: int) -> tuple[str, ...]:
-    """Validate exact sample names and report their original file columns.
+    """Reject blank or duplicate names and report one-based file columns.
 
     Args:
         row: Fields of the header row.
@@ -207,7 +207,8 @@ def _read_matrix(
     Args:
         path: Input file, optionally compressed.
         data_format: ``"csv"`` or ``"tsv"``.
-        na_values: Fields to read as NaN, in addition to empty ones.
+        na_values: Case-sensitive tokens to read as NaN after trimming
+            whitespace. Blank fields always become NaN.
         header: Whether the first row holds sample names.
         feature_names: Whether the first column holds feature names.
 
@@ -382,13 +383,13 @@ def _new_csv(
 
 
 def _csv_labels(labels: Iterable[Hashable]) -> list[str]:
-    """Quote each label as a leading CSV field with its delimiter.
+    """Escape labels for use at the start of CSV rows.
 
     Args:
         labels: Sample labels.
 
     Returns:
-        One quoted field per label, followed by a comma.
+        One field per label, quoted as needed and followed by a comma.
     """
     rows: list[str] = []
     writer = csv.writer(types.SimpleNamespace(write=rows.append))
@@ -402,7 +403,7 @@ def _write_rows(
     columns: list[NDArray[np.generic]],
     end: str,
 ) -> None:
-    """Format rows in bounded batches, keeping all digits of statistics.
+    """Format rows in batches using 19 significant digits for finite floats.
 
     Args:
         stream: Destination for the text.
@@ -422,11 +423,11 @@ def _write_matrices(
     matrices: Mapping[str, NDArray[np.generic]],
     samples: tuple[Hashable, ...] | None,
 ) -> None:
-    """Print matrices or save one CSV per statistic, naming both axes.
+    """Print NumPy arrays or save one optionally labeled CSV per statistic.
 
     Args:
         prefix: Start of each output path, or None to print the matrices.
-        matrices: Matrices by the end of their file name.
+        matrices: Matrices keyed by the suffix to append to ``prefix``.
         samples: Sample names for both axes, or None to write only the values.
 
     Raises:
@@ -518,7 +519,8 @@ def _cmd_ici_kendalltau(args: argparse.Namespace, data: _Matrix) -> None:
         data: Input matrix, labeled if the file names its samples or features.
 
     Raises:
-        ValueError: If the exact test is requested and a compared pair has ties.
+        ValueError: If an exact test encounters ties in a pair with defined
+            tau-b.
         OSError: If an output file exists or cannot be created.
         RuntimeError: If a worker exits unexpectedly or writing a file fails.
     """
@@ -735,22 +737,22 @@ def _add_input_arguments(parser: argparse.ArgumentParser) -> None:
         "--data-format",
         choices=("csv", "tsv"),
         default=_defaults.DATA_FORMAT,
-        help="Input file format.",
+        help="Delimiter for the data matrix.",
     )
     parser.add_argument(
         "--header",
         action="store_true",
         help=(
-            "Read unique sample names from the first row. Square CSV "
-            "matrices use these names on both axes."
+            "Read unique, nonblank sample names from the first row. "
+            "Square CSV matrices use these names on both axes."
         ),
     )
     parser.add_argument(
         "--feature-names",
         action="store_true",
         help=(
-            "Read feature names from the first column. With --header, "
-            "ignore the top-left field."
+            "Read nonblank feature names from the first column. With "
+            "--header, ignore the top-left field."
         ),
     )
     parser.add_argument(
@@ -760,8 +762,9 @@ def _add_input_arguments(parser: argparse.ArgumentParser) -> None:
         type=str.strip,
         metavar="TOKEN",
         help=(
-            "Read this literal field as NaN. Repeat for additional tokens. "
-            "Empty fields always read as NaN."
+            "Read an additional token as NaN. Matching is case-sensitive "
+            "and ignores surrounding whitespace. Repeat for more tokens. "
+            "Blank fields and NA always read as NaN."
         ),
     )
     parser.add_argument(
@@ -769,8 +772,9 @@ def _add_input_arguments(parser: argparse.ArgumentParser) -> None:
         default=",".join(map(str, _defaults.MISSING_MARKERS)),
         metavar="MARKERS",
         help=(
-            "Comma-separated numeric missing markers. Use None or --replace= "
-            "to disable replacement."
+            "Set the full list of numeric missing markers, separated by "
+            "commas. Either infinity matches both signs. Use None or "
+            "--replace= for no markers. This leaves --na-value in effect."
         ),
     )
 
@@ -794,8 +798,10 @@ def _add_sample_classes(parser: argparse.ArgumentParser) -> None:
         choices=("auto", "text", "numeric"),
         default=_defaults.SAMPLE_TYPE,
         help=(
-            "Interpret --samples as numbers when every label is numeric, "
-            "otherwise as text. Choose text to preserve leading zeros."
+            "In auto mode, read labels as numbers if all are numeric, "
+            "otherwise as text. Choose numeric to reject nonnumeric "
+            "labels. Only text mode accepts NaN as a label and ensures "
+            "leading zeros are preserved."
         ),
     )
 
@@ -834,8 +840,9 @@ def _add_selection_argument(parser: argparse.ArgumentParser) -> None:
         metavar="SAMPLE",
         help=(
             "Compare only pairs involving this sample. With --header, "
-            "use an exact sample name. Otherwise use a zero-based index. "
-            "Negative indices count from the end."
+            "use an exact sample name. Otherwise use a zero-based sample "
+            "index, excluding the feature column. Negative indices count "
+            "from the end."
         ),
     )
 
@@ -851,9 +858,9 @@ def _add_long_argument(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         default=not _defaults.RETURN_MATRIX,
         help=(
-            "Report each selected pair once in a single CSV table instead "
-            "of square matrices. With --output, write pairs.csv with the "
-            "given prefix."
+            "Report each selected pair once, with diagonal rows last. "
+            "Print the CSV table or use --output to write pairs.csv with "
+            "the given prefix in place of the matrix files."
         ),
     )
 
@@ -883,7 +890,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "ici-kendalltau",
         allow_abbrev=False,
         help="Compute ICI Kendall correlations.",
-        description="Compute ICI Kendall correlations between sample columns.",
+        description=(
+            "Compute ICI Kendall correlations between sample columns. "
+            "NaNs and marked values share the lowest rank in each sample."
+        ),
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
         epilog=_EXIT_STATUS,
     )
@@ -892,28 +902,46 @@ def _build_parser() -> argparse.ArgumentParser:
         "--mode",
         choices=get_args(_validation.Perspective),
         default=_defaults.MATRIX_PERSPECTIVE,
-        help="Keep jointly missing features (global) or drop them (local).",
+        help=(
+            "For each pair, keep features missing in both samples "
+            "(global) or drop them (local)."
+        ),
     )
     matrix.add_argument(
         "--method",
         choices=get_args(_validation.Method),
         default=_defaults.METHOD,
-        help="P-value calculation. The exact test requires untied samples.",
+        help=(
+            "Compute p-values by permutation (exact) or normal approximation "
+            "(asymptotic). Auto uses the exact test for untied samples with "
+            "at most 33 retained features, at most one concordant feature "
+            "pair, or at most one discordant feature pair. Exact tests "
+            "require untied samples."
+        ),
     )
     _add_test_arguments(
-        matrix, "Apply a continuity correction to asymptotic p-values."
+        matrix,
+        "Move a nonzero Kendall score one unit toward zero for asymptotic "
+        "p-values. Incompatible with an explicit choice of the exact test.",
     )
     matrix.add_argument(
         "--scale",
         metavar="{True,False}",
         default=_defaults.SCALE_MAX,
-        help="Scale by the largest maximum tau.",
+        help=(
+            "Divide each tau-b by the largest defined tau bound across "
+            "selected pairs. False reports unscaled tau-b."
+        ),
     )
     matrix.add_argument(
         "--diag",
         metavar="{True,False}",
         default=_defaults.RELATIVE_DIAGONAL,
-        help="Show relative sample completeness on the diagonal.",
+        help=(
+            "Set each diagonal correlation to the sample's count of "
+            "unmarked values divided by the largest count across all "
+            "samples. False computes selected self-comparisons instead."
+        ),
     )
     _add_selection_argument(matrix)
     matrix.add_argument(
@@ -921,9 +949,10 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="N",
         default=_defaults.WORKERS,
         help=(
-            "Maximum workers or all for every CPU. "
-            f"Up to {_defaults.WINDOWS_MAX_WORKERS} on Windows. "
-            "One worker or one chunk runs in the calling process."
+            "Maximum workers. Use all for the logical CPU count. "
+            f"Windows limits the pool to {_defaults.WINDOWS_MAX_WORKERS} "
+            "workers. With one worker or a single chunk in the largest "
+            "batch, comparisons run in the calling process."
         ),
     )
     matrix.add_argument(
@@ -941,8 +970,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--output",
         metavar="PREFIX",
         help=(
-            "Write four CSV matrices with this prefix. Existing files "
-            "cause an error. Omit to print the matrices."
+            "Write four CSV matrices or one --long table with this prefix. "
+            "Existing files cause an error. Omit to print results."
         ),
     )
     output.add_argument(
@@ -951,7 +980,8 @@ def _build_parser() -> argparse.ArgumentParser:
         default=_defaults.CHECK_TIMING,
         help=(
             f"Time up to {_defaults.TIMING_PAIRS} selected pairs and print "
-            "comparison time estimates in JSON. Skip matrix computation."
+            "JSON estimates in seconds, excluding worker startup and data "
+            "transfer. Skip the full analysis."
         ),
     )
     matrix.set_defaults(run=_cmd_ici_kendalltau)
@@ -980,10 +1010,11 @@ def _build_parser() -> argparse.ArgumentParser:
         default=_defaults.USE,
         metavar="POLICY",
         help=(
-            "Missing-value policy. Use everything or all.obs to propagate "
-            "missingness, complete.obs to drop incomplete rows, or "
-            "pairwise.complete.obs to drop them separately for each pair. "
-            "Unique prefixes are accepted."
+            "With everything or all.obs, any NaN anywhere gives NaN "
+            "coefficients and p-values and zero counts for all selected "
+            "pairs. Use complete.obs to drop rows with any NaN or "
+            "pairwise.complete.obs to drop rows with NaN in either sample "
+            "of each pair. Unique prefixes are accepted."
         ),
     )
     _add_test_arguments(
@@ -997,8 +1028,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--output",
         metavar="PREFIX",
         help=(
-            "Write CSV matrices with this prefix. Existing files cause "
-            "an error. Omit to print the matrices."
+            "Write CSV matrices or one --long table with this prefix. "
+            "Existing files cause an error. Omit to print results."
         ),
     )
     ordinary.set_defaults(run=_cmd_correlate, replace="None")
@@ -1023,8 +1054,9 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="PREFIX",
         help=(
             "Write missingness.csv, completeness.csv, and compared.csv "
-            "with this prefix. Existing files cause an error. Omit to "
-            "print the matrices in that order."
+            "in matrix mode or pairs.csv with --long. Prefix each file "
+            "name with this value. Existing files cause an error. Omit "
+            "to print results in the same order."
         ),
     )
     completeness.set_defaults(run=_cmd_pairwise_completeness)
@@ -1058,7 +1090,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "left-censor",
         allow_abbrev=False,
         help="Test for left censoring.",
-        description="Test for left censoring across samples or within classes.",
+        description=(
+            "Within each class, select features with at least one missing "
+            "value. Test whether more than half their observed values "
+            "fall below their respective sample medians. Pool counts "
+            "across classes for one binomial test. NaN is always missing."
+        ),
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
         epilog=_EXIT_STATUS,
     )
