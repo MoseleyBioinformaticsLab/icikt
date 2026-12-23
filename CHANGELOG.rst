@@ -154,6 +154,10 @@ Breaking changes
   and remove blank lines and ``#`` comments. Quoted numbers now retain
   their values. Numeric overflow raises an error. Explicit positive
   and negative infinities remain valid.
+- ``ici-kendalltau``, ``correlate`` and ``pairwise-completeness`` now
+  refuse to overwrite existing CSV files, matching ``rank-order``.
+  Choose a fresh ``--output`` prefix for each analysis. Different
+  commands can share output names such as ``compared.csv``.
 - ``icikt ici-kendalltau --nprocess`` now rejects values other than positive
   integers and ``all`` and exits with status 1. It previously warned and
   used one worker.
@@ -1415,6 +1419,17 @@ Fixed
   calls with ``chunk_size=1`` rose from 470 ms to 724 ms. With automatic
   chunks, 1,000 features and 200 samples, it rose from 369 ms to 418 ms
   in one run and fell from 435 ms to 430 ms in another.
+- Fixed matrix exports overwriting input data or previous results
+  and leaving partial sets of files after a failed write. Matrix and
+  rank exports now share exclusive file creation and remove newly
+  created files on failure or interruption. Write errors identify the
+  affected path. Tested collisions at the first and later files,
+  a partial write with a simulated full disk and a keyboard interrupt.
+  On Linux, all 20 output files for ``missing_dataset`` matched the
+  previous implementation byte for byte. A 4 KiB file limit forced
+  failures in both completeness and rank exports. Neither left partial
+  files. Checked hard links, symbolic links and five concurrent runs
+  in which two commands competed for the same ``compared.csv`` path.
 
 Security
 ~~~~~~~~

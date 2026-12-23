@@ -71,12 +71,21 @@ still converts empty fields and text markers to NaN.
     icikt ici-kendalltau data.csv --replace=None
 
 For TSV input, specify ``--data-format=tsv``. The empty ``--replace=``
-also disables replacement. The output prefix ``run-`` applies to all
+also disables replacement. The output prefix ``ici-`` applies to all
 four CSV matrices.
 
 .. code:: bash
 
-    icikt ici-kendalltau data.tsv --data-format=tsv --replace= --output=run-
+    icikt ici-kendalltau data.tsv --data-format=tsv --replace= --output=ici-
+
+This writes the output correlations to ``ici-outArray.csv``, unscaled
+tau-b to ``ici-corrArray.csv``, p-values to ``ici-pValArray.csv`` and
+the upper bounds on tau-b given the ties to ``ici-tMaxArray.csv``.
+
+Choose a fresh ``--output`` prefix for each analysis. Commands can
+share filenames such as ``compared.csv``. If any destination exists,
+the command stops and leaves that file untouched. If the export
+fails, the command removes the files it created during that run.
 
 This local comparison treats zero as missing, skips scaling, and
 computes self-comparisons. It uses up to two workers and assigns
@@ -194,9 +203,7 @@ or ``nan``. Feature identifiers and sample headers use the supplied
 names or the original zero-based positions for each unnamed axis.
 A class with no observed values retains its header.
 
-Choose a fresh prefix for each rank export. The command refuses to
-overwrite existing files. Omit ``--output`` to print each class label
-followed by its table.
+Omit ``--output`` to print each class label followed by its table.
 
 To test for left censoring with the same classes, run
 

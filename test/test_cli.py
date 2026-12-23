@@ -1197,6 +1197,80 @@ def test_worker_failure(tmp_path, capsys) -> None:
     assert str(data) in stderr
 
 
+@pytest.mark.parametrize(
+    "command, options, filename",
+    [
+        ("ici-kendalltau", [], "outArray.csv"),
+        ("ici-kendalltau", [], "tMaxArray.csv"),
+        ("correlate", [], "pvalue.csv"),
+        ("correlate", ["--method=kendall"], "n_values.csv"),
+        ("pairwise-completeness", [], "compared.csv"),
+    ],
+)
+def test_matrix_output_collision(
+    tmp_path, capsys, command, options, filename
+) -> None:
+    """Preserve input files even when their names match later outputs."""
+    data = tmp_path / f"run-{filename}"
+    original = b"1,3\n2,2\n3,1\n"
+    data.write_bytes(original)
+    stderr = _main_error(
+        capsys, command, str(data), *options, "--output", str(tmp_path / "run-")
+    )
+    assert filename in stderr
+    assert data.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [data]
+
+
+def test_repeated_output(entry, tmp_path) -> None:
+    """A shared suffix must not replace a previous analysis's results."""
+    data = tmp_path / "data.csv"
+    data.write_text("1,3\n2,2\n3,1\n", encoding="utf-8")
+    args = (str(data), "--output", str(tmp_path / "run-"))
+    result = _run_cli(entry, "correlate", *args)
+    assert result.returncode == 0, result.stderr
+    saved = {path: path.read_bytes() for path in tmp_path.glob("run-*")}
+    stderr = _cli_error(entry, "pairwise-completeness", *args)
+    assert "run-compared.csv" in stderr
+    assert {p: p.read_bytes() for p in tmp_path.glob("run-*")} == saved
+
+
+def test_partial_matrix_write(tmp_path, capsys) -> None:
+    """Remove both the completed and partially written matrices."""
+    data = tmp_path / "data.csv"
+    data.write_text("1,3\n2,2\n3,1\n", encoding="utf-8")
+    prefix = tmp_path / "run-"
+    save = np.savetxt
+
+    def write(stream, matrix, **kwargs: str) -> None:
+        if stream.name.endswith("pvalue.csv"):
+            stream.write("partial")
+            raise OSError("disk full")
+        save(stream, matrix, **kwargs)
+
+    with mock.patch.object(np, "savetxt", side_effect=write):
+        stderr = _main_error(
+            capsys, "correlate", str(data), "--output", str(prefix)
+        )
+    assert "run-pvalue.csv" in stderr
+    assert "disk full" in stderr
+    assert list(tmp_path.iterdir()) == [data]
+
+
+def test_interrupted_export(tmp_path) -> None:
+    """Clean up on interruption and let the caller handle the signal."""
+    data = tmp_path / "data.csv"
+    data.write_text("1,3\n2,2\n3,1\n", encoding="utf-8")
+    with (
+        mock.patch.object(np, "savetxt", side_effect=KeyboardInterrupt),
+        pytest.raises(KeyboardInterrupt),
+    ):
+        cli.main(
+            ["ici-kendalltau", str(data), "--output", str(tmp_path / "run-")]
+        )
+    assert list(tmp_path.iterdir()) == [data]
+
+
 def test_output_failure(entry, tmp_path: pathlib.Path) -> None:
     """Report the failed write when the output directory is missing."""
     data = tmp_path / "data.csv"

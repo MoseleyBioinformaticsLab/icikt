@@ -25,8 +25,8 @@ Add
 ~~~
 
 - Provide machine-readable matrix and long output with stable labels,
-  precision, and missing-value encoding. Define output naming, overwrite
-  behavior, and cleanup after failed writes. Keep progress on stderr.
+  precision, and missing-value encoding. Define filenames for each
+  format and keep progress on stderr.
 
 3. Benchmarks and documentation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

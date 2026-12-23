@@ -278,7 +278,10 @@ def _build_parser() -> argparse.ArgumentParser:
     output.add_argument(
         "--output",
         metavar="PREFIX",
-        help="Write four CSV matrices with this prefix. Omit to print them.",
+        help=(
+            "Write four CSV matrices with this prefix. Existing files "
+            "cause an error. Omit to print the matrices."
+        ),
     )
     output.add_argument(
         "--check-timing",
@@ -330,7 +333,10 @@ def _build_parser() -> argparse.ArgumentParser:
     ordinary.add_argument(
         "--output",
         metavar="PREFIX",
-        help="Write CSV matrices with this prefix. Omit to print them.",
+        help=(
+            "Write CSV matrices with this prefix. Existing files cause "
+            "an error. Omit to print the matrices."
+        ),
     )
     ordinary.set_defaults(run=_cmd_correlate, replace="None")
 
@@ -353,7 +359,8 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="PREFIX",
         help=(
             "Write missingness.csv, completeness.csv, and compared.csv "
-            "with this prefix. Omit to print the matrices in that order."
+            "with this prefix. Existing files cause an error. Omit to "
+            "print the matrices in that order."
         ),
     )
     completeness.set_defaults(run=_cmd_pairwise_completeness)
@@ -477,16 +484,35 @@ def _cmd_pairwise_completeness(args: argparse.Namespace, data: _Matrix) -> None:
     )
 
 
+@contextlib.contextmanager
+def _new_csv(
+    path: pathlib.Path, cleanup: contextlib.ExitStack
+) -> Iterator[TextIO]:
+    """Reserve a new output and remove it if any part of the export fails."""
+    try:
+        with path.open("x", encoding="utf-8", newline="") as stream:
+            cleanup.callback(path.unlink, missing_ok=True)
+            yield stream
+    except OSError as exc:
+        if exc.filename is not None:
+            raise
+        raise RuntimeError(f"Could not write {path}. {exc}") from exc
+
+
 def _write_matrices(
     prefix: str | None, matrices: Mapping[str, NDArray[np.generic]]
 ) -> None:
     """Print matrices in order or save each statistic to its own CSV file."""
     if prefix is None:
         sys.stdout.write("\n\n".join(map(str, matrices.values())) + "\n")
-    else:
+        return
+
+    with contextlib.ExitStack() as cleanup:
         for suffix, matrix in matrices.items():
             fmt = "%.18e" if matrix.dtype.kind == "f" else "%d"
-            np.savetxt(prefix + suffix, matrix, delimiter=",", fmt=fmt)
+            with _new_csv(pathlib.Path(prefix + suffix), cleanup) as stream:
+                np.savetxt(stream, matrix, delimiter=",", fmt=fmt)
+        cleanup.pop_all()
 
 
 def _delimited_rows(path: str, data_format: str) -> Iterator[list[str]]:
@@ -685,14 +711,12 @@ def _cmd_rank_order(args: argparse.Namespace, data: _Matrix) -> None:
 
     index = pathlib.Path(f"{args.output}classes.csv")
     with contextlib.ExitStack() as cleanup:
-        with index.open("x", encoding="utf-8", newline="") as stream:
-            cleanup.callback(index.unlink, missing_ok=True)
+        with _new_csv(index, cleanup) as stream:
             writer = csv.writer(stream)
             writer.writerow(("class", "file"))
             for number, (label, group) in enumerate(groups.items(), start=1):
                 path = pathlib.Path(f"{args.output}ordered-{number}.csv")
-                with path.open("x", encoding="utf-8", newline="") as table:
-                    cleanup.callback(path.unlink, missing_ok=True)
+                with _new_csv(path, cleanup) as table:
                     _write_rank_table(table, group)
                 writer.writerow((label, path.name))
         cleanup.pop_all()
