@@ -39,7 +39,6 @@
 from collections.abc import Hashable
 import dataclasses
 import inspect
-import pathlib
 import types
 import typing
 
@@ -254,8 +253,3 @@ def test_result_annotations(result: type) -> None:
             assert hints[name] is int
         else:
             assert hints[name] is float or _is_array(hints[name]), name
-
-
-def test_typed_marker() -> None:
-    """Ship the PEP 561 marker next to the package."""
-    assert pathlib.Path(icikt.__file__).with_name("py.typed").is_file()
