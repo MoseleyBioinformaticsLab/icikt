@@ -72,6 +72,8 @@ _COUNTERS: Final = (
     "SwapTotal",
     "SwapFree",
 )
+_ACTIVE_MEMORY_WARNING_FRACTION: Final = 0.95
+_SWAP_USED_WARNING_FRACTION: Final = 0.70
 
 
 class _RunLog:
@@ -263,12 +265,8 @@ def log_memory() -> None:
             return
 
         high = (
-            has_ram
-            and active / total >= _defaults.ACTIVE_MEMORY_WARNING_FRACTION
-        ) or (
-            has_swap
-            and (swap - free) / swap >= _defaults.SWAP_USED_WARNING_FRACTION
-        )
+            has_ram and active / total >= _ACTIVE_MEMORY_WARNING_FRACTION
+        ) or (has_swap and (swap - free) / swap >= _SWAP_USED_WARNING_FRACTION)
         details = " ".join(
             f"{name}={counters.get(name, 'unavailable')}" for name in _COUNTERS
         )

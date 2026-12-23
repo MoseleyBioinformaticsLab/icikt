@@ -48,8 +48,6 @@ from typing import Final
 
 LOG_FILE_PATTERN: Final = "%Y.%m.%d.%H.%M.%S_icikt_run.log"
 LOG_MEMORY: Final = False
-ACTIVE_MEMORY_WARNING_FRACTION: Final = 0.95
-SWAP_USED_WARNING_FRACTION: Final = 0.70
 DATA_FORMAT: Final = "csv"
 NA_VALUES: Final = ("NA",)
 SAMPLE_TYPE: Final = "auto"
