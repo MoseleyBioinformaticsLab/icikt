@@ -59,6 +59,7 @@ cdef enum:
     BLOCK = 16
     RANK_BLOCK = 512
     EXACT_LIMIT = 9
+    AS89_LIMIT = 1290
 
 
 cdef const double NEGLIGIBLE = 2.0 ** -56
@@ -968,7 +969,7 @@ cpdef double spearman_as89(int size, int distance) except -1:
         double scale, z, q, first, second, third
         double correction, normal, probability
 
-    if not EXACT_LIMIT < size <= 1290:
+    if not EXACT_LIMIT < size <= AS89_LIMIT:
         raise ValueError("AS 89 requires 10 to 1290 ranks")
     scale = size * (<double>size * size - 1) / 6
     if not 0 <= distance <= 2 * scale or distance % 2:
@@ -1319,17 +1320,20 @@ cpdef tuple spearman_test(
     product, norm = rank_products(left, right, tied)
     if two_sided:
         less = product < 0
-    if size <= 1290:
+    if size <= AS89_LIMIT:
         scale = size * (<double>size * size - 1) / 6
     else:
         exact_scale = left.size * (left.size ** 2 - 1) // 6
         scale = exact_scale
-    if tied or size > 1290:
+    if tied or size > AS89_LIMIT:
         rho = product / (scale / 2 if norm is None else <double>norm)
         rho = min(1.0, max(-1.0, rho))
         tested = rho
         if continuity:
-            scale = scale + 1 if size <= 1290 else <double>(exact_scale + 1)
+            if size <= AS89_LIMIT:
+                scale += 1
+            else:
+                scale = exact_scale + 1
             tested += (1 - rho) / scale
         if fabs(tested) == 1.0:
             probability = 0.0
